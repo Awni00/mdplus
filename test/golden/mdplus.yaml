@@ -1,0 +1,6 @@
+macros:
+  sty: [../fixtures/macros.sty, ../fixtures/lettermacros.sty]
+  define: { '\E': '\mathbb E' }
+bibliography: ../fixtures/refs.bib
+callouts:
+  decision: { color: '#2b7a4b', icon: check }

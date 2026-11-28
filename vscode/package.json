@@ -1,0 +1,19 @@
+{
+  "name": "mdplus-preview",
+  "displayName": "mdplus preview",
+  "description": "Math macros, theorem blocks, callouts, cross-references and citations in VS Code's Markdown preview, as rendered by mdplus.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "MIT",
+  "icon": "icon.png",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "markdown.markdownItPlugins": true,
+    "markdown.previewStyles": ["./dist/katex.min.css", "./dist/base.css", "./dist/vscode.css", "./dist/tips.css"],
+    "markdown.previewScripts": ["./dist/tips.js", "./dist/vscode-toc.js"],
+    "configurationDefaults": { "markdown.math.enabled": false }
+  }
+}

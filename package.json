@@ -1,0 +1,32 @@
+{
+  "name": "mdplus",
+  "version": "0.1.0",
+  "description": "Markdown plus math, callouts, theorems, cross-references and citations, rendered to fast, self-contained HTML pages.",
+  "type": "module",
+  "bin": { "mdplus": "dist/cli.js" },
+  "files": ["dist"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepare": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs && node --test --test-concurrency=1 test/*.test.mjs",
+    "bench": "node build.mjs && node --test test/bench.test.mjs",
+    "vsix": "node build.mjs && cd vscode && vsce package --no-dependencies --allow-missing-repository --skip-license -o ../mdplus.vsix"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "highlight.js": "^11.11.1",
+    "katex": "^0.16.47",
+    "markdown-it": "^14.1.0",
+    "markdown-it-container": "^4.0.0",
+    "markdown-it-footnote": "^4.0.0",
+    "typescript": "^5.9.3",
+    "yaml": "^2.8.0"
+  }
+}

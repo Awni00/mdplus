@@ -1,0 +1,153 @@
+// Unit tests: .sty conversion, BibTeX, config discovery and precedence.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import katex from "katex";
+import { convertSty, globToRegExp, loadMacros, parseBib, render, resolveSettings } from "../dist/index.js";
+
+const fx = path.join(import.meta.dirname, "fixtures");
+const tex = (s, macros, display = false) =>
+  katex.renderToString(s, { macros: { ...macros }, displayMode: display, throwOnError: true, output: "mathml" })
+    .replace(/<annotation.*<\/annotation>/s, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+test("sty: the fixture macro files convert, except the vector loop", () => {
+  const { macros, diags } = loadMacros([`${fx}/macros.sty`, `${fx}/lettermacros.sty`], {});
+  assert.equal(diags.length, 1);
+  assert.match(diags[0].message, /loop/);
+  const cases = {
+    "\\Ren<\\alpha>[P](X)": "H α P ( X )", // d<> o with \IfNoValueF / \IfNoValueTF
+    "\\Ren(X)": "H ( X )",
+    "\\Lnorm{g}": "∥ g ∥ L 2 ( μ )", // s D<>{} O{} G{}: defaults
+    "\\Lnorm*<1>[\\nu]{g}": "∥ g ∥ L 1 ( ν )",
+    "\\Lnorm": "∥ f ∥ L 2 ( μ )",
+    "\\pinv{A} \\pinv+{A}": "A − 1 A +", // t+ with \IfBooleanT / \IfBooleanF
+    "\\indep \\indep[Z]": "⊥ ⁣ ⁣ ⁣ ⊥ ⊥ ⁣ ⁣ ⁣ ⊥ Z", // \IfValueF / \IfNoValueF
+    "\\diffp{f}{x} \\diffp[2]{f}{x}": "∂ f ∂ x ∂ 2 f ∂ x 2", // \newcommand with an optional first argument
+    "A\\transp \\evalat{x=0}": "A ⊤ ∣ x = 0", // \def, with and without parameters
+    "\\Div<\\beta>(P \\| Q)": "D ( β ) ( P ∥ Q )",
+    "\\paren*{x}": "( x )",
+    "\\set{x \\given x>0}": "{ x ∣ x &gt; 0 }",
+    "\\Expect[x \\sim D]{f}": "E x ∼ D [ f ]",
+    "\\Expect_\\star[X]": "E ⋆ [ X ]",
+    "\\Prob[x \\sim D]_0*{A \\given B}": "P x ∼ D 0 [ A | B ]",
+    "\\inner{u}{v}": "⟨ u , v ⟩",
+    "\\calA + \\bfx": "A + x",
+    "\\argmin_x f": "arg min ⁡ x f",
+  };
+  for (const [src, out] of Object.entries(cases)) assert.equal(tex(src, macros), out, src);
+});
+
+test("sty: plain, optional-argument and unsupported definitions", () => {
+  const c = convertSty(String.raw`
+    \newcommand{\a}{A} \def\b{B} \DeclareMathOperator*{\c}{c}
+    \newcommand{\d}[2][x]{#1/#2} \NewDocumentCommand{\e}{s m}{\IfBooleanTF{#1}{S}{N}#2}
+    \NewDocumentCommand{\f}{v}{x} % comment \newcommand{\g}{G}
+  `);
+  assert.equal(c.plain.get("\\a"), "A");
+  assert.equal(c.plain.get("\\b"), "B");
+  assert.equal(c.plain.get("\\c"), "\\operatorname*{c}");
+  assert.ok(!c.plain.has("\\g"));
+  assert.deepEqual(c.skipped, ['\\f (unsupported xparse argument type "v")']);
+  const { macros } = loadMacros([], {});
+  for (const defs of c.gdefs.values()) katex.renderToString(defs.join(""), { macros, globalGroup: true });
+  assert.equal(tex("\\d{y}", macros), "x / y");
+  assert.equal(tex("\\d[z]{y}", macros), "z / y");
+  assert.equal(tex("\\e*{1} \\e{2}", macros), "S 1 N 2");
+});
+
+test("bib: fields, names, strings and accents", () => {
+  const { entries } = parseBib(fs.readFileSync(`${fx}/refs.bib`, "utf8"));
+  assert.equal(entries.size, 4);
+  const e = entries.get("erm");
+  assert.equal(e.fields.booktitle, "Advances in Neural Information Processing Systems");
+  assert.deepEqual(e.authors.map((a) => a[1]), ["Doe", "Roe", "Smith"]);
+  assert.deepEqual(entries.get("cover").authors[0], ["Thomas M.", "Cover"]);
+});
+
+test("glob", () => {
+  assert.ok(globToRegExp(".tasks/**").test(".tasks/a/b.md"));
+  assert.ok(globToRegExp("**/*.md").test("x.md"));
+  assert.ok(globToRegExp("notes/{a,b}/*.md").test("notes/b/x.md"));
+  assert.ok(!globToRegExp("notes/*.md").test("notes/a/x.md"));
+});
+
+function tree(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-test-"));
+  fs.mkdirSync(path.join(root, ".git"));
+  for (const [p, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, p)), { recursive: true });
+    fs.writeFileSync(path.join(root, p), text);
+  }
+  return root;
+}
+
+test("config: nearest wins, scopes, front matter, --set, sources", () => {
+  const root = tree({
+    "mdplus.yaml": "toc: true\ncitations: numbered\nscopes:\n  - paths: ['.tasks/**']\n    toc: false\n    numbering: { sections: true }\n",
+    ".tasks/a/plan.md": "---\ncitations: author-year\n---\n",
+    "sub/.mdplus/config.yaml": "macros: { define: { '\\x': 'X' } }\n",
+    "sub/note.md": "",
+  });
+  const plan = path.join(root, ".tasks/a/plan.md");
+  const r = resolveSettings(plan, fs.readFileSync(plan, "utf8"), { set: ["numbering.theorems=separate"] });
+  assert.equal(r.settings.toc, false);
+  assert.equal(r.settings.citations, "author-year");
+  assert.equal(r.settings.numbering.sections, true);
+  assert.equal(r.settings.numbering.theorems, "separate");
+  assert.equal(r.sources.get("toc"), `${path.join(root, "mdplus.yaml")} (scope .tasks/**)`);
+  assert.equal(r.sources.get("citations"), "front matter");
+  assert.equal(r.sources.get("numbering.theorems"), "--set");
+  const sub = resolveSettings(path.join(root, "sub/note.md"), "");
+  assert.equal(sub.config, path.join(root, "sub/.mdplus/config.yaml"));
+  assert.equal(sub.settings.toc, false); // nearest config wins: the root one is not merged
+  assert.equal(sub.settings.macros.define["\\x"], "X");
+});
+
+test("config: both forms in one folder is an error; discovery stops at the git root", () => {
+  const root = tree({ "mdplus.yaml": "toc: true\n", ".mdplus/config.yaml": "toc: false\n", "repo/.git/HEAD": "", "repo/n.md": "" });
+  assert.match(resolveSettings(path.join(root, "n.md"), "").diags[0].message, /both/);
+  assert.equal(resolveSettings(path.join(root, "repo/n.md"), "").settings.toc, false);
+});
+
+test("tooltips: script and CSS only on pages with data-tip links; switches by category", () => {
+  const note = "See @thm:x.\n\n::: theorem {#thm:x}\nT.\n:::\n";
+  const on = render(note, "");
+  assert.match(on.html, /<a class="ref" href="#thm:x" data-tip>/);
+  assert.match(on.html, /mdplus-tip/);
+  const off = render("---\ntooltips: { theorems: false }\n---\n" + note, "");
+  assert.match(off.html, /<a class="ref" href="#thm:x">/);
+  assert.doesNotMatch(off.html, /mdplus-tip/);
+  assert.doesNotMatch(render("Plain text.\n", "").html, /mdplus-tip/);
+  const bad = resolveSettings("", "---\ntooltips: { figure: false, tables: no }\n---\n");
+  assert.deepEqual(bad.diags.map((d) => d.level), ["error", "warning"]); // tables: no (a string), then the unknown key
+  assert.equal(resolveSettings("", "---\ntooltips: false\n---\n").diags[0].level, "error");
+});
+
+test("tooltips: set from a config scope; numbered entries end initials and titles with one stop", () => {
+  const root = tree({
+    "mdplus.yaml": "bibliography: refs.bib\ncitations: numbered\nscopes: [{ paths: ['a/**'], tooltips: { citations: false } }]\n",
+    "refs.bib": "@article{q, author = {Doe, Jane}, title = {Is it?}, journal = {J}, year = {2020}}\n",
+    "a/n.md": "See @q.\n", "b/n.md": "See @q.\n",
+  });
+  const a = render("See @q.\n", path.join(root, "a/n.md")), b = render("See @q.\n", path.join(root, "b/n.md"));
+  assert.deepEqual([...a.diags, ...b.diags], []);
+  assert.match(a.html, /<a class="cite" href="#ref-q">1<\/a>/);
+  assert.doesNotMatch(a.html, /mdplus-tip/);
+  assert.match(b.html, /<a class="cite" href="#ref-q" data-tip>1<\/a>/);
+  assert.match(b.html, /Doe, J\. Is it\? <em>J<\/em>/);
+});
+
+test("tooltips: the VS Code extension contributes the tip script and stylesheet", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../vscode/package.json"), "utf8"));
+  assert.ok(pkg.contributes["markdown.previewScripts"].includes("./dist/tips.js"));
+  assert.ok(pkg.contributes["markdown.previewStyles"].includes("./dist/tips.css"));
+  for (const f of ["tips.js", "tips.css"]) assert.ok(fs.existsSync(path.join(import.meta.dirname, "../vscode/dist", f)));
+});
+
+test("render: forward references and macro defs in front matter", () => {
+  const r = render("---\nmacros: { define: { '\\R': '\\mathbb R' } }\n---\nSee @thm:x. $\\R$\n\n::: theorem {#thm:x}\nT.\n:::\n", "");
+  assert.deepEqual(r.diags, []);
+  assert.match(r.html, /<a class="ref" href="#thm:x" data-tip>Theorem 1<\/a>/);
+});

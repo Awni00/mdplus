@@ -1,0 +1,9 @@
+macros:
+  sty: [../macros.sty, ../lettermacros.sty]
+  define: { '\E': '\mathbb E' }
+bibliography: ../refs.bib
+numbering: { sections: true }
+toc: true
+callouts:
+  decision: { color: '#2b7a4b', icon: check }
+  question: { color: '#7a5bd1', icon: help, title: Open question }

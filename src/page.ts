@@ -1,0 +1,92 @@
+// The page shell: title block, ToC, theme toggle, and the CSS packed into one file. KaTeX's
+// fonts are embedded only for the families the page's math uses.
+
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import type MarkdownIt from "markdown-it";
+import { type Ctx, assetDir, diag, esc, renderInline } from "./types.js";
+
+const assets = new Map<string, string>();
+const asset = (name: string) => {
+  if (!assets.has(name)) assets.set(name, fs.readFileSync(path.join(assetDir(), name), "utf8"));
+  return assets.get(name)!;
+};
+let fonts: { faces: Record<string, string[]>; classes: Record<string, string> } | null = null;
+
+function katexCss(body: string): string {
+  fonts ??= JSON.parse(asset("katex-fonts.json"));
+  const families = new Set(["KaTeX_Main", "KaTeX_Math"]);
+  // A substring test per font class is far cheaper than parsing every class attribute; a false
+  // positive only embeds one font too many.
+  for (const [c, family] of Object.entries(fonts!.classes)) if (!families.has(family) && body.includes(c)) families.add(family);
+  return [...families].flatMap((f) => fonts!.faces[f] ?? []).join("\n") + "\n" + asset("katex.css");
+}
+
+const TOGGLE = `<button class="theme-toggle" type="button" aria-label="Toggle light or dark mode" title="Toggle light/dark">
+<svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+<svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+</button>`;
+
+/** Title, subtitle, authors and date; shared by the page and the VS Code preview. */
+export function titleBlock(ctx: Ctx, md: MarkdownIt, env: any): string {
+  const s = ctx.settings;
+  const inline = (x: string) => renderInline(md, x, { mdplus: env?.mdplus });
+  const titleHtml = s.title ? inline(s.title) : ctx.titleTokens ? md.renderer.renderInline(ctx.titleTokens, md.options, env) : "";
+  if (!titleHtml) return "";
+  const authors = s.author ? (Array.isArray(s.author) ? s.author : [s.author]).map(String) : [];
+  const byline = [authors.map(inline).join(", "), s.date ? esc(String(s.date)) : ""].filter(Boolean).join(" · ");
+  return `<header class="title-block">\n<h1 class="title">${titleHtml}</h1>\n${s.subtitle ? `<p class="subtitle">${inline(s.subtitle)}</p>\n` : ""}${byline ? `<p class="byline">${byline}</p>\n` : ""}</header>\n`;
+}
+
+/** The ToC sidebar (empty unless toc is on); shared by the page and the VS Code preview. */
+export function tocNav(ctx: Ctx, md: MarkdownIt, env: any): string {
+  if (!ctx.settings.toc || !ctx.toc.length) return "";
+  return `<nav class="toc" aria-label="Contents">\n<div class="toc-label">Contents</div>\n<ol>\n${ctx.toc.map((h) =>
+    `<li class="toc-l${h.level}"><a href="#${esc(h.id)}">${h.num ? `<span class="sec-num">${h.num}</span>` : ""}${md.renderer.renderInline(h.token.children, md.options, env)}</a></li>`).join("\n")}\n</ol>\n</nav>\n`;
+}
+
+export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: string): { html: string; styleKey: string } {
+  const s = ctx.settings;
+  const header = titleBlock(ctx, md, env);
+  const titleText = (s.title ?? (ctx.titleTokens ?? []).map((t: any) => t.content).join("")) || path.basename(ctx.file || "untitled", ".md");
+  const toc = tocNav(ctx, md, env);
+  const sections = s.numbering.sections ? " numbered" : "";
+  const root = `<div id="mdplus-root" class="layout${toc ? " with-toc" : ""}${sections}">\n${header}${toc}<main>\n${body}</main>\n</div>`;
+
+  const theme = s.theme.css.map((f) => {
+    try { ctx.deps.add(f); return fs.readFileSync(f, "utf8"); }
+    catch { diag(ctx, "error", `cannot read theme stylesheet ${f}`); return ""; }
+  }).join("\n");
+  const hasMath = body.includes('class="katex') || header.includes('class="katex');
+  const tips = / data-tip[\s>]/.test(root);
+  const css = `${hasMath ? katexCss(root) + "\n" : ""}${asset("base.css")}\n${tips ? asset("tips.css") + "\n" : ""}${theme}`;
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="mdplus">
+<title>${esc(titleText.replace(/\$/g, ""))}</title>
+<style>
+${css}
+</style>
+<script>try{var t=localStorage.getItem("mdplus-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+${TOGGLE}
+${root}
+<script>
+${asset("page.js")}${tips ? asset("tips.js") : ""}${reload ? "\n" + reload : ""}
+</script>
+</body>
+</html>
+`;
+  return { html, styleKey: createHash("sha1").update(css).digest("hex") };
+}
+
+/** The part of a page that serve swaps in place on each update. */
+export const rootOf = (html: string) => {
+  const a = html.indexOf('<div id="mdplus-root"'), b = html.lastIndexOf("</div>\n<script>");
+  return html.slice(html.indexOf(">", a) + 1, b);
+};

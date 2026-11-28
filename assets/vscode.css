@@ -1,0 +1,40 @@
+/* VS Code preview: follow the editor's light/dark theme, and keep VS Code's own layout. */
+html:has(> body.vscode-light), body.vscode-light {
+  color-scheme: light;
+  --bg: #fdfcf9; --fg: #1d1d1f; --muted: #6b6f76; --rule: #dedbd3; --accent: #3b5bab; --code-bg: #f1efe9;
+  --c-note: #3b6fd1; --c-tip: #2b8a5b; --c-important: #7a5bd1; --c-warning: #b7791f; --c-caution: #c53b3b;
+  --tok-keyword: #a1356f; --tok-string: #2f7a3d; --tok-number: #9a5b13; --tok-comment: #8a8d93;
+  --tok-title: #3b5bab; --tok-type: #7a5bd1; --tok-meta: #6b6f76;
+}
+html:has(> body.vscode-dark), html:has(> body.vscode-high-contrast), body.vscode-dark, body.vscode-high-contrast {
+  color-scheme: dark;
+  --bg: #1b1c1f; --fg: #e6e4df; --muted: #9da0a7; --rule: #3a3c42; --accent: #8fa8e8; --code-bg: #26272b;
+  --c-note: #7ea3ee; --c-tip: #5cc28d; --c-important: #a98ff0; --c-warning: #e0a84a; --c-caution: #ee7d7d;
+  --tok-keyword: #e48fbd; --tok-string: #8fcf8f; --tok-number: #e5b16b; --tok-comment: #80848c;
+  --tok-title: #8fa8e8; --tok-type: #b8a2f2; --tok-meta: #9da0a7;
+}
+body { background: var(--bg); color: var(--fg); font-size: 17px; max-width: 46rem; margin: 0 auto; }
+pre, code { color: var(--fg); }
+
+/* ToC, as on the page. The text keeps the width and place it has without a ToC; the ToC hangs in
+   the left margin as a sticky sidebar. When the margin is too small, the text moves right (and then
+   narrows); in a narrow pane the ToC is a box between the title and the text. */
+html:has(.mdplus-layout) { container-type: inline-size; background: var(--bg); } /* containment stops the body background from filling the pane */
+.mdplus-main { min-width: 0; }
+.mdplus-layout > .toc { position: static; max-height: none; padding: 0 0 0.5rem; }
+.mdplus-layout > .toc ol { padding: 0.4rem 0; border: 1px solid var(--rule); border-radius: 6px; }
+.mdplus-layout > .toc a { border-left: 0; }
+.mdplus-layout > .toc a.active { color: var(--muted); }
+@container (min-width: 53rem) {
+  body:has(.mdplus-layout) { margin-left: max(14.5rem, (100cqw - 46rem) / 2); margin-right: auto; }
+  .mdplus-layout {
+    display: grid; grid-template-columns: 12rem minmax(0, 1fr); grid-template-areas: "toc header" "toc main";
+    grid-template-rows: auto 1fr; column-gap: 2.5rem; margin-left: -14.5rem;
+  }
+  .mdplus-layout > .title-block { grid-area: header; }
+  .mdplus-main { grid-area: main; }
+  .mdplus-layout > .toc { grid-area: toc; position: sticky; top: 0; align-self: start; max-height: 100vh; padding: 1.4rem 0 2rem; }
+  .mdplus-layout > .toc ol { padding: 0; border: 0; }
+  .mdplus-layout > .toc a { border-left: 2px solid var(--rule); }
+  .mdplus-layout > .toc a.active { color: var(--fg); border-left-color: var(--accent); }
+}

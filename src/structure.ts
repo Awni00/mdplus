@@ -1,0 +1,285 @@
+// Block structure on markdown-it's token stream: ::: theorem-like blocks, Obsidian callouts,
+// figures, table captions, task lists, {#id} attributes, then one numbering pass that
+// assigns numbers, ids and labels and collects the ToC.
+
+import fs from "node:fs";
+import type MarkdownIt from "markdown-it";
+import container from "markdown-it-container";
+import { type Ctx, diag, esc, renderInline } from "./types.js";
+import { ICONS } from "./icons.js";
+
+export const NUMBERED = ["theorem", "proposition", "lemma", "corollary", "claim", "conjecture", "definition", "example", "remark", "exercise"];
+const UNNUMBERED = ["proof", "intuition", "note"];
+export const TYPES = ["sec", "def", "thm", "prop", "lem", "cor", "clm", "rem", "ex", "eq", "fig", "tab"];
+const PREFIX_KIND: Record<string, string[]> = { thm: ["theorem"], prop: ["proposition"], lem: ["lemma"], cor: ["corollary"], clm: ["claim"], def: ["definition"], rem: ["remark"], ex: ["example", "exercise"] };
+const CALLOUTS: Record<string, string> = { note: "info", tip: "lightbulb", important: "message", warning: "alert", caution: "octagon" };
+const ATTR = /\s*\{#([\w:.-]+)\}\s*$/;
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const ctxOf = (env: any): Ctx | undefined => env?.mdplus;
+
+function parseInfo(info: string) {
+  const m = /^\s*(\w+)(\*?)\s*([\s\S]*)$/.exec(info)!;
+  let rest = m[3].trim(), label: string | undefined;
+  const a = /\{#([\w:.-]+)\}/.exec(rest);
+  if (a) { label = a[1]; rest = (rest.slice(0, a.index) + rest.slice(a.index + a[0].length)).trim(); }
+  if (/^\(.*\)$/s.test(rest)) rest = rest.slice(1, -1).trim();
+  return { kind: m[1].toLowerCase(), star: m[2] === "*", title: rest, label };
+}
+
+// ---------- block-level transforms (after the block parse, before inline parsing) ----------
+
+function callouts(state: any) {
+  const tokens = state.tokens, ctx = ctxOf(state.env);
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "blockquote_open" || tokens[i + 2]?.type !== "inline") continue;
+    const inline = tokens[i + 2];
+    const m = /^\[!([\w-]+)\]([+-]?)[ \t]*(.*)(?:\n|$)/.exec(inline.content);
+    if (!m) continue;
+    const type = m[1].toLowerCase(), conf = ctx?.settings.callouts[type];
+    if (!CALLOUTS[type] && !conf && ctx) diag(ctx, "warning", `unknown callout type "${type}" (define it under callouts: in the config)`, (tokens[i].map?.[0] ?? 0) + 1);
+    const meta = { type, fold: m[2], title: m[3].trim() || conf?.title || cap(type) };
+    inline.content = inline.content.slice(m[0].length);
+    let depth = 0, j = i;
+    for (; j < tokens.length; j++) {
+      if (tokens[j].type === "blockquote_open") depth++;
+      if (tokens[j].type === "blockquote_close" && --depth === 0) break;
+    }
+    tokens[i].type = "callout_open"; tokens[i].meta = meta;
+    tokens[j].type = "callout_close"; tokens[j].meta = meta;
+    if (!inline.content.trim()) tokens.splice(i + 1, 3);
+  }
+}
+
+function tableCaptions(state: any) {
+  const tokens = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "table_close" || tokens[i + 1]?.type !== "paragraph_open") continue;
+    const inline = tokens[i + 2];
+    if (!/^:\s/.test(inline.content)) continue;
+    let start = i;
+    while (tokens[start].type !== "table_open" || tokens[start].level !== tokens[i].level) start--;
+    const meta: any = { kind: "tab" };
+    inline.content = inline.content.replace(/^:\s+/, "").replace(ATTR, (_: string, id: string) => { meta.label = id; return ""; });
+    const [po, , pc] = tokens.splice(i + 1, 3);
+    po.type = "tabcap_open"; pc.type = "tabcap_close"; po.meta = pc.meta = meta;
+    const open = new state.Token("tablefig_open", "figure", 1), close = new state.Token("tablefig_close", "figure", -1);
+    open.meta = close.meta = meta; open.map = tokens[start].map;
+    tokens.splice(i + 1, 0, close);
+    tokens.splice(start, 0, open, po, inline, pc);
+    i += 5;
+  }
+}
+
+// ---------- inline-level transforms ----------
+
+function stripAttr(inline: any): string | undefined {
+  const last = inline.children?.[inline.children.length - 1];
+  if (last?.type !== "text") return;
+  const m = ATTR.exec(last.content);
+  if (!m) return;
+  last.content = last.content.slice(0, m.index);
+  inline.content = inline.content.replace(ATTR, "");
+  return m[1];
+}
+
+function figuresAndTasks(state: any) {
+  const tokens = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "paragraph_open" && tokens[i + 1].type === "inline") {
+      const inline = tokens[i + 1];
+      const kids = inline.children.filter((c: any) => !(c.type === "text" && !c.content.trim()) && c.type !== "softbreak");
+      const img = kids[0];
+      const attr = kids.length === 2 && kids[1].type === "text" ? ATTR.exec(kids[1].content) : null;
+      if (img?.type === "image" && img.children?.length && (kids.length === 1 || (attr && attr.index === 0))) {
+        const meta: any = { kind: "fig", label: attr?.[1], img };
+        inline.children = [img];
+        t.type = "figure_open"; t.tag = "figure"; t.meta = meta;
+        tokens[i + 2].type = "figure_close"; tokens[i + 2].tag = "figure"; tokens[i + 2].meta = meta;
+      }
+    }
+    if (t.type === "list_item_open" && tokens[i + 2]?.type === "inline") {
+      const first = tokens[i + 2].children?.[0];
+      const m = first?.type === "text" && /^\[([ xX])\]\s/.exec(first.content);
+      if (m) {
+        first.content = first.content.slice(m[0].length);
+        const box = new state.Token("html_inline", "", 0);
+        box.content = `<input type="checkbox" disabled${m[1] === " " ? "" : " checked"}> `;
+        tokens[i + 2].children.unshift(box);
+        t.attrJoin("class", "task");
+      }
+    }
+  }
+}
+
+// ---------- numbering ----------
+
+const plain = (inline: any): string =>
+  (inline?.children ?? []).map((c: any) => (c.type === "text" || c.type === "code_inline" ? c.content : c.type.startsWith("mdplus_math") ? c.content : c.children ? plain(c) : "")).join("");
+const slug = (s: string) => s.toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-") || "section";
+
+function numbering(state: any) {
+  if (state.inlineMode) return;
+  const ctx = ctxOf(state.env);
+  if (!ctx) return;
+  const tokens = state.tokens, { sections, theorems } = ctx.settings.numbering;
+  const line = (t: any) => (t?.map ? t.map[0] + 1 : undefined);
+
+  // Title: a # heading that opens the document, unless the front matter gives one.
+  const first = tokens.findIndex((t: any) => t.type !== "front_matter" && !(t.type === "html_block" && /^<!--/.test(t.content)));
+  let titleIdx = -1;
+  if (tokens[first]?.type === "heading_open" && tokens[first].tag === "h1" && !ctx.settings.title) {
+    if (ctx.fragment) titleIdx = first; // VS Code: keep it as a heading, but unnumbered
+    else { ctx.titleTokens = tokens[first + 1].children; tokens.splice(first, 3); }
+  }
+  const levels = tokens.filter((t: any, i: number) => t.type === "heading_open" && i !== titleIdx).map((t: any) => +t.tag.slice(1));
+  const top = levels.length ? Math.min(...levels) : 1;
+
+  const counts = [0, 0, 0], counters = new Map<string, number>(), ids = new Set<string>();
+  const next = (key: string) => {
+    counters.set(key, (counters.get(key) ?? 0) + 1);
+    return sections && counts[0] ? `${counts[0]}.${counters.get(key)}` : `${counters.get(key)}`;
+  };
+  const register = (id: string | undefined, name: string, num: string | null, t: any, extra: any = {}) => {
+    if (!id) return;
+    if (ids.has(id)) diag(ctx, "error", `duplicate label {#${id}}`, line(t));
+    ids.add(id);
+    const type = id.includes(":") ? id.slice(0, id.indexOf(":")) : "";
+    if (type && TYPES.includes(type)) ctx.labels.set(id, { id, type, name, num, ...extra });
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "inline" && t.map) {
+      for (const c of t.children ?? []) {
+        if (c.meta?.pos !== undefined) c.meta.line = t.map[0] + 1 + (t.content.slice(0, c.meta.pos).match(/\n/g)?.length ?? 0);
+        if (c.type === "image" || c.type === "mdplus_ref") (c.meta ??= {}).line ??= t.map[0] + 1;
+      }
+    }
+    if (t.type === "heading_open" && i !== titleIdx) {
+      const inline = tokens[i + 1], lvl = +t.tag.slice(1) - top;
+      let id = stripAttr(inline);
+      let num: string | null = null;
+      if (lvl <= 2) {
+        counts[lvl]++;
+        for (let l = lvl + 1; l < 3; l++) counts[l] = 0;
+        if (lvl === 0) counters.clear();
+        if (sections) num = counts.slice(0, lvl + 1).join(".");
+      }
+      if (!id) { id = slug(plain(inline)); for (let k = 2; ids.has(id); k++) id = `${slug(plain(inline))}-${k}`; }
+      t.attrSet("id", id);
+      t.meta = { num, id };
+      register(id, "Section", num, t, { titleToken: inline });
+      if (lvl <= 1) ctx.toc.push({ level: lvl, id, num, token: inline });
+    } else if (t.type === "container_mdplus_open") {
+      const info = parseInfo(t.info);
+      if (info.kind === "references") { t.meta = info; continue; }
+      const numbered = NUMBERED.includes(info.kind) && !info.star;
+      const num = numbered ? next(theorems === "separate" ? info.kind : "thm") : null;
+      t.meta = { ...info, num };
+      if (info.label) {
+        t.attrSet("id", info.label);
+        const prefix = info.label.split(":")[0];
+        if (PREFIX_KIND[prefix] && !PREFIX_KIND[prefix].includes(info.kind))
+          diag(ctx, "warning", `label {#${info.label}} is on a ${info.kind}; its prefix suggests ${PREFIX_KIND[prefix].join(" or ")}`, line(t));
+      }
+      register(info.label, cap(info.kind), num, t, { title: info.title });
+      // Run-in head: inserted at the start of the first paragraph, or as its own paragraph.
+      const head = new state.Token("mdplus_head", "", 0);
+      head.meta = t.meta;
+      if (tokens[i + 1]?.type === "paragraph_open") tokens[i + 2].children.unshift(head);
+      else {
+        const p = new state.Token("inline", "", 0); p.children = [head]; p.content = "";
+        const po = new state.Token("paragraph_open", "p", 1), pc = new state.Token("paragraph_close", "p", -1);
+        tokens.splice(i + 1, 0, po, p, pc);
+      }
+    } else if (t.type === "mdplus_math_block" && t.meta?.label) {
+      t.meta.num = next("eq");
+      register(t.meta.label, "Equation", t.meta.num, t);
+    } else if (t.type === "figure_open" || t.type === "tablefig_open") {
+      const fig = t.type === "figure_open";
+      t.meta.num = next(fig ? "fig" : "tab");
+      if (t.meta.label) t.attrSet("id", t.meta.label);
+      register(t.meta.label, fig ? "Figure" : "Table", t.meta.num, t);
+    }
+  }
+}
+
+// ---------- rendering ----------
+
+function iconSvg(name: string | undefined, ctx: Ctx | undefined): string {
+  if (name && /[/.]/.test(name)) {
+    try { ctx?.deps.add(name); return fs.readFileSync(name, "utf8"); }
+    catch { if (ctx) diag(ctx, "warning", `cannot read callout icon ${name}`); }
+  }
+  const body = ICONS[name ?? ""] ?? ICONS.info;
+  return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
+export function structurePlugin(md: MarkdownIt) {
+  md.use(container, "mdplus", {
+    validate: (params: string) => {
+      const kind = /^\s*(\w+)\*?(\s|$)/.exec(params)?.[1]?.toLowerCase() ?? "";
+      return NUMBERED.includes(kind) || UNNUMBERED.includes(kind) || kind === "references";
+    },
+  });
+  md.core.ruler.after("block", "mdplus_callouts", callouts);
+  md.core.ruler.after("mdplus_callouts", "mdplus_tablecaps", tableCaptions);
+  md.core.ruler.push("mdplus_figures", figuresAndTasks);
+  md.core.ruler.push("mdplus_numbering", numbering);
+
+  const r = md.renderer.rules;
+  const heading = r.heading_open ?? ((tokens: any, idx: number, o: any, _e: any, self: any) => self.renderToken(tokens, idx, o));
+  r.heading_open = (tokens, idx, o, env, self) => {
+    const { num, id } = tokens[idx].meta ?? {};
+    const out = heading(tokens, idx, o, env, self);
+    // VS Code may replace heading ids with its own slugs; keep ours reachable with an anchor.
+    const anchor = id && !out.includes(`id="${esc(id)}"`) ? `<span id="${esc(id)}"></span>` : "";
+    return out + anchor + (num ? `<span class="sec-num">${num}</span>` : "");
+  };
+  r.container_mdplus_open = (tokens, idx, _o, env) => {
+    const m = tokens[idx].meta;
+    if (m.kind === "references") return `<section class="references">${env?.mdplus?.referencesHtml?.() ?? ""}`;
+    const id = tokens[idx].attrGet("id");
+    return `<div class="env env-${m.kind}"${id ? ` id="${esc(id)}"` : ""}>\n`;
+  };
+  r.container_mdplus_close = (tokens, idx) => {
+    let depth = 0;
+    for (let j = idx - 1; j >= 0; j--) {
+      if (tokens[j].type === "container_mdplus_close") depth++;
+      if (tokens[j].type === "container_mdplus_open" && depth-- === 0) return tokens[j].meta?.kind === "references" ? "</section>\n" : "</div>\n";
+    }
+    return "</div>\n";
+  };
+  r.mdplus_head = (tokens, idx, _o, env) => {
+    const m = tokens[idx].meta;
+    const title = m.title ? renderInline(md, m.title, { mdplus: env?.mdplus }) : "";
+    if (m.kind === "proof") return `<span class="env-head">Proof${title ? ` (${title})` : ""}.</span> `;
+    return `<span class="env-head">${cap(m.kind)}${m.num ? ` ${m.num}` : ""}${title ? ` <span class="env-title">(${title})</span>` : ""}.</span> `;
+  };
+  r.callout_open = (tokens, idx, _o, env) => {
+    const m = tokens[idx].meta, ctx = ctxOf(env), conf = ctx?.settings.callouts[m.type];
+    const style = conf?.color ? ` style="--callout: ${esc(conf.color)}"` : "";
+    const head = `${iconSvg(conf?.icon ?? CALLOUTS[m.type], ctx)}<span>${renderInline(md, m.title, { mdplus: env?.mdplus })}</span>`;
+    const cls = `callout callout-${esc(m.type)}`;
+    return m.fold
+      ? `<details class="${cls}"${style}${m.fold === "+" ? " open" : ""}><summary class="callout-title">${head}</summary><div class="callout-body">\n`
+      : `<div class="${cls}"${style}><div class="callout-title">${head}</div><div class="callout-body">\n`;
+  };
+  r.callout_close = (tokens, idx) => (tokens[idx].meta.fold ? "</div></details>\n" : "</div></div>\n");
+  r.figure_open = (tokens, idx) => {
+    const id = tokens[idx].attrGet("id");
+    return `<figure class="figure"${id ? ` id="${esc(id)}"` : ""}>`;
+  };
+  r.figure_close = (tokens, idx, o, env) => {
+    const m = tokens[idx].meta;
+    return `<figcaption><span class="fig-label">Figure ${m.num}.</span> ${md.renderer.renderInline(m.img.children, o, env)}</figcaption></figure>\n`;
+  };
+  r.tablefig_open = (tokens, idx) => {
+    const id = tokens[idx].attrGet("id");
+    return `<figure class="table"${id ? ` id="${esc(id)}"` : ""}>\n`;
+  };
+  r.tablefig_close = () => "</figure>\n";
+  r.tabcap_open = (tokens, idx) => `<figcaption><span class="fig-label">Table ${tokens[idx].meta.num}.</span> `;
+  r.tabcap_close = () => "</figcaption>\n";
+}

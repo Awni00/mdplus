@@ -1,0 +1,118 @@
+// Math: $…$ and \(…\) inline; $$…$$ and \[…\] as blocks (or inline inside a paragraph);
+// a trailing {#eq:key} labels a display. KaTeX renders at build time; errors are reported
+// with their line and the math is shown in red.
+
+import katex from "katex";
+import type MarkdownIt from "markdown-it";
+import { type Ctx, diag, esc } from "./types.js";
+
+const LABEL = /^\s*\{#([\w:.-]+)\}\s*$/;
+
+// KaTeX can emit a self-closing <mspace/> inside <mo> (e.g. \kern in \mathop); there the HTML
+// parser reads it as an unclosed element that swallows the rest of the page. Close it explicitly.
+const closeMspace = (html: string) => html.replace(/<mspace([^>]*)\/>/g, "<mspace$1></mspace>");
+
+// Warm processes (serve, VS Code) re-render mostly unchanged math: cache successful renders per
+// macro set. ctx.mathKey is unset when the note defines macros itself, which disables the cache.
+const cache = new Map<string, string>();
+export const clearMathCache = () => cache.clear();
+
+export function renderMath(ctx: Ctx | undefined, tex: string, display: boolean, line?: number, tag?: string): string {
+  const src = tag ? `${tex}\\tag{${tag}}` : tex;
+  const key = ctx?.mathKey ? `${ctx.mathKey}\u0000${display ? "D" : "I"}${src}` : null;
+  const hit = key && cache.get(key);
+  if (hit) return hit;
+  const opts = { displayMode: display, macros: ctx?.macros ?? {}, throwOnError: true, strict: "ignore" as const, trust: false };
+  try {
+    const html = closeMspace(katex.renderToString(src, opts));
+    if (key) { if (cache.size > 20000) cache.clear(); cache.set(key, html); }
+    return html;
+  } catch (e: any) {
+    const short = tex.trim().replace(/\s+/g, " ");
+    if (ctx) diag(ctx, "error", `${e.rawMessage ?? e.message} in $${short.length > 70 ? short.slice(0, 70) + "…" : short}$`, line);
+    try { return closeMspace(katex.renderToString(src, { ...opts, throwOnError: false })); }
+    catch { return `<span class="katex-error">${esc(tex)}</span>`; }
+  }
+}
+
+function mathBlock(state: any, startLine: number, endLine: number, silent: boolean): boolean {
+  let pos = state.bMarks[startLine] + state.tShift[startLine];
+  const max = state.eMarks[startLine];
+  if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+  const open = state.src.slice(pos, pos + 2);
+  if (open !== "$$" && open !== "\\[") return false;
+  const close = open === "$$" ? "$$" : "\\]";
+  pos += 2;
+  let line = startLine, content = "", rest = "";
+  let text = state.src.slice(pos, max);
+  for (;;) {
+    const at = text.indexOf(close);
+    if (at !== -1) { content += text.slice(0, at); rest = text.slice(at + 2); break; }
+    content += text + "\n";
+    if (++line >= endLine) return false;
+    if (state.sCount[line] < state.blkIndent && state.isEmpty(line) === false && state.sCount[line] < state.blkIndent) return false;
+    text = state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
+  }
+  const label = LABEL.exec(rest);
+  if (rest.trim() && !label) return false; // text after the closing $$: leave it to the inline rule
+  if (silent) return true;
+  const token = state.push("mdplus_math_block", "math", 0);
+  token.block = true;
+  token.content = content;
+  token.map = [startLine, line + 1];
+  token.meta = { label: label?.[1] };
+  state.line = line + 1;
+  return true;
+}
+
+function mathInline(state: any, silent: boolean): boolean {
+  const src: string = state.src, start: number = state.pos;
+  const c = src[start];
+  if (c !== "$" && c !== "\\") return false;
+  let display = false, tex: string, end: number;
+  if (c === "\\") {
+    const n = src[start + 1];
+    if (n !== "(" && n !== "[") return false;
+    const close = n === "(" ? "\\)" : "\\]";
+    const at = src.indexOf(close, start + 2);
+    if (at === -1) return false;
+    display = n === "[";
+    tex = src.slice(start + 2, at); end = at + 2;
+  } else if (src[start + 1] === "$") {
+    const at = src.indexOf("$$", start + 2);
+    if (at === -1) return false;
+    display = true; tex = src.slice(start + 2, at); end = at + 2;
+  } else {
+    // Pandoc's rule: no space after the opening $, none before the closing $, no digit after it.
+    if (!src[start + 1] || /\s/.test(src[start + 1])) return false;
+    let j = start + 1;
+    for (; j < src.length; j++) {
+      if (src[j] === "\\") { j++; continue; }
+      if (src[j] === "`") { j = src.length; break; } // never run into a code span
+      if (src[j] === "$" && !/\s/.test(src[j - 1]) && !/\d/.test(src[j + 1] ?? "")) break;
+    }
+    if (j >= src.length) return false;
+    tex = src.slice(start + 1, j); end = j + 1;
+  }
+  if (!silent) {
+    const t = state.push(display ? "mdplus_math_display" : "mdplus_math_inline", "math", 0);
+    t.content = tex;
+    t.meta = { pos: start };
+  }
+  state.pos = end;
+  return true;
+}
+
+export function mathPlugin(md: MarkdownIt) {
+  md.block.ruler.before("fence", "mdplus_math_block", mathBlock, { alt: ["paragraph", "reference", "blockquote", "list"] });
+  md.inline.ruler.before("escape", "mdplus_math_inline", mathInline);
+  const ctxOf = (env: any): Ctx | undefined => env?.mdplus;
+  md.renderer.rules.mdplus_math_inline = (tokens, idx, _o, env) => renderMath(ctxOf(env), tokens[idx].content, false, tokens[idx].meta?.line);
+  md.renderer.rules.mdplus_math_display = (tokens, idx, _o, env) =>
+    `<span class="math-display">${renderMath(ctxOf(env), tokens[idx].content, true, tokens[idx].meta?.line)}</span>`;
+  md.renderer.rules.mdplus_math_block = (tokens, idx, _o, env) => {
+    const t = tokens[idx];
+    const id = t.meta?.label ? ` id="${esc(t.meta.label)}"` : "";
+    return `<div class="math-display"${id}>${renderMath(ctxOf(env), t.content, true, t.map ? t.map[0] + 1 : undefined, t.meta?.num)}</div>\n`;
+  };
+}

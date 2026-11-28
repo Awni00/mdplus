@@ -1,0 +1,66 @@
+// Shared types and small helpers.
+import type MarkdownIt from "markdown-it";
+
+export type Level = "error" | "warning";
+export interface Diag { level: Level; message: string; line?: number; file?: string }
+
+export interface Settings {
+  title?: string;
+  subtitle?: string;
+  author?: string | string[];
+  date?: string;
+  macros: { sty: string[]; define: Record<string, string> };
+  bibliography: string[];
+  citations: "author-year" | "numbered";
+  theme: { css: string[] };
+  callouts: Record<string, { color?: string; icon?: string; title?: string }>;
+  numbering: { sections: boolean; theorems: "shared" | "separate" };
+  toc: boolean;
+  tooltips: Record<TipKind, boolean>;
+}
+
+export type TipKind = "citations" | "theorems" | "equations" | "figures" | "tables" | "sections";
+
+export interface Label { id: string; type: string; name: string; num: string | null; title?: string }
+export interface TocEntry { level: number; id: string; num: string | null; token: any }
+
+export interface BibEntry { key: string; type: string; fields: Record<string, string>; authors: string[][] }
+
+// Everything a render needs, carried in markdown-it's env as env.mdplus.
+export interface Ctx {
+  file: string;                       // absolute path of the note ("" for stdin)
+  dir: string;                        // folder used to resolve images
+  settings: Settings;
+  macros: Record<string, any>;
+  bib: Map<string, BibEntry> | null;
+  diags: Diag[];
+  deps: Set<string>;                  // files the page depends on (for serve)
+  images: "inline" | "link" | "serve" | "check";
+  fragment: boolean;                  // VS Code preview: no page shell, keep the # title
+  // filled during the render
+  labels: Map<string, Label>;
+  cited: string[];
+  toc: TocEntry[];
+  titleTokens: any[] | null;
+  serveFile?: (abs: string) => string;
+  referencesHtml?: () => string;
+  refsPlaced?: boolean;
+  mathKey?: string;                   // math cache key (unset when the note defines macros)
+}
+
+/** md.renderInline without going through md.renderer.render, which other plugins may wrap: VS Code's
+ *  built-in Mermaid plugin prefixes every render() with a config <span> and a newline, which showed
+ *  as a space after "(" in theorem titles and citations. */
+export function renderInline(md: MarkdownIt, src: string, env: any): string {
+  const children = md.parseInline(src, env)[0]?.children ?? [];
+  return md.renderer.renderInline(children, md.options, env);
+}
+
+export const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+export function diag(ctx: Ctx, level: Level, message: string, line?: number) {
+  if (!ctx.diags.some((d) => d.message === message && d.line === line)) ctx.diags.push({ level, message, line });
+}
+
+export const assetDir = (): string => (globalThis as any).__mdplusDir;

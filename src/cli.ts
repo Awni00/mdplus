@@ -1,0 +1,105 @@
+// mdplus render | serve | check | config
+
+import fs from "node:fs";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { render } from "./render.js";
+import { serve } from "./serve.js";
+import type { Diag } from "./types.js";
+
+declare const MDPLUS_VERSION: string;
+
+const HELP = `mdplus ${MDPLUS_VERSION}: Markdown with math, callouts, theorems, references and citations → HTML
+
+usage:
+  mdplus render <note.md> [-o out.html | -o -]   write one self-contained HTML file
+  mdplus serve <note.md | folder> [--port N]      live preview in the browser, updates on save
+  mdplus check <files or folders...>              report errors; exit 1 if any; writes nothing
+  mdplus config <note.md>                         show the settings for a note and their sources
+
+options:
+  --config <file>     use this config instead of searching for one
+  --set key=value     override a setting (YAML value, dotted key), repeatable
+  -h, --help          -v, --version`;
+
+// Paths near the current folder print relative, others absolute.
+const rel = (p: string) => { if (!p) return "<stdin>"; const r = path.relative(process.cwd(), p); return !r ? p : r.startsWith("../../") ? p : r; };
+function report(file: string, diags: Diag[]): number {
+  let errors = 0;
+  for (const d of diags) {
+    if (d.level === "error") errors++;
+    process.stderr.write(`${rel(d.file ?? file)}${d.line ? `:${d.line}` : ""}: ${d.level}: ${d.message}\n`);
+  }
+  return errors;
+}
+
+function mdFiles(target: string): string[] {
+  const st = fs.statSync(target);
+  if (!st.isDirectory()) return [target];
+  return fs.readdirSync(target, { withFileTypes: true })
+    .filter((e) => !e.name.startsWith(".") && e.name !== "node_modules")
+    .flatMap((e) => (e.isDirectory() ? mdFiles(path.join(target, e.name)) : /\.(md|markdown)$/i.test(e.name) ? [path.join(target, e.name)] : []));
+}
+
+const getPath = (o: any, key: string) => key.split(".").reduce((v, k) => v?.[k], o);
+
+async function main(argv: string[]): Promise<number> {
+  const { values: o, positionals } = parseArgs({
+    args: argv, allowPositionals: true,
+    options: {
+      output: { type: "string", short: "o" }, config: { type: "string" }, set: { type: "string", multiple: true },
+      port: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
+    },
+  });
+  const [cmd, ...files] = positionals;
+  if (o.version) { console.log(MDPLUS_VERSION); return 0; }
+  if (o.help || !cmd) { console.log(HELP); return cmd || o.help ? 0 : 2; }
+  const opts = { config: o.config, set: o.set };
+
+  if (cmd === "render") {
+    if (files.length !== 1) throw new Error("render takes one note");
+    const t0 = performance.now();
+    const file = path.resolve(files[0]);
+    const r = render(fs.readFileSync(file, "utf8"), file, opts);
+    const out = o.output ?? file.replace(/\.(md|markdown|txt)$/i, "") + ".html";
+    if (out === "-") process.stdout.write(r.html);
+    else {
+      fs.writeFileSync(out, r.html);
+      console.error(`wrote ${rel(path.resolve(out))} (${Math.round(r.html.length / 1024)} KB, ${Math.round(performance.now() - t0)} ms)`);
+    }
+    return report(file, r.diags) ? 1 : 0;
+  }
+  if (cmd === "check") {
+    if (!files.length) throw new Error("check needs files or folders");
+    let errors = 0, warnings = 0, n = 0;
+    for (const f of files.flatMap(mdFiles)) {
+      const file = path.resolve(f);
+      const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, images: "check", fragment: false });
+      errors += report(file, r.diags);
+      warnings += r.diags.filter((d) => d.level === "warning").length;
+      n++;
+    }
+    console.error(`${n} file${n === 1 ? "" : "s"} checked: ${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}`);
+    return errors ? 1 : 0;
+  }
+  if (cmd === "config") {
+    if (files.length !== 1) throw new Error("config takes one note");
+    const file = path.resolve(files[0]);
+    const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, images: "check" });
+    console.log(`config file: ${r.config ? rel(r.config) : "none (built-in defaults)"}`);
+    const keys = [...r.sources.keys()];
+    const width = Math.max(...keys.map((k) => k.length));
+    for (const k of keys) console.log(`${k.padEnd(width)}  ${JSON.stringify(getPath(r.settings, k))}  (${r.sources.get(k) === "default" ? "default" : rel(r.sources.get(k)!) || r.sources.get(k)})`);
+    return report(file, r.diags.filter((d) => !d.line)) ? 1 : 0;
+  }
+  if (cmd === "serve") {
+    await serve(files[0] ?? ".", { ...opts, port: o.port ? +o.port : 4500 });
+    return -1;
+  }
+  throw new Error(`unknown command "${cmd}"`);
+}
+
+main(process.argv.slice(2)).then(
+  (code) => { if (code >= 0) process.exitCode = code; },
+  (e) => { console.error(`mdplus: ${e.message}`); process.exitCode = 2; },
+);

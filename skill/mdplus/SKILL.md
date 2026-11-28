@@ -1,0 +1,59 @@
+---
+name: mdplus
+description: Write Markdown notes, plans and reports with math (project LaTeX macros), theorem-like blocks, callouts, cross-references and citations, and render them with the mdplus CLI into one self-contained HTML page. Use for math notes, task plans and reports, or whenever a rendered page beats a long chat message; check the note with mdplus check and show it in the side pane.
+---
+
+# mdplus
+
+`mdplus` turns Markdown into one self-contained HTML page (math rendered at build time, fonts and images packed in). Fast (~0.3 s), writes only the file you ask for.
+
+## Syntax (GitHub Markdown plus)
+
+- Math: `$...$` inline, `$$ ... $$` display. Label a display to number it: `$$ ... $$ {#eq:chain-rule}`. Project macros come from the config; never define them in the note.
+- Theorem-like blocks, numbered on a shared counter: `::: theorem (Optional title) {#thm:key}` ... `:::`. Kinds: theorem, proposition, lemma, corollary, claim, conjecture, definition, example, remark, exercise; unnumbered: proof, intuition, note, and any starred kind (`::: remark*`). Nest with more colons (`::::`).
+- Labels `type:key`, key in kebab-case naming the content: `sec def thm prop lem cor clm rem ex eq fig tab`. Headings `## Title {#sec:key}`, figures `![Caption](path.png){#fig:key}`, tables get a caption line after them `: Caption {#tab:key}`.
+- References (cleveref style): `@thm:key` → "Theorem 2.1"; `[@thm:a; @lem:b]` → "Theorem 2.1 and Lemma 2.2"; `[-@eq:key]` → "(3)".
+- Citations (needs `bibliography:`): `@key` → "Author et al. (2025)", `[@key, p. 3]`, `[see @a; @b]`, `[-@key]` (year only). The list goes at the end, or where `::: references` is.
+- Callouts (Obsidian/GitHub): `> [!note] Title`, `> [!warning]-` (collapsed), `> [!tip]+` (open). Built in: note, tip, important, warning, caution; others come from the config.
+- Front matter: `title`, `subtitle`, `author`, `date`, and any setting below. Without a `title`, a leading `# Heading` is the title.
+- Footnotes `[^1]`, task lists `- [ ]`, tables, `<details>`, fenced code with a language.
+
+## Commands
+
+```bash
+mdplus check note.md               # KaTeX errors, unknown macros, missing images, undefined refs/citations; exit 1 on errors
+mdplus render note.md -o out.html  # one self-contained page (default: note.html next to the note)
+mdplus serve note.md               # live preview, updates in place on save; prints the URL
+mdplus config note.md              # settings that apply and where each comes from
+```
+
+Options: `--config <file>` (use this config), `--set key=value` (e.g. `--set toc=true`).
+
+## Config
+
+Optional. The nearest `.mdplus/config.yaml` or `mdplus.yaml` from the note's folder up to the git root applies (else `~/.config/mdplus/config.yaml`). Paths are relative to the folder holding it.
+
+```yaml
+macros: { sty: [tex/macros.sty], define: { '\E': '\mathbb E' } }
+bibliography: tex/refs.bib
+citations: author-year            # or numbered
+numbering: { sections: true }     # Theorem 2.1, Equation (2.3); theorems: shared | separate
+toc: true
+tooltips: { figures: false }     # hover tips; on: citations, theorems, equations, figures, tables; off: sections
+callouts: { decision: { color: '#2b7a4b', icon: check } }
+scopes: [{ paths: ['.tasks/**'], toc: false }]
+```
+
+## Workflow for agents
+
+1. Write the note. A note outside the project (e.g. in a scratchpad) does not find the project config: pass `--config <repo>/.mdplus/config.yaml` to every command.
+2. Run `mdplus check`; fix every error (report warnings you cannot fix).
+3. Show it in the Desktop side pane:
+   - static: `mdplus render note.md -o <scratchpad>/note.html`, then send that file with `SendUserFile` (`display: "render"`);
+   - live: run `mdplus serve note.md` in the background and open the printed URL in the browser pane (`preview_start` with `url`); edits then appear in place.
+4. Never write the HTML into the user's project unless asked.
+
+## Math notes and task documents
+
+- Long-form math for the user (a proof, a derivation, a concept with several displays) goes in an mdplus note in the scratchpad, not in a long chat message; the chat reply is a short summary.
+- Task plans and reports (e.g. dot-tasks `plan.md`, `report.md`) are mdplus Markdown in place; the project config (a `.tasks/**` scope) applies by itself. Check them and show the rendered page as above; the HTML goes to the scratchpad, never next to the task.

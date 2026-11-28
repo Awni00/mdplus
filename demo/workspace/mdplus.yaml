@@ -1,0 +1,4 @@
+macros: { sty: [tex/macros.sty, tex/lettermacros.sty] }
+bibliography: tex/refs.bib
+toc: true
+numbering: { sections: true }

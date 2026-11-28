@@ -1,0 +1,19 @@
+/* Tooltips for citations and cross-references (tips.js); loaded only on pages that have them.
+   A card (raised in dark mode only) in the UI font for reference entries; the body font for statements, equations and figures. */
+.mdplus-tip {
+  position: absolute; z-index: 20; max-width: min(30rem, calc(100vw - 16px)); padding: 0.6rem 0.8rem;
+  background: var(--bg);
+  background: light-dark(var(--bg), color-mix(in srgb, var(--fg) 6%, var(--bg))); color: var(--fg); border: 1px solid var(--rule); border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); font-family: var(--font-ui); font-size: 0.82rem; line-height: 1.45; text-align: left;
+}
+.mdplus-tip > * { margin: 0; }
+.tip-n { color: var(--muted); }
+.mdplus-tip.tip-ref { max-width: min(36rem, calc(100vw - 16px)); max-height: 45vh; overflow: auto; font-family: var(--font-body); font-size: 0.9rem; line-height: 1.55; }
+.tip-ref .env { margin: 0; padding: 0; border-left: 0; }
+.tip-ref .math-display { margin: 0; overflow: visible; }
+.tip-ref .katex-display .tag { display: none; }
+.tip-ref figure { margin: 0; }
+.tip-ref figure img { max-height: 12rem; width: auto; }
+.tip-ref table { margin: 0.6rem 0 0; }
+.tip-ref h1, .tip-ref h2, .tip-ref h3, .tip-ref h4, .tip-ref h5 { margin: 0; font-size: 1rem; }
+@media print { .mdplus-tip { display: none !important; } }

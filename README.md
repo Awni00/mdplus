@@ -1,0 +1,144 @@
+<p align="center"><img src="assets/icon.svg" width="96" alt="mdplus icon"></p>
+
+# mdplus
+
+Markdown, plus math, theorems, callouts, cross-references and citations, rendered to one
+self-contained HTML page in a fraction of a second.
+
+<p align="center"><img src="docs/images/demo-vscode.gif" width="720" alt="Typing a note in VS Code: the mdplus preview beside it updates as you type, with a numbered theorem, cross-references, a citation and hover tips"></p>
+
+## Why I made this
+
+I like having simple Markdown notes in my projects, both for myself and as persistent
+information for agents working in the project. But raw Markdown is missing some important
+features I need to produce nice-looking, rich, interactive documents. Projects like Quarto
+have these features, but they are too slow and clunky. `mdplus` is a tool I created for
+myself to produce nice-looking, customizable documents from Markdown, while being fast and
+lightweight.
+
+## Speed
+
+On a typical note (300 lines, about 250 math expressions, theorems, references and
+citations):
+
+| | mdplus | Quarto |
+|---|---:|---:|
+| Render from the command line | 0.18 s | 2.5 s |
+| Live update after a save | 0.08 s | 1.0 s |
+| Output | 1 file, works offline | 13 files, needs CDNs |
+
+On a 3,000-line note, a live update takes 0.25 s against 5.5 s. Method and full results:
+[docs/benchmarks.md](docs/benchmarks.md).
+
+The same note in both live previews, with the same four saves (the Quarto copy is translated
+from the note on each save):
+
+<p align="center"><img src="docs/images/demo-vs-quarto.gif" width="720" alt="Side by side: the note in VS Code, the mdplus serve page and the quarto preview page; after each save mdplus updates at once while Quarto re-renders over a few seconds"></p>
+
+## Install
+
+Requires Node 20 or later.
+
+```bash
+git clone https://github.com/awni00/mdplus && cd mdplus && npm install && npm i -g .
+```
+
+All libraries are bundled at build time, so the installed tool has no dependencies.
+
+**VS Code.** The extension adds mdplus to VS Code's built-in Markdown preview (scroll sync and
+live updates included):
+
+```bash
+npm run vsix && code --install-extension mdplus.vsix
+```
+
+**Claude Code.** An agent skill for writing and checking notes is in
+[skill/mdplus](skill/mdplus/SKILL.md). Link it into your skills folder:
+
+```bash
+ln -s "$PWD/skill/mdplus" ~/.claude/skills/mdplus
+```
+
+## Use
+
+```bash
+mdplus render note.md      # → note.html, one self-contained file
+mdplus serve note.md       # live preview; the page updates in place on save
+mdplus check notes/        # errors with file:line; exit 1 if any; writes nothing
+mdplus config note.md      # the settings that apply and where each comes from
+```
+
+`-o out.html` picks the output file, and `--set key=value` overrides a setting (e.g.
+`--set toc=true`); `mdplus --help` lists the rest.
+
+## Syntax
+
+GitHub-flavoured Markdown, plus:
+
+````markdown
+---
+title: Gradient descent
+bibliography: refs.bib
+---
+
+::: theorem (Descent lemma) {#thm:descent}
+If $f$ is $L$-smooth and $\eta \le 1/L$, then
+$$ f(x - \eta \nabla f(x)) \le f(x) - \tfrac{\eta}{2} \|\nabla f(x)\|^2. $$ {#eq:descent}
+:::
+
+::: proof
+Expand $f$ around $x$ ...
+:::
+
+By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
+
+> [!tip] Choosing the step size
+> Any $\eta \le 1/L$ works.
+````
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/example-dark.png">
+  <img src="docs/images/example-light.png" width="640" alt="The example rendered by mdplus: a numbered theorem with a labelled equation, a proof, linked references and a citation, a tip callout and the reference list">
+</picture>
+
+- **Math:** `$...$` and `$$...$$`, typeset at build time with KaTeX.
+- **Theorem-like blocks:** theorem, lemma, definition, proof, remark and others, numbered.
+- **References**, in cleveref style: `@thm:descent` → "Theorem 1",
+  `[@thm:a; @lem:b]` → "Theorem 1 and Lemma 2".
+- **Citations** from BibTeX: author-year or numbered. Hovering a citation or reference shows
+  the entry or the block.
+- **Callouts** in Obsidian/GitHub style, with custom kinds from the config.
+- **Also:** figures and tables with captions, footnotes, task lists, a table of contents, and
+  code highlighting.
+
+The full syntax is in [skill/mdplus/SKILL.md](skill/mdplus/SKILL.md).
+
+## Configuration
+
+None is needed to start. The nearest `.mdplus/config.yaml` (or `mdplus.yaml`) above a note
+applies to it:
+
+```yaml
+macros: { sty: [tex/macros.sty] }   # your LaTeX macros, read from .sty files
+bibliography: tex/refs.bib
+numbering: { sections: true }       # Theorem 2.1, Equation (2.3)
+toc: true
+```
+
+Macros are read from `.sty` files: `\newcommand`, `\def`, `\DeclareMathOperator`,
+`\DeclarePairedDelimiter`, and xparse `\NewDocumentCommand` with starred and optional
+arguments. Front matter and `--set key=value` override the config for one note.
+
+## Develop
+
+```bash
+npm test               # golden files, check and unit tests, VS Code plugin, speed budgets
+UPDATE=1 npm test      # rewrite the golden HTML after an intended change
+```
+
+Design and decisions: [docs/design.md](docs/design.md). How the demo clips are recorded:
+[demo/README.md](demo/README.md).
+
+## Licence
+
+[MIT](LICENSE).
