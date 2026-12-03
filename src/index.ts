@@ -8,5 +8,5 @@ export { parseBib } from "./bib.js";
 export type { Diag, Settings, Thread } from "./types.js";
 export { rootOf } from "./page.js";
 export { clearMathCache } from "./math.js";
-export { applyEdit } from "./annotate.js";
+export { applyEdit, changeOf } from "./annotate.js";
 export type { Edit, Piece } from "./annotate.js";

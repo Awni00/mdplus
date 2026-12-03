@@ -1,9 +1,11 @@
-// mdplus serve: add, reply to and resolve comments from the page. Each action is posted to the
-// server, which edits the note; the page then updates like after any other save. Nothing here
-// runs in a rendered file: the script and its styles are part of serve only.
+// Add, reply to and resolve comments from the page (mdplus serve, and the VS Code extension).
+// Each action is sent to the host, which edits the note; the page then updates like after any
+// other change. The host sets window.__mdplusEdit = { token, rev, author, send? } and puts source
+// lines on text blocks (data-l) and numbers on threads (data-t). Nothing here runs in a rendered
+// file: the script and its styles are added by the host only.
 (function () {
   var E = window.__mdplusEdit;
-  if (!E || !window.fetch) return;
+  if (!E) return;
 
   var css = [
     ":root{--cmu-field:color-mix(in srgb,var(--fg) 3.5%,var(--bg));--cmu-ring:color-mix(in srgb,var(--accent) 24%,transparent);--cmu-shadow:0 2px 4px rgb(0 0 0/.08),0 8px 22px rgb(0 0 0/.14);--cmu-ok:var(--c-tip)}",
@@ -49,7 +51,10 @@
   var I_CHECK = svg('<path d="m3.5 8.5 3 3 6-7"/>');
   var el = function (tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (html) e.innerHTML = html; return e; };
 
+  // E.send(body, done) replaces the request where the page has another way to reach its host
+  // (the VS Code extension); done gets { ok, exact } or { error }.
   function post(body, done) {
+    if (E.send) return E.send(body, done);
     body.page = location.pathname;
     fetch("/__mdplus/comment", { method: "POST", headers: { "content-type": "application/json", "x-mdplus-token": E.token }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return { error: "The server answered " + r.status + "." }; }); })

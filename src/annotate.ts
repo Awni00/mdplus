@@ -102,6 +102,14 @@ function add(src: string, e: Extract<Edit, { op: "add" }>, c: string): { src: st
   return { src: src.slice(0, at) + c + src.slice(at), exact: false };
 }
 
+/** The one replacement that turns `a` into `b`: for editors, which apply a change rather than a new text. */
+export function changeOf(a: string, b: string): { start: number; end: number; text: string } {
+  let s = 0, e = 0;
+  while (s < a.length && s < b.length && a[s] === b[s]) s++;
+  while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
+  return { start: s, end: a.length - e, text: b.slice(s, b.length - e) };
+}
+
 /** Applies one edit to the source. `threads` are those of a render of this same source. */
 export function applyEdit(src: string, threads: Thread[], e: Edit, author: string): { src: string; exact: boolean } {
   if (e.op === "add") return add(src, e, comment(author, e.text));

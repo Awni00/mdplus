@@ -10,9 +10,13 @@ import MarkdownIt from "markdown-it";
 
 // A stub of the vscode API: the open documents and the active editor.
 const open = [];
+const commands = new Map(), settings = {};
+let editor;
 const vscode = {
-  workspace: { get textDocuments() { return open; } },
-  window: { get activeTextEditor() { return undefined; } },
+  workspace: { get textDocuments() { return open; }, getConfiguration: () => ({ get: (k) => settings[k] }) },
+  window: { get activeTextEditor() { return editor; } },
+  commands: { registerCommand: (id, fn) => { commands.set(id, fn); return { dispose() {} }; } },
+  SnippetString: class { constructor(value) { this.value = value; } },
 };
 const load = Module._load;
 Module._load = function (request, ...rest) { return request === "vscode" ? vscode : load.call(this, request, ...rest); };
@@ -125,5 +129,25 @@ test("vscode: comments render as a highlight with the thread after the block", (
   ext.activate().extendMarkdownIt(md);
   const html = md.render("A {==claim==}{>>@awni: Source?<<}{>>@claude: Added.<<} here.\n", { currentDocument: { fsPath: "/tmp/none/x.md" } });
   assert.match(html, /<mark class="cm">claim<\/mark>/);
-  assert.match(html, /<\/p>\n<div class="cm-below"><span class="cm-thread" data-a="1"><span class="cm-c" data-a="1"><b class="cm-by">awni<\/b>Source\?<\/span><span class="cm-c" data-a="2"><b class="cm-by">claude<\/b>Added\.<\/span><\/span><\/div>/);
+  assert.match(html, /<p data-l="0,1">/, "source lines, for comments made from a preview");
+  assert.match(html, /<\/p>\n<div class="cm-below"><span class="cm-thread" data-a="1" data-t="0"><span class="cm-c" data-a="1"><b class="cm-by">awni<\/b>Source\?<\/span><span class="cm-c" data-a="2"><b class="cm-by">claude<\/b>Added\.<\/span><\/span><\/div>/);
+});
+
+test("vscode: Add comment wraps the selection, or inserts a comment at the cursor", () => {
+  const subscriptions = [];
+  ext.activate({ subscriptions });
+  assert.equal(subscriptions.length >= 1, true);
+  const run = (text) => {
+    const calls = [];
+    editor = { selection: { end: "END" }, document: { getText: () => text }, insertSnippet: (s, at) => calls.push([s.value, at]) };
+    commands.get("mdplus.addComment")();
+    return calls[0];
+  };
+  settings.author = "awni";
+  assert.deepEqual(run("costs $5 {now}"), ["{==costs \\$5 {now\\}==}{>>@awni: $0<<}", undefined]);
+  assert.deepEqual(run(""), ["{>>@awni: $0<<}", "END"]);
+  assert.deepEqual(run("one\n\ntwo"), ["{>>@awni: $0<<}", "END"], "a highlight cannot span paragraphs");
+  settings.author = "";
+  assert.match(run("")[0], /^\{>>@[\w.-]+: \$0<<\}$/, "falls back to the user name");
+  editor = undefined;
 });

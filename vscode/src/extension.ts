@@ -1,6 +1,7 @@
 // VS Code extension: adds the mdplus markdown-it plugins to the built-in Markdown preview.
 // Settings come from the same config discovery as the CLI, per previewed document.
 import fs from "node:fs";
+import os from "node:os";
 import * as vscode from "vscode";
 import { mdplusPlugin } from "../../src/markdown.js";
 import { makeContext } from "../../src/render.js";
@@ -22,7 +23,27 @@ function documentPath(env: any, src: string): string {
   return doc?.uri.fsPath ?? vscode.window.activeTextEditor?.document.uri.fsPath ?? "";
 }
 
-export function activate() {
+/** The name on comments made here: the mdplus.author setting, else the user name. */
+export function author(): string {
+  const set = vscode.workspace.getConfiguration?.("mdplus").get<string>("author")?.replace(/[^\w.-]/g, "");
+  if (set) return set;
+  try { return os.userInfo().username; } catch { return "me"; }
+}
+
+// "mdplus: Add comment": wraps the selection as {==selection==}{>>@author: <<} with the cursor in
+// the comment; with no selection (or one over several paragraphs, which a highlight cannot span)
+// it inserts a comment at the cursor (at the selection's end).
+function addComment() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) return;
+  const text = editor.document.getText(editor.selection), who = author();
+  const snip = (s: string) => s.replace(/[\\$}]/g, "\\$&");
+  if (text.trim() && !/\n\s*\n/.test(text)) return editor.insertSnippet(new vscode.SnippetString(`{==${snip(text)}==}{>>@${who}: $0<<}`));
+  return editor.insertSnippet(new vscode.SnippetString(`{>>@${who}: $0<<}`), editor.selection.end);
+}
+
+export function activate(context?: vscode.ExtensionContext) {
+  context?.subscriptions.push(vscode.commands.registerCommand("mdplus.addComment", addComment));
   return {
     extendMarkdownIt(md: any) {
       // Other extensions add their rules after this one, so overlapping rules are switched off
@@ -37,7 +58,7 @@ export function activate() {
       md.use(mdplusPlugin, {
         resolve(env: any, src: string) {
           if (!env || env.mdplus) return;
-          env.mdplus = makeContext(documentPath(env, src), src, { images: "link", fragment: true }).ctx;
+          env.mdplus = makeContext(documentPath(env, src), src, { images: "link", fragment: true, sourceMap: true }).ctx;
         },
       });
       // A project theme (theme.css in the config) is applied with an inline <style>.

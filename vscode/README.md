@@ -8,6 +8,14 @@ The preview keeps VS Code's scroll sync and live updates; the page shell differs
 `mdplus render` (no title block or ToC sidebar). For the exact page, run `mdplus serve` and
 open the URL in the Simple Browser.
 
+## Comments
+
+Comments (`{==text==}{>>@name: comment<<}`) show in the preview as a highlight with the thread
+on a card below the paragraph. **mdplus: Add comment** (`Cmd+Alt+M` / `Ctrl+Alt+M`, also in the
+editor's context menu) wraps the selection and puts the cursor in the comment; with no selection
+it inserts a comment at the cursor. The name comes from the `mdplus.author` setting, or your
+user name.
+
 ## Conflicts with other preview extensions
 
 Other extensions can render the same syntax in the preview. mdplus takes precedence and
