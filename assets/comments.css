@@ -1,0 +1,55 @@
+/* Comments (CriticMarkup); loaded only on pages that have them. A thread is a card: in the right
+   margin on wide pages, below its block otherwise (narrow pages, print, the VS Code preview).
+   Both copies are in the page; --cm-inline and --cm-block choose which one shows. */
+:root {
+  --cm-w: 15rem; --cm-gap: 1.75rem;
+  --cm-hl: light-dark(#f5d76e59, #e0a84a3d); --cm-hl-on: light-dark(#f5d76eb8, #e0a84a85);
+  --cm-shadow: light-dark(0 1px 2px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.25));
+  --cm-shadow-on: light-dark(0 2px 4px rgb(0 0 0 / 0.07), 0 2px 4px rgb(0 0 0 / 0.25)), light-dark(0 8px 22px rgb(0 0 0 / 0.12), 0 10px 26px rgb(0 0 0 / 0.45));
+}
+mark.cm { background: var(--cm-hl); color: inherit; border-radius: 2px; padding: 0.08em 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.12s; }
+mark.cm:hover, mark.cm:has(+ .cm-thread:hover) { background: var(--cm-hl-on); }
+mark.cm-point { background: none; padding: 0; }
+mark.cm-point::before { content: ""; display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.12em; border-radius: 50%; background: var(--cm-c); vertical-align: 0.55em; }
+mark.cm-point:hover, mark.cm-point:has(+ .cm-thread:hover) { background: none; }
+mark.cm-point:hover::before, mark.cm-point:has(+ .cm-thread:hover)::before { box-shadow: 0 0 0 3px var(--cm-hl-on); }
+
+/* One colour per author (data-a, from the name); comments without an author are neutral. */
+:where(.cm-thread, .cm-c, mark.cm-point) { --cm-c: var(--muted); }
+[data-a="0"] { --cm-c: var(--c-note); } [data-a="1"] { --cm-c: var(--c-warning); } [data-a="2"] { --cm-c: var(--c-important); }
+[data-a="3"] { --cm-c: var(--c-tip); } [data-a="4"] { --cm-c: var(--c-caution); }
+
+.cm-thread {
+  display: var(--cm-inline, none); float: right; clear: right; width: var(--cm-w);
+  margin: 0 calc(-1 * (var(--cm-w) + var(--cm-gap) + var(--cm-x, 0px))) 0.5rem 0; padding: 0.5rem 0.7rem 0.55rem;
+  border: 1px solid var(--rule); border-left: 3px solid var(--cm-c); border-radius: 8px; background: var(--bg); box-shadow: var(--cm-shadow);
+  font: 400 13px/1.45 var(--font-ui); color: var(--fg); text-align: left; text-indent: 0; letter-spacing: normal; text-transform: none; white-space: normal;
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.cm-thread:hover, mark.cm:hover + .cm-thread { box-shadow: var(--cm-shadow-on); border-color: color-mix(in srgb, var(--cm-c) 45%, var(--rule)); border-left-color: var(--cm-c); }
+.cm-c { display: block; }
+.cm-c + .cm-c { margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
+.cm-by { display: block; margin-bottom: 1px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--cm-c); }
+.cm-below { display: var(--cm-block, block); margin: 0.5rem 0 1rem; }
+.cm-below > .cm-thread { display: block; float: none; width: auto; margin: 0 0 0.5rem; }
+/* Table cells have no margin of their own: their threads always go below the table. */
+td .cm-thread, th .cm-thread { display: none; }
+.cm-below-cell { display: block; }
+/* Copies of a block elsewhere (ToC entries, tooltips) carry no comments. */
+.toc .cm-thread, .mdplus-tip .cm-thread, .mdplus-tip .cm-below { display: none; }
+.toc mark.cm { background: none; } .toc mark.cm-point { display: none; }
+
+/* Blocks with padding on the right: keep their cards in the same margin column. */
+.callout { --cm-x: 0.9rem; }
+blockquote { --cm-x: 1rem; }
+
+/* Wide screens: cards in the right margin. Without a ToC the text stays centred while the margin
+   has room for the cards, then moves left; with a ToC the right-hand grid column holds them. */
+@media screen and (min-width: 64rem) {
+  .layout.has-cm:not(.with-toc) { --cm-inline: block; --cm-block: none; margin-right: max(var(--cm-w) + var(--cm-gap) + 1rem, (100% - var(--width)) / 2); }
+}
+@media screen and (min-width: 80rem) {
+  .layout.has-cm.with-toc { --cm-inline: block; --cm-block: none; grid-template-columns: minmax(11rem, 1fr) minmax(0, var(--width)) minmax(calc(var(--cm-w) + 0.5rem), 1fr); }
+}
+@media print { mark.cm { background: none; border-bottom: 1px solid var(--muted); } .cm-thread { box-shadow: none; break-inside: avoid; } }
+@media (prefers-reduced-motion: reduce) { mark.cm, .cm-thread { transition: none; } }

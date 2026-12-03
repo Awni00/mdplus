@@ -53,7 +53,7 @@ for (const m of stripped.matchAll(/([^{}]+)\{[^{}]*font-family:\s*"?(KaTeX_\w+)[
   }
 fs.writeFileSync(`${dist}/katex.css`, stripped);
 fs.writeFileSync(`${dist}/katex-fonts.json`, JSON.stringify({ faces, classes }));
-for (const f of ["base.css", "page.js", "reload.js", "tips.css", "tips.js"]) fs.copyFileSync(path.join("assets", f), path.join(dist, f));
+for (const f of ["base.css", "comments.css", "comments.js", "page.js", "reload.js", "tips.css", "tips.js"]) fs.copyFileSync(path.join("assets", f), path.join(dist, f));
 
 // VS Code extension: CommonJS bundle plus the assets the preview loads.
 if (fs.existsSync("vscode/src/extension.ts")) {
@@ -63,5 +63,5 @@ if (fs.existsSync("vscode/src/extension.ts")) {
   await esbuild.build({ ...common, entryPoints: ["vscode/src/extension.ts"], outfile: `${vd}/extension.js`, format: "cjs", external: ["vscode"], banner: { js: "globalThis.__mdplusDir ??= __dirname;" } });
   fs.copyFileSync(path.join(kdir, "katex.min.css"), `${vd}/katex.min.css`);
   for (const f of fs.readdirSync(path.join(kdir, "fonts"))) if (f.endsWith(".woff2")) fs.copyFileSync(path.join(kdir, "fonts", f), path.join(vd, "fonts", f));
-  for (const f of ["base.css", "vscode.css", "tips.css", "tips.js", "vscode-toc.js"]) fs.copyFileSync(path.join("assets", f), path.join(vd, f));
+  for (const f of ["base.css", "vscode.css", "tips.css", "comments.css", "tips.js", "vscode-toc.js"]) fs.copyFileSync(path.join("assets", f), path.join(vd, f));
 }

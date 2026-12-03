@@ -1,17 +1,20 @@
 // mdplus serve: renders in memory, watches every file a page depends on, and pushes the new
 // content over Server-Sent Events; the page swaps it in place, keeping the scroll position.
 
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
+import { applyEdit } from "./annotate.js";
 import { rootOf } from "./page.js";
 import { render } from "./render.js";
-import { assetDir, esc } from "./types.js";
+import { type Thread, assetDir, esc } from "./types.js";
 
-interface Page { file: string; deps: Set<string>; html: string; styleKey: string }
+interface Page { file: string; deps: Set<string>; html: string; styleKey: string; src: string; rev: string; threads: Thread[] }
 const TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml", ".webp": "image/webp", ".pdf": "application/pdf", ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".txt": "text/plain" };
 
-export async function serve(target: string, opts: { config?: string; set?: string[]; port: number }) {
+export async function serve(target: string, opts: { config?: string; set?: string[]; port: number; author?: string }) {
   const abs = path.resolve(target);
   const isDir = fs.statSync(abs).isDirectory();
   const root = isDir ? abs : path.dirname(abs);
@@ -21,17 +24,25 @@ export async function serve(target: string, opts: { config?: string; set?: strin
     return `/__mdplus/file/${fileIds.get(p)}/${encodeURIComponent(path.basename(p))}`;
   };
   const pages = new Map<string, Page>(), clients = new Map<string, Set<http.ServerResponse>>(), watchers = new Map<string, fs.FSWatcher>();
-  const reloadJs = fs.readFileSync(path.join(assetDir(), "reload.js"), "utf8");
+  const reloadJs = fs.readFileSync(path.join(assetDir(), "reload.js"), "utf8") + "\n" + fs.readFileSync(path.join(assetDir(), "comments.js"), "utf8");
+  // Comments made on the page are written to the note. The token, which only the served page
+  // knows, keeps other web pages from posting edits to this server.
+  const token = randomBytes(16).toString("hex");
+  let author = opts.author ?? "";
+  if (!author) try { author = os.userInfo().username; } catch { author = "me"; }
+  const revOf = (src: string) => createHash("sha1").update(src).digest("hex").slice(0, 12);
   const urlOf = (file: string) => "/" + path.relative(root, file).split(path.sep).map(encodeURIComponent).join("/");
 
   function build(file: string): Page {
     const t0 = performance.now();
-    const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, images: "serve", serveFile, reload: `window.__mdplusStyle = "__MDPLUS_STYLE__";\n${reloadJs}` });
+    const src = fs.readFileSync(file, "utf8"), rev = revOf(src);
+    const edit = JSON.stringify({ token, rev, author }).replace(/</g, "\\u003c");
+    const r = render(src, file, { ...opts, images: "serve", serveFile, sourceMap: true, reload: `window.__mdplusStyle = "__MDPLUS_STYLE__";\nwindow.__mdplusEdit = ${edit};\n${reloadJs}` });
     const html = r.html.replace("__MDPLUS_STYLE__", r.styleKey);
     const rel = path.relative(process.cwd(), file);
     for (const d of r.diags) process.stderr.write(`${rel}${d.line ? `:${d.line}` : ""}: ${d.level}: ${d.message}\n`);
     process.stderr.write(`rendered ${rel} in ${Math.round(performance.now() - t0)} ms\n`);
-    const page = { file, deps: new Set(r.deps), html, styleKey: r.styleKey };
+    const page = { file, deps: new Set(r.deps), html, styleKey: r.styleKey, src, rev, threads: r.threads };
     pages.set(urlOf(file), page);
     for (const dep of page.deps) watch(path.dirname(dep));
     return page;
@@ -46,7 +57,7 @@ export async function serve(target: string, opts: { config?: string; set?: strin
         let next: Page;
         try { next = build(page.file); } catch (e: any) { process.stderr.write(`mdplus: ${e.message}\n`); return; }
         const title = (/<title>(.*?)<\/title>/.exec(next.html)?.[1] ?? "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-        const msg = JSON.stringify({ root: rootOf(next.html), title, styleKey: next.styleKey });
+        const msg = JSON.stringify({ root: rootOf(next.html), title, styleKey: next.styleKey, rev: next.rev });
         for (const c of clients.get(url) ?? []) c.write(`event: update\ndata: ${msg}\n\n`);
       }, 40));
     }
@@ -64,10 +75,37 @@ export async function serve(target: string, opts: { config?: string; set?: strin
     return `<!doctype html><meta charset="utf-8"><title>${esc(path.basename(root))}</title><style>body{font:16px/1.6 -apple-system,sans-serif;max-width:40rem;margin:2rem auto;padding:0 16px}</style><h1>${esc(path.basename(root))}</h1><ul>${items}</ul>`;
   }
 
+  // POST /__mdplus/comment: one edit (add, reply, resolve) from the page, applied to the note.
+  // It is refused unless the note on disk is still the version the page shows.
+  function comment(body: string): { code: number; out: object } {
+    const e = JSON.parse(body);
+    const page = pages.get(String(e.page));
+    if (!page) return { code: 404, out: { error: "unknown page" } };
+    if (e.rev !== page.rev || fs.readFileSync(page.file, "utf8") !== page.src) return { code: 409, out: { error: "The note changed since this page was drawn. Try again." } };
+    try {
+      const r = applyEdit(page.src, page.threads, e, author);
+      fs.writeFileSync(page.file, r.src);
+      changed(page.file);   // do not wait for the file watcher
+      return { code: 200, out: { ok: true, exact: r.exact } };
+    } catch (err: any) { return { code: 422, out: { error: err.message } }; }
+  }
+
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const send = (code: number, type: string, body: string | Buffer) => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(body); };
     try {
+      if (url.pathname === "/__mdplus/comment") {
+        const local = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? "");
+        if (req.method !== "POST" || !local || req.headers["x-mdplus-token"] !== token) return send(403, "application/json", '{"error":"forbidden"}');
+        let body = "";
+        req.on("data", (d) => { body += d; if (body.length > 200_000) req.destroy(); });
+        req.on("end", () => {
+          let r: { code: number; out: object };
+          try { r = comment(body); } catch (err: any) { r = { code: 400, out: { error: err.message } }; }
+          send(r.code, "application/json", JSON.stringify(r.out));
+        });
+        return;
+      }
       if (url.pathname === "/__mdplus/events") {
         const page = url.searchParams.get("page") ?? "";
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });

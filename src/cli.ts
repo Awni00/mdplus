@@ -1,4 +1,4 @@
-// mdplus render | serve | check | config
+// mdplus render | serve | check | comments | config
 
 import fs from "node:fs";
 import path from "node:path";
@@ -13,13 +13,16 @@ const HELP = `mdplus ${MDPLUS_VERSION}: Markdown with math, callouts, theorems, 
 
 usage:
   mdplus render <note.md> [-o out.html | -o -]   write one self-contained HTML file
-  mdplus serve <note.md | folder> [--port N]      live preview in the browser, updates on save
+  mdplus serve <note.md | folder> [--port N]      live preview in the browser, updates on save;
+                                                  select text there to comment (written to the note)
   mdplus check <files or folders...>              report errors; exit 1 if any; writes nothing
+  mdplus comments <files or folders...>           list the comment threads with their lines
   mdplus config <note.md>                         show the settings for a note and their sources
 
 options:
   --config <file>     use this config instead of searching for one
   --set key=value     override a setting (YAML value, dotted key), repeatable
+  --author <name>     serve: the name on comments made from the page (default: your user name)
   -h, --help          -v, --version`;
 
 // Paths near the current folder print relative, others absolute.
@@ -48,7 +51,7 @@ async function main(argv: string[]): Promise<number> {
     args: argv, allowPositionals: true,
     options: {
       output: { type: "string", short: "o" }, config: { type: "string" }, set: { type: "string", multiple: true },
-      port: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
+      port: { type: "string" }, author: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
     },
   });
   const [cmd, ...files] = positionals;
@@ -82,6 +85,22 @@ async function main(argv: string[]): Promise<number> {
     console.error(`${n} file${n === 1 ? "" : "s"} checked: ${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}`);
     return errors ? 1 : 0;
   }
+  if (cmd === "comments") {
+    if (!files.length) throw new Error("comments needs files or folders");
+    let threads = 0, comments = 0;
+    for (const f of files.flatMap(mdFiles)) {
+      const file = path.resolve(f);
+      // Listed even where the settings hide them from the page.
+      const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, set: [...(opts.set ?? []), "comments=show"], images: "check", fragment: true });
+      for (const t of r.threads) {
+        console.log(`${rel(file)}:${t.line}: ${t.anchor ? JSON.stringify(t.anchor.replace(/\s+/g, " ")) : "(point)"}`);
+        for (const c of t.comments) console.log(`  ${c.by ? `@${c.by}: ` : ""}${c.text}`);
+        threads++; comments += t.comments.length;
+      }
+    }
+    console.error(`${threads} thread${threads === 1 ? "" : "s"}, ${comments} comment${comments === 1 ? "" : "s"}`);
+    return 0;
+  }
   if (cmd === "config") {
     if (files.length !== 1) throw new Error("config takes one note");
     const file = path.resolve(files[0]);
@@ -93,7 +112,7 @@ async function main(argv: string[]): Promise<number> {
     return report(file, r.diags.filter((d) => !d.line)) ? 1 : 0;
   }
   if (cmd === "serve") {
-    await serve(files[0] ?? ".", { ...opts, port: o.port ? +o.port : 4500 });
+    await serve(files[0] ?? ".", { ...opts, port: o.port ? +o.port : 4500, author: o.author });
     return -1;
   }
   throw new Error(`unknown command "${cmd}"`);

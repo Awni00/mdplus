@@ -17,12 +17,17 @@ export interface Settings {
   numbering: { sections: boolean; theorems: "shared" | "separate" };
   toc: boolean;
   tooltips: Record<TipKind, boolean>;
+  comments: "show" | "hide";
 }
 
 export type TipKind = "citations" | "theorems" | "equations" | "figures" | "tables" | "sections";
 
 export interface Label { id: string; type: string; name: string; num: string | null; title?: string }
 export interface TocEntry { level: number; id: string; num: string | null; token: any }
+
+/** One comment thread in the source: its line, the highlighted source text ("" at a point), the
+ *  thread's source up to the end of that line (to find it again), and the comments. */
+export interface Thread { line: number; anchor: string; head: string; comments: { by: string; text: string }[] }
 
 export interface BibEntry { key: string; type: string; fields: Record<string, string>; authors: string[][] }
 
@@ -36,12 +41,14 @@ export interface Ctx {
   diags: Diag[];
   deps: Set<string>;                  // files the page depends on (for serve)
   images: "inline" | "link" | "serve" | "check";
+  sourceMap?: boolean;                // serve: source lines on text blocks and numbers on threads
   fragment: boolean;                  // VS Code preview: no page shell, keep the # title
   // filled during the render
   labels: Map<string, Label>;
   cited: string[];
   toc: TocEntry[];
   titleTokens: any[] | null;
+  threads: Thread[];
   serveFile?: (abs: string) => string;
   referencesHtml?: () => string;
   refsPlaced?: boolean;

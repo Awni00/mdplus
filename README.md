@@ -63,8 +63,9 @@ ln -s "$PWD/skill/mdplus" ~/.claude/skills/mdplus
 
 ```bash
 mdplus render note.md      # → note.html, one self-contained file
-mdplus serve note.md       # live preview; the page updates in place on save
+mdplus serve note.md       # live preview; updates in place on save; select text to comment
 mdplus check notes/        # errors with file:line; exit 1 if any; writes nothing
+mdplus comments note.md    # the comment threads, with their lines
 mdplus config note.md      # the settings that apply and where each comes from
 ```
 
@@ -108,6 +109,9 @@ By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
 - **Citations** from BibTeX: author-year or numbered. Hovering a citation or reference shows
   the entry or the block.
 - **Callouts** in Obsidian/GitHub style, with custom kinds from the config.
+- **Comments** in CriticMarkup: `{==text==}{>>@you: a comment<<}{>>@agent: a reply<<}` highlights the
+  text and shows the thread as a card in the right margin (below the paragraph on narrow screens).
+  `--set comments=hide` renders a clean page without them.
 - **Also:** figures and tables with captions, footnotes, task lists, a table of contents, and
   code highlighting.
 

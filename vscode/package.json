@@ -12,7 +12,7 @@
   "activationEvents": [],
   "contributes": {
     "markdown.markdownItPlugins": true,
-    "markdown.previewStyles": ["./dist/katex.min.css", "./dist/base.css", "./dist/vscode.css", "./dist/tips.css"],
+    "markdown.previewStyles": ["./dist/katex.min.css", "./dist/base.css", "./dist/vscode.css", "./dist/tips.css", "./dist/comments.css"],
     "markdown.previewScripts": ["./dist/tips.js", "./dist/vscode-toc.js"],
     "configurationDefaults": { "markdown.math.enabled": false }
   }

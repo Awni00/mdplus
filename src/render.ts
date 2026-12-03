@@ -8,7 +8,7 @@ import { loadMacros } from "./macros.js";
 import { markdown } from "./markdown.js";
 import { page } from "./page.js";
 import { referencesHtml } from "./refs.js";
-import type { Ctx, Diag, Settings } from "./types.js";
+import type { Ctx, Diag, Settings, Thread } from "./types.js";
 
 export interface RenderOptions {
   config?: string;
@@ -17,10 +17,12 @@ export interface RenderOptions {
   fragment?: boolean;
   serveFile?: (abs: string) => string;
   reload?: string;   // serve: script injected for live reload
+  sourceMap?: boolean;
 }
 export interface RenderResult {
   html: string;
   diags: Diag[];
+  threads: Thread[];  // comment threads, in source order
   deps: string[];
   settings: Settings;
   sources: Map<string, string>;
@@ -39,8 +41,8 @@ export function makeContext(file: string, src: string, opts: RenderOptions = {})
   if (settings.bibliography.length) { const b = loadBib(settings.bibliography); bib = b.entries; diags.push(...b.diags); }
   const ctx: Ctx = {
     file, dir: file ? path.dirname(path.resolve(file)) : process.cwd(), settings, macros: m.macros, bib, diags,
-    deps: new Set(res.deps), images: opts.images ?? "inline", fragment: !!opts.fragment,
-    labels: new Map(), cited: [], toc: [], titleTokens: null, serveFile: opts.serveFile,
+    deps: new Set(res.deps), images: opts.images ?? "inline", fragment: !!opts.fragment, sourceMap: opts.sourceMap,
+    labels: new Map(), cited: [], toc: [], titleTokens: null, threads: [], serveFile: opts.serveFile,
     mathKey: /\\(g?def|(re)?newcommand|DeclareMathOperator)\b/.test(src) ? undefined : m.key,
   };
   ctx.referencesHtml = () => { ctx.refsPlaced = true; return referencesHtml(ctx); };
@@ -55,7 +57,7 @@ export function render(src: string, file: string, opts: RenderOptions = {}): Ren
   let body = md.render(src, env);
   const out = opts.fragment ? { html: body, styleKey: "" } : page(ctx, md, body, env, opts.reload);
   ctx.diags.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
-  return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config };
+  return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config };
 }
 
 export function renderFile(file: string, opts: RenderOptions = {}): RenderResult {

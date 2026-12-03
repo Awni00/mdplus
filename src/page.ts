@@ -52,7 +52,8 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: 
   const titleText = (s.title ?? (ctx.titleTokens ?? []).map((t: any) => t.content).join("")) || path.basename(ctx.file || "untitled", ".md");
   const toc = tocNav(ctx, md, env);
   const sections = s.numbering.sections ? " numbered" : "";
-  const root = `<div id="mdplus-root" class="layout${toc ? " with-toc" : ""}${sections}">\n${header}${toc}<main>\n${body}</main>\n</div>`;
+  const marks = body.includes('<mark class="cm'), threads = marks && body.includes('<span class="cm-thread"');
+  const root = `<div id="mdplus-root" class="layout${toc ? " with-toc" : ""}${sections}${threads ? " has-cm" : ""}">\n${header}${toc}<main>\n${body}</main>\n</div>`;
 
   const theme = s.theme.css.map((f) => {
     try { ctx.deps.add(f); return fs.readFileSync(f, "utf8"); }
@@ -60,7 +61,7 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: 
   }).join("\n");
   const hasMath = body.includes('class="katex') || header.includes('class="katex');
   const tips = / data-tip[\s>]/.test(root);
-  const css = `${hasMath ? katexCss(root) + "\n" : ""}${asset("base.css")}\n${tips ? asset("tips.css") + "\n" : ""}${theme}`;
+  const css = `${hasMath ? katexCss(root) + "\n" : ""}${asset("base.css")}\n${tips ? asset("tips.css") + "\n" : ""}${marks ? asset("comments.css") + "\n" : ""}${theme}`;
   const html = `<!doctype html>
 <html lang="en">
 <head>

@@ -16,8 +16,9 @@ export const DEFAULTS: Settings = {
   numbering: { sections: false, theorems: "shared" },
   toc: false,
   tooltips: { citations: true, theorems: true, equations: true, figures: true, tables: true, sections: false },
+  comments: "show",
 };
-const KEYS = ["title", "subtitle", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips"];
+const KEYS = ["title", "subtitle", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips", "comments"];
 
 type Obj = Record<string, any>;
 const isObj = (v: any): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -171,6 +172,7 @@ export function resolveSettings(file: string, src: string, opts: { config?: stri
   }
   const s = settings as Settings;
   if (!["author-year", "numbered"].includes(s.citations)) diags.push({ level: "error", message: `citations must be author-year or numbered, not "${s.citations}"` });
+  if (!["show", "hide"].includes(s.comments)) diags.push({ level: "error", message: `comments must be show or hide, not ${JSON.stringify(s.comments)}` });
   if (!isObj(s.tooltips)) diags.push({ level: "error", message: `tooltips must be a mapping such as { figures: false }, not ${JSON.stringify(s.tooltips)}` });
   else for (const [k, v] of Object.entries(s.tooltips)) {
     if (!(k in DEFAULTS.tooltips)) diags.push({ level: "warning", message: `unknown setting "tooltips.${k}" (known: ${Object.keys(DEFAULTS.tooltips).join(", ")})` });

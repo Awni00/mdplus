@@ -1,0 +1,94 @@
+// Comments made from the serve page: the source edits (add, reply, resolve), and the endpoint
+// with its token and its check that the page is not stale.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { applyEdit, render } from "../dist/index.js";
+
+const threadsOf = (src) => render(src, "", {}).threads;
+const add = (src, l, pieces, text = "Why?", frac = 0) => applyEdit(src, [], { op: "add", l, pieces, frac, text }, "awni");
+
+test("annotate: a plain selection is wrapped where it stands", () => {
+  const r = add("One two three.\n\nFour five six.\n", [2, 3], [{ t: "five" }]);
+  assert.deepEqual(r, { src: "One two three.\n\nFour {==five==}{>>@awni: Why?<<} six.\n", exact: true });
+});
+
+test("annotate: text across a line break, typographic quotes and dashes", () => {
+  const src = 'He said "no" -- twice,\nand left.\n';
+  assert.equal(add(src, [0, 2], [{ t: "“no” – twice, and" }]).src, '{=="no" -- twice,\nand==}{>>@awni: Why?<<} left.\n'.replace("{==", "He said {=="));
+});
+
+test("annotate: math is matched by its TeX; emphasis markers are taken in", () => {
+  const src = "A bound that holds for every $n \\ge 1$, with *no* assumption.\n";
+  assert.equal(add(src, [0, 1], [{ t: "holds for every " }, { m: "n \\ge 1" }]).src,
+    "A bound that {==holds for every $n \\ge 1$==}{>>@awni: Why?<<}, with *no* assumption.\n");
+  assert.equal(add(src, [0, 1], [{ t: "no" }]).src, "A bound that holds for every $n \\ge 1$, with {==*no*==}{>>@awni: Why?<<} assumption.\n");
+  assert.equal(add(src, [0, 1], [{ t: "with " }, { t: "no" }, { t: " assumption" }]).src,
+    "A bound that holds for every $n \\ge 1$, {==with *no* assumption==}{>>@awni: Why?<<}.\n");
+});
+
+test("annotate: of several matches, the one nearest the selection is taken", () => {
+  const src = "the cat and the dog and the bird\n";
+  assert.equal(add(src, [0, 1], [{ t: "the" }], "Which?", 0.5).src, "the cat and {==the==}{>>@awni: Which?<<} dog and the bird\n");
+});
+
+test("annotate: a selection that would cut markup becomes a point comment at the end of the block", () => {
+  const src = "Some **bold text** here.\n\n## Title {#sec:t}\n";
+  assert.deepEqual(add(src, [0, 1], [{ t: "Some " }, { t: "bold" }]), { src: "Some **bold text** here.{>>@awni: Why?<<}\n\n## Title {#sec:t}\n", exact: false });
+  assert.equal(add(src, [0, 1], null).exact, false);
+  assert.equal(add(src, [2, 3], [{ t: "nothing like this" }]).src, "Some **bold text** here.\n\n## Title{>>@awni: Why?<<} {#sec:t}\n");
+});
+
+test("annotate: comment text is kept on one line and cannot close the comment early", () => {
+  assert.equal(add("Word.\n", [0, 1], [{ t: "Word" }], "a\nb <<} c").src, "{==Word==}{>>@awni: a b << } c<<}.\n");
+  assert.throws(() => add("Word.\n", [0, 1], [{ t: "Word" }], "  "), /empty/);
+  assert.throws(() => add("A {==word==}{>>@x: y<<} here.\n", [0, 1], [{ t: "word" }]), /overlaps/);
+});
+
+test("annotate: reply and resolve find the thread again, also among look-alikes", () => {
+  const src = "> A {==word==}{>>@a: one<<} and {==word==}{>>@a: one<<}{>>@b: two<<} here.\n\nA point.{>>@a: three\nlines<<}\n";
+  const th = threadsOf(src);
+  assert.equal(th.length, 3);
+  assert.equal(applyEdit(src, th, { op: "reply", thread: 1, text: "ok" }, "claude").src,
+    src.replace("{>>@b: two<<}", "{>>@b: two<<}{>>@claude: ok<<}"));
+  assert.equal(applyEdit(src, th, { op: "resolve", thread: 0 }, "x").src, src.replace("{==word==}{>>@a: one<<} and", "word and"));
+  assert.equal(applyEdit(src, th, { op: "resolve", thread: 2 }, "x").src, src.replace("{>>@a: three\nlines<<}", ""));
+  assert.throws(() => applyEdit(src, th, { op: "resolve", thread: 7 }, "x"), /no such thread/);
+});
+
+test("serve: the page posts comments with its token; stale pages and other callers are refused", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-serve-"));
+  const note = path.join(dir, "note.md");
+  fs.writeFileSync(note, "A first sentence here.\n");
+  const proc = spawn(process.execPath, [path.join(import.meta.dirname, "../dist/cli.js"), "serve", note, "--port", "4790", "--author", "tester"], { stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const url = await new Promise((ok, fail) => { proc.stdout.on("data", (d) => { const m = /http:\S+/.exec(String(d)); if (m) ok(m[0]); }); proc.on("exit", () => fail(new Error("serve exited"))); });
+  const origin = new URL(url).origin, page = new URL(url).pathname;
+  const load = async () => { const html = await (await fetch(url)).text(); return { html, edit: JSON.parse(/window\.__mdplusEdit = (\{.*?\});/.exec(html)[1]) }; };
+  const post = (body, token) => fetch(`${origin}/__mdplus/comment`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { "x-mdplus-token": token } : {}) }, body: JSON.stringify({ page, ...body }) });
+
+  let { html, edit } = await load();
+  assert.match(html, /<p data-l="0,1">/);
+  const body = { op: "add", l: [0, 1], pieces: [{ t: "first sentence" }], text: "Sharper?" };
+  assert.equal((await post({ ...body, rev: edit.rev })).status, 403, "no token");
+  assert.equal((await post({ ...body, rev: edit.rev }, "0".repeat(32))).status, 403, "wrong token");
+  assert.equal(fs.readFileSync(note, "utf8"), "A first sentence here.\n");
+
+  let r = await post({ ...body, rev: edit.rev }, edit.token);
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, exact: true }]);
+  assert.equal(fs.readFileSync(note, "utf8"), "A {==first sentence==}{>>@tester: Sharper?<<} here.\n");
+
+  r = await post({ op: "resolve", thread: 0, rev: edit.rev }, edit.token);
+  assert.equal(r.status, 409, "the page is older than the note");
+  ({ html, edit } = await load());
+  assert.match(html, /<span class="cm-thread" data-a="\d" data-t="0">/);
+  assert.equal((await post({ op: "reply", thread: 0, text: "Yes.", rev: edit.rev }, edit.token)).status, 200);
+  ({ edit } = await load());
+  assert.equal(fs.readFileSync(note, "utf8"), "A {==first sentence==}{>>@tester: Sharper?<<}{>>@tester: Yes.<<} here.\n");
+  assert.equal((await post({ op: "resolve", thread: 0, rev: edit.rev }, edit.token)).status, 200);
+  assert.equal(fs.readFileSync(note, "utf8"), "A first sentence here.\n");
+  assert.deepEqual(fs.readdirSync(dir), ["note.md"], "serve wrote only the note");
+});

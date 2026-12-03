@@ -37,7 +37,8 @@ Further rules:
 - **Nothing extra written to the project:**
   - `render` writes exactly one file (default `<note>.html` next to the source, or `-o`),
     with CSS, KaTeX fonts and images packed in;
-  - `serve`, `check`, `config` and the VS Code extension write nothing;
+  - `check`, `comments`, `config` and the VS Code extension write nothing; `serve` writes
+    nothing either, except to the note itself when a comment is made on the page;
   - installing writes nothing to projects (one global install; no `node_modules/` or
     `package.json` in project repos);
   - no hidden folders, caches or temp files.
@@ -48,7 +49,7 @@ Further rules:
 
 | | Contents |
 |---|---|
-| **v1 (single documents)** | GitHub Markdown; callouts (Obsidian syntax); math with LaTeX macros from `.sty` files; front-matter title block; ToC; section numbering; theorem-like blocks with labels and cross-references (`sec`, `thm`, `eq`, `fig`, ...); figures and tables with captions; citations from `.bib` (two styles); hover tips for references and citations; footnotes; code highlighting; themes (light/dark toggle, print CSS); commands `render`, `serve`, `check`, `config`; VS Code extension; an agent skill |
+| **v1 (single documents)** | GitHub Markdown; callouts (Obsidian syntax); math with LaTeX macros from `.sty` files; front-matter title block; ToC; section numbering; theorem-like blocks with labels and cross-references (`sec`, `thm`, `eq`, `fig`, ...); figures and tables with captions; citations from `.bib` (two styles); hover tips for references and citations; footnotes; comments (CriticMarkup); code highlighting; themes (light/dark toggle, print CSS); commands `render`, `serve`, `check`, `comments`, `config`; VS Code extension; an agent skill |
 | **Possible later** | Interactive figures and simple built-in charts; data includes; wide and margin figures; tabsets; mermaid; a multi-page site from a folder; wiki links and backlinks |
 | **Non-goals** | Code execution; LaTeX, Word or PDF output (beyond printing the page); slides |
 
@@ -85,7 +86,42 @@ Plain GitHub Markdown stays valid. Additions:
   - tables: a caption line after the table, `: Caption {#tab:results}`.
 - **References:** `@thm:chain-rule` renders as "Theorem 2" with a link (cleveref style).
   `@key` and `[@key, p. 3]` without a known type prefix are citations (Pandoc syntax).
+- **Comments:** CriticMarkup, so comments live in the source, where people and agents both
+  read and write them.
+  ```markdown
+  a bound that {==holds for every $n$==}{>>@awni: Say "non-asymptotic"?<<}{>>@claude: Agreed.<<}
+  ```
+  - `{==text==}` highlights; the `{>>...<<}` comments directly after it form one thread. A
+    comment alone marks a point. `@name:` at the start of a comment is its author.
+  - A thread is a card in the right margin on wide pages, and below its block on narrow pages,
+    in print and in the VS Code preview. Both copies are in the page and the stylesheet shows
+    one, so the layout needs no script.
+  - Each author gets one of five colours, chosen from the name.
+  - `comments: hide` (a setting like any other, e.g. `--set comments=hide`) renders a clean
+    page for sharing: the comments are dropped and the highlighted text stays.
 - **Front matter (YAML):** `title`, `subtitle`, `date`, `author`, plus any config key as an override.
+
+## Comments from the page
+
+On a page shown by `mdplus serve`, selecting text offers a "Comment" button; a card offers
+"Reply" and "Resolve". Each action is one edit of the note's source, after which the page
+updates like after any other save.
+
+- **Finding the place.** markdown-it records the source lines of a block, not positions inside
+  it. The served page therefore carries each text block's lines (`data-l`), and a selection is
+  sent as those lines plus its content in pieces: text as shown, math by its TeX, anything
+  else as a gap. The server finds the pieces again in the block's source, allowing for line
+  breaks, typographic quotes and dashes, and markup between pieces.
+- **When it cannot be exact.** A selection that spans blocks, or that would cut through
+  emphasis, a link, code or math, becomes a comment at the end of its block, and the page says so.
+- **Resolve** deletes the thread and leaves the highlighted text; git keeps the history.
+- **Safety.**
+  - An edit is refused unless the note on disk is exactly the version the page was drawn
+    from, so it never overwrites a change made meanwhile.
+  - Requests need a random token that only the served page holds, so other web pages cannot
+    post edits to the local server.
+- **Author.** The name on comments is the user name, or `serve --author <name>`.
+- **Cost.** The script and its styles are part of `serve` only; a rendered file carries neither.
 
 ## Math and macros
 
@@ -103,8 +139,9 @@ Plain GitHub Markdown stays valid. Additions:
 | Command | Does |
 |---|---|
 | `mdplus render <note.md> [-o out.html]` | Writes one self-contained HTML file. |
-| `mdplus serve <note.md or folder>` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. |
+| `mdplus serve <note.md or folder>` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. Comments can be added, answered and resolved on the page (see Comments from the page). |
 | `mdplus check <files...>` | Reports KaTeX errors, unknown macros, broken images, undefined references and citations; nonzero exit on errors. Writes nothing. |
+| `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment. For agents and for a quick review; includes comments the settings hide. Writes nothing. |
 | `mdplus config <note.md>` | Prints the settings that apply to a note and which file or scope each came from. |
 
 ## Configuration

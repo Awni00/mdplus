@@ -7,6 +7,7 @@
     var y = scrollY;
     document.getElementById("mdplus-root").innerHTML = msg.root;
     document.title = msg.title;
+    if (window.__mdplusEdit) window.__mdplusEdit.rev = msg.rev;
     scrollTo(0, y);
     dispatchEvent(new Event("mdplus:update"));
   });

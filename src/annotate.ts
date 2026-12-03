@@ -1,0 +1,112 @@
+// Edits to a note's source for comments made from the serve page: add a comment on a selection,
+// reply to a thread, resolve a thread. Pure text in, text out; serve does the reading and writing.
+//
+// markdown-it knows the source lines of a block but not positions inside it, so a selection
+// arrives as its block's lines plus the selected content in pieces (text, math, other), and is
+// found again in the block's source. When it cannot be found exactly (it spans markup that
+// would break if wrapped), the comment is attached as a point at the end of the block.
+
+import { scanThread } from "./comments.js";
+import type { Thread } from "./types.js";
+
+export type Piece = { t: string } | { m: string } | { any: 1 };
+export type Edit =
+  | { op: "add"; l: [number, number]; pieces: Piece[] | null; frac?: number; text: string }
+  | { op: "reply"; thread: number; text: string }
+  | { op: "resolve"; thread: number };
+
+const fail = (message: string): never => { throw new Error(message); };
+const lineStart = (src: string, line: number) => { let at = 0; for (let i = 0; i < line; i++) { at = src.indexOf("\n", at) + 1; if (!at) return src.length; } return at; };
+
+function comment(author: string, text: string): string {
+  const body = text.trim().replace(/\s+/g, " ").replace(/<<\}/g, "<< }");
+  if (!body) fail("the comment is empty");
+  return `{>>@${author.replace(/[^\w.-]/g, "") || "me"}: ${body}<<}`;
+}
+
+function locate(src: string, threads: Thread[], n: number) {
+  const t = threads[n] ?? fail("no such thread");
+  const a = lineStart(src, t.line - 1), nl = src.indexOf("\n", a), line = src.slice(a, nl === -1 ? src.length : nl);
+  const earlier = threads.slice(0, n).filter((x) => x.line === t.line && x.head === t.head).length;
+  let at = -1;
+  for (let k = 0; k <= earlier; k++) { at = line.indexOf(t.head, at + 1); if (at === -1) fail("cannot find the thread in the source"); }
+  const found = scanThread(src, a + at, src.length);
+  if (!found?.comments.length) fail("cannot find the thread in the source");
+  return { start: a + at, ...found! };
+}
+
+// A pattern for rendered text as it may appear in the source: flexible whitespace (and quote
+// markers of wrapped lines), typographic quotes and dashes, optional backslash escapes.
+const TYPO: Record<string, string> = { "“": "[\"“”]", "”": "[\"“”]", '"': "[\"“”]", "‘": "['‘’]", "’": "['‘’]", "'": "['‘’]", "–": "(?:–|--)", "—": "(?:—|---)", "…": "(?:…|\\.\\.\\.)" };
+const flex = (s: string) => s.replace(/\s+|[^\s\w]/g, (c) => (/\s/.test(c) ? "[\\s>]+" : TYPO[c] ?? `\\\\?${c.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")}`));
+
+function pattern(pieces: Piece[]): RegExp | null {
+  const ps = pieces.filter((p) => !("t" in p) || p.t);
+  if (!ps.length || "any" in ps[0] || "any" in ps[ps.length - 1]) return null;
+  let re = "", prev = "";
+  for (const p of ps) {
+    const kind = "t" in p ? "t" : "m" in p ? "m" : "any";
+    if (kind === "any") re += "[\\s\\S]{1,300}?";
+    else {
+      if (prev && prev !== "any") re += "[\\s\\S]{0,200}?";   // markup between two pieces: *, `, ](url) ...
+      re += "t" in p ? flex(p.t) : `(?:\\$\\$?|\\\\[(\\[])\\s*${flex((p as any).m.trim())}\\s*(?:\\$\\$?|\\\\[)\\]])`;
+    }
+    prev = kind;
+  }
+  try { return new RegExp(re, "g"); } catch { return null; }
+}
+
+// Wrapping must not cut through emphasis, code, math or a link.
+function balanced(s: string): boolean {
+  const t = s.replace(/`[^`]*`/g, "").replace(/\$\$?[^$]*\$\$?/g, "").replace(/\\./g, "").replace(/(?<=\w)_(?=\w)/g, "");
+  if (t.includes("`") || t.includes("$")) return false;   // an unclosed code span or formula
+  let depth = 0;
+  for (const c of t) { if (c === "[") depth++; else if (c === "]" && --depth < 0) return false; }
+  // Emphasis markers must pair up: each run of *, _ or ~ closes the same run opened before it.
+  const open: string[] = [];
+  for (const run of t.match(/\*+|_+|~+/g) ?? []) { if (open[open.length - 1] === run) open.pop(); else open.push(run); }
+  return depth === 0 && !open.length;
+}
+
+/** Whether a position after this prefix is inside a code span or math. */
+const inside = (prefix: string) => { const t = prefix.replace(/\\./g, ""); return t.split("`").length % 2 === 0 || t.split("$").length % 2 === 0; };
+
+function add(src: string, e: Extract<Edit, { op: "add" }>, c: string): { src: string; exact: boolean } {
+  const [l0, l1] = e.l ?? [];
+  if (!Number.isInteger(l0) || !Number.isInteger(l1) || l0 < 0 || l1 <= l0) fail("bad block lines");
+  const a = lineStart(src, l0), block = src.slice(a, lineStart(src, l1)).replace(/\s+$/, "");
+  if (!block) fail("the block is not in the source");
+  const re = e.pieces && pattern(e.pieces);
+  if (re) {
+    const hits: [number, number][] = [];
+    for (let m; (m = re.exec(block)); re.lastIndex = m.index + 1) hits.push([m.index, m.index + m[0].length]);
+    // Several places match: take the one nearest to where the selection was in the rendered block.
+    const want = (e.frac ?? 0) * block.length;
+    const hit = hits.sort((x, y) => Math.abs(x[0] - want) - Math.abs(y[0] - want))[0];
+    if (hit) {
+      const marks = (s: string) => s.split("{==").length - s.split("==}").length + s.split("{>>").length - s.split("<<}").length;
+      if (marks(block.slice(0, hit[0])) > 0 || /\{==|==\}|\{>>|<<\}/.test(block.slice(hit[0], hit[1]))) fail("the selection overlaps an existing comment: reply to that thread instead");
+      // Take in emphasis or code markers around the selection when that keeps the markup whole.
+      let s = hit[0], t = hit[1];
+      while (s > 0 && "*_~`".includes(block[s - 1])) s--;
+      while (t < block.length && "*_~`".includes(block[t])) t++;
+      for (const [x, y] of [[s, t], hit, [s, hit[1]], [hit[0], t]]) {
+        const sel = block.slice(x, y);
+        if (!balanced(sel) || inside(block.slice(0, x)) || (block[y - 1] === "]" && block[y] === "(")) continue;
+        return { src: `${src.slice(0, a + x)}{==${sel}==}${c}${src.slice(a + y)}`, exact: true };
+      }
+    }
+  }
+  const label = /\s*\{#[\w:.-]+\}$/.exec(block);   // a heading's {#sec:key} stays last
+  const at = a + block.length - (label ? label[0].length : 0);
+  return { src: src.slice(0, at) + c + src.slice(at), exact: false };
+}
+
+/** Applies one edit to the source. `threads` are those of a render of this same source. */
+export function applyEdit(src: string, threads: Thread[], e: Edit, author: string): { src: string; exact: boolean } {
+  if (e.op === "add") return add(src, e, comment(author, e.text));
+  const t = locate(src, threads, e.thread);
+  if (e.op === "reply") return { src: src.slice(0, t.end) + comment(author, e.text) + src.slice(t.end), exact: true };
+  if (e.op === "resolve") return { src: src.slice(0, t.start) + (t.mark ? src.slice(t.mark[0], t.mark[1]) : "") + src.slice(t.end), exact: true };
+  return fail("unknown edit");
+}

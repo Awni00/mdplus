@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import MarkdownIt from "markdown-it";
 import footnote from "markdown-it-footnote";
+import { commentsPlugin } from "./comments.js";
 import { highlight } from "./highlight.js";
 import { mathPlugin } from "./math.js";
 import { refsPlugin } from "./refs.js";
@@ -37,7 +38,7 @@ export function mdplusPlugin(md: MarkdownIt, opts: { resolve?: (env: any, src: s
     if (i > 0) { rules.unshift(...rules.splice(i, 1)); (md.block.ruler as any).__cache__ = null; }
     opts.resolve?.(state.env, state.src);
   });
-  md.use(mathPlugin).use(structurePlugin).use(refsPlugin).use(footnote);
+  md.use(mathPlugin).use(structurePlugin).use(refsPlugin).use(footnote).use(commentsPlugin);
 
   // VS Code caches parsed tokens and renders them later with a fresh env, so the render
   // context also travels with the token array and is restored before rendering.

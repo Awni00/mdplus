@@ -52,3 +52,35 @@ test("config prints settings with their sources", () => {
   assert.match(r.stdout, /^title\s+"A tour of mdplus"\s+\(front matter\)$/m);
   assert.match(r.stdout, /^citations\s+"author-year"\s+\(default\)$/m);
 });
+
+test("comments: lists every thread with its source line; hidden comments too", () => {
+  const before = snapshot(path.join(root, "test"));
+  const r = cli("comments", "test/golden/comments.md", "--set", "comments=hide");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, [
+    'test/golden/comments.md:1: "holds for every $n$"',
+    '  @awni: Say "non-asymptotic" here?',
+    "  @claude: Agreed, with $n \\ge 1$ and *no* other condition.",
+    "test/golden/comments.md:3: (point)",
+    "  @claude: This sentence repeats the abstract.",
+    "test/golden/comments.md:3: (point)",
+    "  without an author",
+    'test/golden/comments.md:6: "with a mark"',
+    "  @awni: On the second line.",
+    'test/golden/comments.md:9: "an item"',
+    "  @awni: Check this.",
+    'test/golden/comments.md:13: "cell"',
+    "  @awni: In a table.",
+    "",
+  ].join("\n"));
+  assert.match(r.stderr, /6 threads, 7 comments/);
+  assert.equal(snapshot(path.join(root, "test")), before, "comments wrote files");
+});
+
+test("comments: hide leaves the highlighted text and no trace of the comments", () => {
+  const r = cli("render", "test/golden/comments.md", "--set", "comments=hide", "-o", "-");
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /class="cm|non-asymptotic|mark\.cm/);
+  assert.match(r.stdout, /A bound that holds for every /);
+  assert.equal(cli("check", "test/golden/comments.md", "--set", "comments=sometimes").status, 1);
+});

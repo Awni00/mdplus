@@ -15,6 +15,7 @@ description: Write Markdown notes, plans and reports with math (project LaTeX ma
 - References (cleveref style): `@thm:key` → "Theorem 2.1"; `[@thm:a; @lem:b]` → "Theorem 2.1 and Lemma 2.2"; `[-@eq:key]` → "(3)".
 - Citations (needs `bibliography:`): `@key` → "Author et al. (2025)", `[@key, p. 3]`, `[see @a; @b]`, `[-@key]` (year only). The list goes at the end, or where `::: references` is.
 - Callouts (Obsidian/GitHub): `> [!note] Title`, `> [!warning]-` (collapsed), `> [!tip]+` (open). Built in: note, tip, important, warning, caution; others come from the config.
+- Comments (CriticMarkup), shown as cards in the margin: `{==highlighted text==}{>>@name: comment<<}`, or `{>>@name: comment<<}` alone at a point. Reply by appending another `{>>@name: ...<<}` directly after the last one; Markdown and math work inside. The highlight stays within one paragraph.
 - Front matter: `title`, `subtitle`, `author`, `date`, and any setting below. Without a `title`, a leading `# Heading` is the title.
 - Footnotes `[^1]`, task lists `- [ ]`, tables, `<details>`, fenced code with a language.
 
@@ -23,7 +24,8 @@ description: Write Markdown notes, plans and reports with math (project LaTeX ma
 ```bash
 mdplus check note.md               # KaTeX errors, unknown macros, missing images, undefined refs/citations; exit 1 on errors
 mdplus render note.md -o out.html  # one self-contained page (default: note.html next to the note)
-mdplus serve note.md               # live preview, updates in place on save; prints the URL
+mdplus serve note.md               # live preview, updates in place on save; prints the URL; the user can comment on the page
+mdplus comments note.md            # comment threads with their source lines (files or folders)
 mdplus config note.md              # settings that apply and where each comes from
 ```
 
@@ -41,6 +43,7 @@ numbering: { sections: true }     # Theorem 2.1, Equation (2.3); theorems: share
 toc: true
 tooltips: { figures: false }     # hover tips; on: citations, theorems, equations, figures, tables; off: sections
 callouts: { decision: { color: '#2b7a4b', icon: check } }
+comments: show                    # hide: a clean page, highlighted text kept (one-off: --set comments=hide)
 scopes: [{ paths: ['.tasks/**'], toc: false }]
 ```
 
@@ -52,6 +55,16 @@ scopes: [{ paths: ['.tasks/**'], toc: false }]
    - static: `mdplus render note.md -o <scratchpad>/note.html`, then send that file with `SendUserFile` (`display: "render"`);
    - live: run `mdplus serve note.md` in the background and open the printed URL in the browser pane (`preview_start` with `url`); edits then appear in place.
 4. Never write the HTML into the user's project unless asked.
+
+## Comments: discussing a note with the user
+
+Comments are how you and the user talk about a specific place in a note. They live in the source, so read and write them there.
+
+- The user comments in the source or on the `mdplus serve` page (select text → Comment; Reply and Resolve on a card), which writes the same syntax into the note. Re-read the note before editing it: the page may have changed it.
+- Read: `mdplus comments note.md` prints each thread as `file:line: "highlighted text"` followed by its comments. Run it when you open a note the user has reviewed.
+- Reply: append `{>>@claude: ...<<}` directly after the last comment of the thread, with no space between. Sign every comment `@claude:`.
+- Ask or flag: wrap the exact words in `{==...==}` and add your comment after it; use a comment alone at a point when no words fit. Keep comments short; longer discussion belongs in the chat or the note itself.
+- Act: when a comment asks for a change, make the change in the text and reply in the thread saying what you did. Do not delete the user's comments or resolve threads unless they ask: resolving means deleting the `{>>...<<}` comments and unwrapping `{==text==}` back to `text`.
 
 ## Math notes and task documents
 
