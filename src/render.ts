@@ -17,6 +17,7 @@ export interface RenderOptions {
   fragment?: boolean;
   serveFile?: (abs: string) => string;
   reload?: string;   // serve: script injected for live reload
+  nonce?: string;    // VS Code panel: put on the page's script tags
   sourceMap?: boolean;
 }
 export interface RenderResult {
@@ -55,7 +56,7 @@ export function render(src: string, file: string, opts: RenderOptions = {}): Ren
   const env = { mdplus: ctx };
   const md = markdown();
   let body = md.render(src, env);
-  const out = opts.fragment ? { html: body, styleKey: "" } : page(ctx, md, body, env, opts.reload);
+  const out = opts.fragment ? { html: body, styleKey: "" } : page(ctx, md, body, env, opts.reload, opts.nonce);
   ctx.diags.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
   return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config };
 }

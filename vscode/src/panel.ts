@@ -1,0 +1,120 @@
+// "mdplus: Open preview to the side": a panel with the page `mdplus render` writes for the document
+// as it stands in the editor (unsaved changes included). The page is updated in place while you
+// type, comments made on it become edits of the document, and editor and page scroll together.
+// The page's side of this is assets/panel.js.
+import { createHash, randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import * as vscode from "vscode";
+import { applyEdit, changeOf } from "../../src/annotate.js";
+import { rootOf } from "../../src/page.js";
+import { type RenderResult, render } from "../../src/render.js";
+import { type Thread, assetDir } from "../../src/types.js";
+
+const panels = new Map<string, vscode.WebviewPanel>();   // one per document
+const revOf = (src: string) => createHash("sha1").update(src).digest("hex").slice(0, 12);
+let script = "";
+
+export function openPreview(author: () => string) {
+  let doc = vscode.window.activeTextEditor?.document;
+  if (!doc || doc.languageId !== "markdown") return;
+  const uri = doc.uri, key = uri.toString(), open = panels.get(key);
+  if (open) return open.reveal(undefined, true);
+  script ||= ["panel.js", "comments.js"].map((f) => fs.readFileSync(path.join(assetDir(), f), "utf8")).join("\n");
+
+  const file = uri.scheme === "file" ? uri.fsPath : "", dir = path.dirname(file);
+  // Images load from the note's folder and the workspace; other folders are added when a note uses them.
+  const roots = [...(file ? [dir] : []), ...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath)];
+  const options = () => ({ enableScripts: true, localResourceRoots: roots.map((r) => vscode.Uri.file(r)) });
+  const panel = vscode.window.createWebviewPanel("mdplus.preview", `Preview ${path.basename(uri.path)}`,
+    { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { ...options(), retainContextWhenHidden: true, enableFindWidget: true });
+  const webview = panel.webview, nonce = randomBytes(16).toString("hex");
+  panels.set(key, panel);
+
+  // What the page shows: the edits it sends are checked against this.
+  let shown: { src: string; rev: string; threads: Thread[]; styleKey: string } | undefined;
+  let grown = false, deps = new Set<string>(), timer: NodeJS.Timeout | undefined, quiet = 0;
+  const serveFile = (abs: string) => {
+    if (!roots.some((r) => abs.startsWith(r + path.sep))) { roots.push(path.dirname(abs)); grown = true; }
+    return webview.asWebviewUri(vscode.Uri.file(abs)).toString();
+  };
+
+  function draw() {
+    const src = doc!.getText(), rev = revOf(src);
+    let r: RenderResult;
+    try {
+      r = render(src, file, { images: "serve", serveFile, sourceMap: true, nonce, reload: `window.__mdplusEdit = ${JSON.stringify({ rev, author: author() }).replace(/</g, "\\u003c")};\n${script}` });
+    } catch (e: any) { vscode.window.setStatusBarMessage(`mdplus: ${e.message}`, 8000); return; }
+    deps = new Set(r.deps);
+    for (const d of deps) watch(path.dirname(d));
+    // The whole page is loaded only at first and when its stylesheets change; otherwise the page swaps its content.
+    if (shown && !grown && r.styleKey === shown.styleKey) webview.postMessage({ type: "update", root: rootOf(r.html), rev });
+    else {
+      if (grown) webview.options = options();
+      const dark = [vscode.ColorThemeKind.Dark, vscode.ColorThemeKind.HighContrast].includes(vscode.window.activeColorTheme.kind);
+      const csp = `default-src 'none'; img-src ${webview.cspSource} https: data:; style-src 'unsafe-inline'; font-src data:; script-src 'nonce-${nonce}'`;
+      // Scripts run only with the nonce (so none from the note's own HTML); the theme is VS Code's, without the toggle.
+      webview.html = r.html.replace('<html lang="en">\n<head>', `<html lang="en" data-theme="${dark ? "dark" : "light"}">\n<head>\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n<style>.theme-toggle { display: none !important; }</style>`);
+    }
+    grown = false;
+    shown = { src, rev, threads: r.threads, styleKey: r.styleKey };
+  }
+  const later = () => { clearTimeout(timer); timer = setTimeout(draw, 50); };
+
+  // Config, macros, bibliography and theme files: the page is drawn again when one changes. (The
+  // note itself is followed through the editor's document.)
+  const watchers = new Map<string, fs.FSWatcher>();
+  function watch(folder: string) {
+    if (watchers.has(folder)) return;
+    try {
+      watchers.set(folder, fs.watch(folder, (_ev, name) => { const p = name && path.join(folder, name.toString()); if (p && p !== file && deps.has(p)) later(); }));
+    } catch { /* folder gone */ }
+  }
+
+  // One edit from the page (add, reply, resolve), applied through the editor so that undo works
+  // and unsaved text is fine. Refused unless the document is exactly the text the page shows.
+  async function edit(m: any) {
+    const done = (result: object) => webview.postMessage({ type: "done", id: m.id, result });
+    try {
+      doc = await vscode.workspace.openTextDocument(uri);
+      const src = doc.getText();
+      if (!shown || m.edit?.rev !== shown.rev || src !== shown.src) return done({ error: "The note changed since this page was drawn. Try again." });
+      const r = applyEdit(src, shown.threads, m.edit, author()), c = changeOf(src, r.src), change = new vscode.WorkspaceEdit();
+      change.replace(uri, new vscode.Range(doc.positionAt(c.start), doc.positionAt(c.end)), c.text);
+      quiet = Date.now() + 300;
+      return done((await vscode.workspace.applyEdit(change)) ? { ok: true, exact: r.exact } : { error: "VS Code did not apply the edit." });
+    } catch (e: any) { return done({ error: e.message }); }
+  }
+
+  // Scroll sync. `quiet` keeps a move of the editor that the page asked for from coming back to the page.
+  const editor = () => vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === key);
+  const toPage = (type: string, line: number | undefined) => { if (line !== undefined && Date.now() > quiet) webview.postMessage({ type, line }); };
+  webview.onDidReceiveMessage((m: any) => {
+    if (m.type === "edit") return edit(m);
+    if (m.type === "ready") { quiet = 0; return toPage("scroll", editor()?.visibleRanges[0]?.start.line || undefined); }
+    if (m.type === "open" && file) {
+      let rel = String(m.href).split(/[?#]/)[0];
+      try { rel = decodeURIComponent(rel); } catch { /* as written */ }
+      return rel && vscode.commands.executeCommand("vscode.open", vscode.Uri.file(path.resolve(dir, rel)));
+    }
+    if (m.type !== "scroll" && m.type !== "reveal") return;
+    const line = Math.max(0, Math.min(m.line | 0, doc!.lineCount - 1)), at = new vscode.Range(line, 0, line, 0);
+    quiet = Date.now() + 300;
+    if (m.type === "scroll") return editor()?.revealRange(at, vscode.TextEditorRevealType.AtTop);
+    return vscode.window.showTextDocument(uri, { viewColumn: editor()?.viewColumn ?? vscode.ViewColumn.One, preserveFocus: true, selection: at });
+  });
+
+  const mine = (d: vscode.TextDocument) => d.uri.toString() === key;
+  const subs = [
+    vscode.workspace.onDidChangeTextDocument((e) => { if (mine(e.document) && e.contentChanges.length) { doc = e.document; later(); } }),
+    vscode.window.onDidChangeTextEditorVisibleRanges((e) => { if (mine(e.textEditor.document)) toPage("scroll", e.visibleRanges[0]?.start.line); }),
+    vscode.window.onDidChangeTextEditorSelection((e) => { if (mine(e.textEditor.document)) toPage("reveal", e.selections[0]?.active.line); }),
+  ];
+  panel.onDidDispose(() => {
+    panels.delete(key);
+    clearTimeout(timer);
+    for (const s of subs) s.dispose();
+    for (const w of watchers.values()) w.close();
+  });
+  draw();
+}

@@ -63,5 +63,7 @@ if (fs.existsSync("vscode/src/extension.ts")) {
   await esbuild.build({ ...common, entryPoints: ["vscode/src/extension.ts"], outfile: `${vd}/extension.js`, format: "cjs", external: ["vscode"], banner: { js: "globalThis.__mdplusDir ??= __dirname;" } });
   fs.copyFileSync(path.join(kdir, "katex.min.css"), `${vd}/katex.min.css`);
   for (const f of fs.readdirSync(path.join(kdir, "fonts"))) if (f.endsWith(".woff2")) fs.copyFileSync(path.join(kdir, "fonts", f), path.join(vd, "fonts", f));
-  for (const f of ["base.css", "vscode.css", "tips.css", "comments.css", "tips.js", "vscode-toc.js"]) fs.copyFileSync(path.join("assets", f), path.join(vd, f));
+  for (const f of ["base.css", "vscode.css", "tips.css", "comments.css", "tips.js", "vscode-toc.js", "page.js", "comments.js", "panel.js"]) fs.copyFileSync(path.join("assets", f), path.join(vd, f));
+  // The extension's own preview panel renders whole pages, so it needs what the CLI needs.
+  for (const f of ["katex.css", "katex-fonts.json", "hljs.cjs"]) fs.copyFileSync(path.join(dist, f), path.join(vd, f));
 }

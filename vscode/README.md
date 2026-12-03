@@ -4,17 +4,35 @@ Adds the mdplus Markdown plugins and stylesheet to VS Code's built-in Markdown p
 math with your project's macros (from `.mdplus/config.yaml` or `mdplus.yaml`), theorem-like
 blocks, callouts, `@type:key` cross-references and citations.
 
-The preview keeps VS Code's scroll sync and live updates; the page shell differs from
-`mdplus render` (no title block or ToC sidebar). For the exact page, run `mdplus serve` and
-open the URL in the Simple Browser.
+The built-in preview keeps VS Code's scroll sync and live updates; its width and layout are
+VS Code's, not those of the page `mdplus render` writes.
+
+## The mdplus preview panel
+
+**mdplus: Open preview to the side** (the book button in a Markdown editor's title bar) opens
+a panel with exactly the page `mdplus render` writes: title block, ToC sidebar, and comment
+cards in the margin when the panel is wide enough.
+
+- It shows the document as it stands in the editor, saved or not, and updates as you type,
+  and when the config, a macro file, the bibliography or a theme stylesheet changes.
+- The editor and the page scroll together; a double click on the page moves the editor's
+  cursor to that line.
+- Light or dark follows the VS Code theme.
+- Links within the page work; web links open in the browser, links to local files in VS Code.
+- One panel per document. Scripts in a note's own HTML do not run in the panel.
 
 ## Comments
 
-Comments (`{==text==}{>>@name: comment<<}`) show in the preview as a highlight with the thread
-on a card below the paragraph. **mdplus: Add comment** (`Cmd+Alt+M` / `Ctrl+Alt+M`, also in the
-editor's context menu) wraps the selection and puts the cursor in the comment; with no selection
-it inserts a comment at the cursor. The name comes from the `mdplus.author` setting, or your
-user name.
+Comments (`{==text==}{>>@name: comment<<}`) show in the built-in preview as a highlight with
+the thread on a card below the paragraph. **mdplus: Add comment** (`Cmd+Alt+M` / `Ctrl+Alt+M`,
+also in the editor's context menu) wraps the selection and puts the cursor in the comment; with
+no selection it inserts a comment at the cursor. The name comes from the `mdplus.author`
+setting, or your user name.
+
+In the mdplus preview panel you can also comment on the page itself, as on a page shown by
+`mdplus serve`: select text and press **Comment**; point at a card for **Reply** and
+**Resolve**. Each is an ordinary edit of the document, which you can undo and which is
+written when you save.
 
 ## Conflicts with other preview extensions
 

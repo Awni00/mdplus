@@ -2,21 +2,43 @@
 // markdown-it instance (which may already carry the built-in math plugin), md.parse with
 // env.currentDocument unset, then the renderer with a different env (VS Code caches tokens).
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import Module, { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import MarkdownIt from "markdown-it";
 
-// A stub of the vscode API: the open documents and the active editor.
+// A stub of the vscode API: the open documents and the active editor; for the preview panel, the
+// events it listens to, the webview panel it creates (kept in `panel`) and the edits it applies.
 const open = [];
 const commands = new Map(), settings = {};
-let editor;
+let editor, panel;
+const listeners = { change: [], ranges: [], selection: [] }, applied = [], revealed = [];
+const on = (list) => (fn) => { list.push(fn); return { dispose() { list.splice(list.indexOf(fn), 1); } }; };
 const vscode = {
-  workspace: { get textDocuments() { return open; }, getConfiguration: () => ({ get: (k) => settings[k] }) },
-  window: { get activeTextEditor() { return editor; } },
+  workspace: {
+    get textDocuments() { return open; }, getConfiguration: () => ({ get: (k) => settings[k] }),
+    onDidChangeTextDocument: on(listeners.change),
+    openTextDocument: async (uri) => open.find((d) => d.uri.toString() === uri.toString()),
+    applyEdit: async (e) => { applied.push(e); return true; },
+  },
+  window: {
+    get activeTextEditor() { return editor; }, visibleTextEditors: [], activeColorTheme: { kind: 2 },
+    onDidChangeTextEditorVisibleRanges: on(listeners.ranges), onDidChangeTextEditorSelection: on(listeners.selection),
+    setStatusBarMessage() {}, showTextDocument: (uri, o) => revealed.push(o.selection.args[0]),
+    createWebviewPanel(_type, title, _show, options) {
+      const webview = { options, html: "", cspSource: "vscode-res:", posted: [], postMessage(m) { this.posted.push(m); }, onDidReceiveMessage(fn) { this.receive = fn; }, asWebviewUri: (u) => `vscode-res:${u.fsPath}` };
+      return (panel = { title, webview, reveals: 0, reveal() { this.reveals++; }, onDidDispose(fn) { this.dispose = fn; } });
+    },
+  },
   commands: { registerCommand: (id, fn) => { commands.set(id, fn); return { dispose() {} }; } },
   SnippetString: class { constructor(value) { this.value = value; } },
+  Uri: { file: (p) => ({ scheme: "file", fsPath: p, path: p, toString: () => `file://${p}` }) },
+  Range: class { constructor(...args) { this.args = args; } },
+  WorkspaceEdit: class { edits = []; replace(uri, range, text) { this.edits.push({ uri, range, text }); } },
+  ViewColumn: { One: 1, Beside: -2 }, ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3 }, TextEditorRevealType: { AtTop: 3 },
 };
 const load = Module._load;
 Module._load = function (request, ...rest) { return request === "vscode" ? vscode : load.call(this, request, ...rest); };
@@ -150,4 +172,122 @@ test("vscode: Add comment wraps the selection, or inserts a comment at the curso
   settings.author = "";
   assert.match(run("")[0], /^\{>>@[\w.-]+: \$0<<\}$/, "falls back to the user name");
   editor = undefined;
+});
+
+// The preview panel, opened on a stub document; its edits are applied the way VS Code would.
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const revOf = (text) => createHash("sha1").update(text).digest("hex").slice(0, 12);
+async function openPanel(t, text) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-panel-"));
+  fs.writeFileSync(path.join(dir, "fig.png"), "png");
+  const doc = {
+    languageId: "markdown", uri: vscode.Uri.file(path.join(dir, "note.md")), text,
+    getText() { return this.text; }, positionAt: (offset) => offset, get lineCount() { return this.text.split("\n").length; },
+  };
+  open.push(doc);
+  editor = { document: doc };
+  commands.get("mdplus.openPreview")();
+  editor = undefined;
+  const view = panel, web = view.webview;
+  t.after(() => { view.dispose(); open.pop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  // Typing: the document changes and the panel hears of it.
+  const type = async (next) => { doc.text = next; for (const fn of listeners.change) fn({ document: doc, contentChanges: [{}] }); await wait(120); return web.posted.at(-1); };
+  // An edit message from the page; the WorkspaceEdit it leads to can then be applied to the document.
+  const send = async (id, edit) => {
+    const before = applied.length;
+    await web.receive({ type: "edit", id, edit });
+    const change = applied[before]?.edits[0];
+    return { change, done: web.posted.at(-1), apply: () => { const [a, b] = change.range.args; return type(doc.text.slice(0, a) + change.text + doc.text.slice(b)); } };
+  };
+  return { dir, doc, view, web, type, send };
+}
+
+test("panel: the full page under a content security policy; scripts run only with its nonce", async (t) => {
+  const { dir, doc, view, web } = await openPanel(t, "---\ntitle: Note\n---\nA first sentence here.\n\n![Fig](fig.png)\n\n<script>alert(1)</script>\n");
+  assert.equal(view.title, "Preview note.md");
+  const nonce = /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; [^"]*script-src 'nonce-([0-9a-f]{32})'">/.exec(web.html)?.[1];
+  assert.ok(nonce, "a policy with a nonce");
+  const scripts = web.html.match(/<script\b[^>]*>/g);
+  assert.equal(scripts.filter((s) => s === `<script nonce="${nonce}">`).length, 2, "the page's two script tags carry it");
+  assert.deepEqual(scripts.filter((s) => !s.includes("nonce")), ["<script>"], "a script in the note does not");
+  assert.match(web.html, /<html lang="en" data-theme="dark">/, "VS Code's theme");
+  assert.match(web.html, /<header class="title-block">\n<h1 class="title">Note<\/h1>/);
+  assert.match(web.html, /<p data-l="3,4">A first sentence here\.<\/p>/);
+  assert.ok(web.html.includes(`src="vscode-res:${path.join(dir, "fig.png")}"`), "local images go through the webview");
+  assert.deepEqual(web.options.localResourceRoots.map((u) => u.fsPath), [dir]);
+  assert.ok(web.html.includes(`window.__mdplusEdit = {"rev":"${revOf(doc.text)}",`) && web.html.includes("acquireVsCodeApi()"));
+  // The same document again: the panel is shown, not opened twice.
+  editor = { document: doc };
+  commands.get("mdplus.openPreview")();
+  editor = undefined;
+  assert.equal(panel, view);
+  assert.equal(view.reveals, 1);
+});
+
+test("panel: a change of the document posts the new content and rev; the listeners go with the panel", async (t) => {
+  const { doc, view, web, type } = await openPanel(t, "One.\n");
+  const html = web.html;
+  const msg = await type("One.\n\nTwo, *unsaved*.\n");
+  assert.deepEqual(Object.keys(msg), ["type", "root", "rev"]);
+  assert.equal(msg.type, "update");
+  assert.equal(msg.rev, revOf(doc.text));
+  assert.equal(msg.root, '\n<main>\n<p data-l="0,1">One.</p>\n<p data-l="2,3">Two, <em>unsaved</em>.</p>\n</main>\n');
+  assert.equal(web.html, html, "the page itself is not loaded again");
+  // A new stylesheet (the first math brings KaTeX's) loads the whole page.
+  const posted = web.posted.length;
+  await type("One $x$.\n");
+  assert.equal(web.posted.length, posted);
+  assert.match(web.html, /class="katex"/);
+  view.dispose();
+  assert.deepEqual([listeners.change.length, listeners.ranges.length, listeners.selection.length], [0, 0, 0]);
+  view.dispose = () => {};
+});
+
+test("panel: add, reply and resolve from the page become edits of the document; a stale page is refused", async (t) => {
+  settings.author = "tester";
+  const { doc, web, send } = await openPanel(t, "A first sentence here.\n");
+  const rev0 = revOf(doc.text);
+  let r = await send(1, { op: "add", rev: rev0, l: [0, 1], pieces: [{ t: "first sentence" }], text: "Sharper?" });
+  assert.deepEqual(r.done, { type: "done", id: 1, result: { ok: true, exact: true } });
+  assert.deepEqual([r.change.uri, r.change.range.args, r.change.text], [doc.uri, [2, 16], "{==first sentence==}{>>@tester: Sharper?<<}"], "one replacement, of the changed part only");
+  await r.apply();
+  assert.equal(doc.text, "A {==first sentence==}{>>@tester: Sharper?<<} here.\n");
+  assert.match(web.html, /<span class="cm-thread" data-a="\d" data-t="0">/, "the page's first comment brings the comment styles, so the page is loaded anew");
+
+  r = await send(2, { op: "resolve", rev: rev0, thread: 0 });
+  assert.deepEqual([r.change, r.done.id, r.done.result.error], [undefined, 2, "The note changed since this page was drawn. Try again."], "the page is older than the document");
+
+  r = await send(3, { op: "reply", rev: revOf(doc.text), thread: 0, text: "Yes." });
+  assert.deepEqual([r.done, r.change.range.args, r.change.text], [{ type: "done", id: 3, result: { ok: true, exact: true } }, [45, 45], "{>>@tester: Yes.<<}"]);
+  let msg = await r.apply();
+  assert.match(msg.root, /<b class="cm-by">tester<\/b>Yes\./);
+  assert.equal(doc.text, "A {==first sentence==}{>>@tester: Sharper?<<}{>>@tester: Yes.<<} here.\n");
+
+  // Typed since the page was drawn, and not yet shown: refused as well.
+  doc.text += "\nMore.\n";
+  assert.match((await send(4, { op: "resolve", rev: msg.rev, thread: 0 })).done.result.error, /changed since/);
+  doc.text = doc.text.slice(0, -7);
+
+  r = await send(5, { op: "resolve", rev: msg.rev, thread: 0 });
+  assert.deepEqual(r.done, { type: "done", id: 5, result: { ok: true, exact: true } });
+  await r.apply();
+  assert.equal(doc.text, "A first sentence here.\n");
+  assert.match((await send(6, { op: "reply", rev: revOf(doc.text), thread: 3, text: "x" })).done.result.error, /no such thread/);
+  settings.author = "";
+});
+
+test("panel: the editor's scroll position goes to the page, and the page's to the editor without an echo", async (t) => {
+  const { doc, web } = await openPanel(t, "One.\n\nTwo.\n\nThree.\n");
+  const scrolled = (line) => { for (const fn of listeners.ranges) fn({ textEditor: { document: doc }, visibleRanges: [{ start: { line } }] }); return web.posted.at(-1); };
+  assert.deepEqual(scrolled(2), { type: "scroll", line: 2 });
+  for (const fn of listeners.selection) fn({ textEditor: { document: doc }, selections: [{ active: { line: 4 } }] });
+  assert.deepEqual(web.posted.at(-1), { type: "reveal", line: 4 });
+  for (const fn of listeners.ranges) fn({ textEditor: { document: { uri: vscode.Uri.file("/other.md") } }, visibleRanges: [{ start: { line: 1 } }] });
+  assert.deepEqual(web.posted.at(-1), { type: "reveal", line: 4 }, "another document's editor is not followed");
+  // A double click on the page: the editor shows that line, and its scrolling there is not sent back.
+  web.receive({ type: "reveal", line: 99 });
+  assert.equal(revealed.at(-1), 5, "a line of the document");
+  assert.deepEqual(scrolled(3), { type: "reveal", line: 4 });
+  await wait(350);
+  assert.deepEqual(scrolled(3), { type: "scroll", line: 3 });
 });

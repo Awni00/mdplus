@@ -210,9 +210,20 @@ scopes:
   - The content looks as on the full page, with the title block and the ToC; the width is
     set by the preview, and light/dark follows the VS Code theme.
   - Keeps VS Code's scroll sync, double-click to source, and updates as you type.
-- **Exact layout check:** `mdplus serve` in VS Code's Simple Browser (no extension code needed).
-- **Possible later:** an own preview panel showing exactly the `render` output, with its
-  own scroll sync and live updates. Only if the differences bother in practice.
+- **Own preview panel** ("mdplus: Open preview to the side"): a webview with exactly the page
+  `render` writes, for the document as it stands in the editor, unsaved changes included.
+  - **Updates** as on the serve page: each change is rendered again (debounced by 50 ms) and
+    the page swaps its content in place; the whole page loads again only when its stylesheets
+    change. Config, macro, bibliography and theme files are watched too.
+  - **Comments** as on the serve page (same script, with messages in place of requests): an
+    edit is refused unless the document is the text the page shows, and is applied through
+    the editor, so it can be undone and the file is written only when you save.
+  - **Scroll sync** through the source lines on text blocks (`data-l`): the editor's first
+    line goes to the top of the page and back, with positions between two marked blocks
+    interpolated (code, tables, display math); a double click on the page shows that line in
+    the editor.
+  - Scripts run only with the panel's nonce (content security policy), so none from a note's
+    own HTML; images load through the webview from the note's folder and the workspace.
 
 ## Architecture and packaging
 

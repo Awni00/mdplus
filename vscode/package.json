@@ -1,7 +1,7 @@
 {
   "name": "mdplus-preview",
   "displayName": "mdplus preview",
-  "description": "Math macros, theorem blocks, callouts, cross-references, citations and comments in VS Code's Markdown preview, as rendered by mdplus.",
+  "description": "Math macros, theorem blocks, callouts, cross-references, citations and comments in VS Code's Markdown preview, as rendered by mdplus; and a preview panel that shows the full mdplus page.",
   "version": "0.1.0",
   "publisher": "local",
   "license": "MIT",
@@ -35,6 +35,12 @@
         "command": "mdplus.addComment",
         "title": "Add comment",
         "category": "mdplus"
+      },
+      {
+        "command": "mdplus.openPreview",
+        "title": "Open preview to the side",
+        "category": "mdplus",
+        "icon": "$(book)"
       }
     ],
     "keybindings": [
@@ -53,9 +59,20 @@
           "group": "1_modification"
         }
       ],
+      "editor/title": [
+        {
+          "command": "mdplus.openPreview",
+          "when": "editorLangId == markdown && !notebookEditorFocused",
+          "group": "navigation"
+        }
+      ],
       "commandPalette": [
         {
           "command": "mdplus.addComment",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "mdplus.openPreview",
           "when": "editorLangId == markdown"
         }
       ]

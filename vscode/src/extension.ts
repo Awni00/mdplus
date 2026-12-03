@@ -1,10 +1,12 @@
-// VS Code extension: adds the mdplus markdown-it plugins to the built-in Markdown preview.
+// VS Code extension: adds the mdplus markdown-it plugins to the built-in Markdown preview, and has
+// a preview panel of its own (panel.ts) that shows the page as `mdplus render` writes it.
 // Settings come from the same config discovery as the CLI, per previewed document.
 import fs from "node:fs";
 import os from "node:os";
 import * as vscode from "vscode";
 import { mdplusPlugin } from "../../src/markdown.js";
 import { makeContext } from "../../src/render.js";
+import { openPreview } from "./panel.js";
 
 // Rules of other preview plugins that render the same syntax as mdplus; mdplus takes precedence
 // (listed in the README): VS Code's math (markdown.math.enabled) and MyST's math, ::: fences and
@@ -43,7 +45,8 @@ function addComment() {
 }
 
 export function activate(context?: vscode.ExtensionContext) {
-  context?.subscriptions.push(vscode.commands.registerCommand("mdplus.addComment", addComment));
+  context?.subscriptions.push(vscode.commands.registerCommand("mdplus.addComment", addComment),
+    vscode.commands.registerCommand("mdplus.openPreview", () => openPreview(author)));
   return {
     extendMarkdownIt(md: any) {
       // Other extensions add their rules after this one, so overlapping rules are switched off

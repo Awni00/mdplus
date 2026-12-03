@@ -46,8 +46,8 @@ export function tocNav(ctx: Ctx, md: MarkdownIt, env: any): string {
     `<li class="toc-l${h.level}"><a href="#${esc(h.id)}">${h.num ? `<span class="sec-num">${h.num}</span>` : ""}${md.renderer.renderInline(h.token.children, md.options, env)}</a></li>`).join("\n")}\n</ol>\n</nav>\n`;
 }
 
-export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: string): { html: string; styleKey: string } {
-  const s = ctx.settings;
+export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: string, nonce?: string): { html: string; styleKey: string } {
+  const s = ctx.settings, script = nonce ? `<script nonce="${nonce}">` : "<script>";   // a nonce where a content security policy asks for one
   const header = titleBlock(ctx, md, env);
   const titleText = (s.title ?? (ctx.titleTokens ?? []).map((t: any) => t.content).join("")) || path.basename(ctx.file || "untitled", ".md");
   const toc = tocNav(ctx, md, env);
@@ -72,12 +72,12 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: 
 <style>
 ${css}
 </style>
-<script>try{var t=localStorage.getItem("mdplus-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+${script}try{var t=localStorage.getItem("mdplus-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 ${TOGGLE}
 ${root}
-<script>
+${script}
 ${asset("page.js")}${tips ? asset("tips.js") : ""}${reload ? "\n" + reload : ""}
 </script>
 </body>
@@ -88,6 +88,6 @@ ${asset("page.js")}${tips ? asset("tips.js") : ""}${reload ? "\n" + reload : ""}
 
 /** The part of a page that serve swaps in place on each update. */
 export const rootOf = (html: string) => {
-  const a = html.indexOf('<div id="mdplus-root"'), b = html.lastIndexOf("</div>\n<script>");
+  const a = html.indexOf('<div id="mdplus-root"'), b = html.lastIndexOf("</div>\n<script");
   return html.slice(html.indexOf(">", a) + 1, b);
 };
