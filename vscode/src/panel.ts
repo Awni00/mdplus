@@ -2,6 +2,8 @@
 // as it stands in the editor (unsaved changes included). The page is updated in place while you
 // type, comments made on it become edits of the document, and editor and page scroll together.
 // The page's side of this is assets/panel.js.
+// The same page is also a custom editor ("mdplus Preview" under Reopen Editor With...), which can
+// be made the default for *.md; it then takes the place of the text editor in its tab.
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,20 +18,33 @@ const revOf = (src: string) => createHash("sha1").update(src).digest("hex").slic
 let script = "";
 
 export function openPreview(author: () => string) {
-  let doc = vscode.window.activeTextEditor?.document;
+  const doc = vscode.window.activeTextEditor?.document;
   if (!doc || doc.languageId !== "markdown") return;
-  const uri = doc.uri, key = uri.toString(), open = panels.get(key);
+  const key = doc.uri.toString(), open = panels.get(key);
   if (open) return open.reveal(undefined, true);
+  const panel = vscode.window.createWebviewPanel("mdplus.preview", `Preview ${path.basename(doc.uri.path)}`,
+    { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, retainContextWhenHidden: true, enableFindWidget: true });
+  panels.set(key, panel);
+  show(panel, doc, author, vscode.ViewColumn.One);
+}
+
+/** The custom editor: VS Code makes the panel, in the tab where the text editor would be. */
+export const previewEditor = (author: () => string): vscode.CustomTextEditorProvider => ({
+  resolveCustomTextEditor(document, panel) { show(panel, document, author, vscode.ViewColumn.Beside); },
+});
+
+// Draws the document's page in the panel and keeps the two in step. `column` is where the text
+// editor opens for a double click on the page when the document is not shown in one.
+function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () => string, column: vscode.ViewColumn) {
+  const uri = doc.uri, key = uri.toString();
   script ||= ["panel.js", "comments.js"].map((f) => fs.readFileSync(path.join(assetDir(), f), "utf8")).join("\n");
 
   const file = uri.scheme === "file" ? uri.fsPath : "", dir = path.dirname(file);
   // Images load from the note's folder and the workspace; other folders are added when a note uses them.
   const roots = [...(file ? [dir] : []), ...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath)];
   const options = () => ({ enableScripts: true, localResourceRoots: roots.map((r) => vscode.Uri.file(r)) });
-  const panel = vscode.window.createWebviewPanel("mdplus.preview", `Preview ${path.basename(uri.path)}`,
-    { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { ...options(), retainContextWhenHidden: true, enableFindWidget: true });
   const webview = panel.webview, nonce = randomBytes(16).toString("hex");
-  panels.set(key, panel);
+  webview.options = options();
 
   // What the page shows: the edits it sends are checked against this.
   let shown: { src: string; rev: string; threads: Thread[]; styleKey: string } | undefined;
@@ -40,7 +55,7 @@ export function openPreview(author: () => string) {
   };
 
   function draw() {
-    const src = doc!.getText(), rev = revOf(src);
+    const src = doc.getText(), rev = revOf(src);
     let r: RenderResult;
     try {
       r = render(src, file, { images: "serve", serveFile, sourceMap: true, nonce, reload: `window.__mdplusEdit = ${JSON.stringify({ rev, author: author() }).replace(/</g, "\\u003c")};\n${script}` });
@@ -98,10 +113,10 @@ export function openPreview(author: () => string) {
       return rel && vscode.commands.executeCommand("vscode.open", vscode.Uri.file(path.resolve(dir, rel)));
     }
     if (m.type !== "scroll" && m.type !== "reveal") return;
-    const line = Math.max(0, Math.min(m.line | 0, doc!.lineCount - 1)), at = new vscode.Range(line, 0, line, 0);
+    const line = Math.max(0, Math.min(m.line | 0, doc.lineCount - 1)), at = new vscode.Range(line, 0, line, 0);
     quiet = Date.now() + 300;
     if (m.type === "scroll") return editor()?.revealRange(at, vscode.TextEditorRevealType.AtTop);
-    return vscode.window.showTextDocument(uri, { viewColumn: editor()?.viewColumn ?? vscode.ViewColumn.One, preserveFocus: true, selection: at });
+    return vscode.window.showTextDocument(uri, { viewColumn: editor()?.viewColumn ?? column, preserveFocus: true, selection: at });
   });
 
   const mine = (d: vscode.TextDocument) => d.uri.toString() === key;
@@ -111,7 +126,7 @@ export function openPreview(author: () => string) {
     vscode.window.onDidChangeTextEditorSelection((e) => { if (mine(e.textEditor.document)) toPage("reveal", e.selections[0]?.active.line); }),
   ];
   panel.onDidDispose(() => {
-    panels.delete(key);
+    if (panels.get(key) === panel) panels.delete(key);
     clearTimeout(timer);
     for (const s of subs) s.dispose();
     for (const w of watchers.values()) w.close();

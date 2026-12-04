@@ -225,6 +225,9 @@ scopes:
     the editor.
   - Scripts run only with the panel's nonce (content security policy), so none from a note's
     own HTML; images load through the webview from the note's folder and the workspace.
+  - **As an editor.** The same page is registered as a custom editor for `*.md` ("mdplus
+    Preview", an option, not the default), so it is listed under "Reopen Editor With..." and
+    can be made the default; it then takes the text editor's place in the tab.
 
 ## Architecture and packaging
 

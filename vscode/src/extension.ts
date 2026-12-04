@@ -6,7 +6,7 @@ import os from "node:os";
 import * as vscode from "vscode";
 import { mdplusPlugin } from "../../src/markdown.js";
 import { makeContext } from "../../src/render.js";
-import { openPreview } from "./panel.js";
+import { openPreview, previewEditor } from "./panel.js";
 
 // Rules of other preview plugins that render the same syntax as mdplus; mdplus takes precedence
 // (listed in the README): VS Code's math (markdown.math.enabled) and MyST's math, ::: fences and
@@ -46,7 +46,8 @@ function addComment() {
 
 export function activate(context?: vscode.ExtensionContext) {
   context?.subscriptions.push(vscode.commands.registerCommand("mdplus.addComment", addComment),
-    vscode.commands.registerCommand("mdplus.openPreview", () => openPreview(author)));
+    vscode.commands.registerCommand("mdplus.openPreview", () => openPreview(author)),
+    vscode.window.registerCustomEditorProvider("mdplus.previewEditor", previewEditor(author), { webviewOptions: { retainContextWhenHidden: true, enableFindWidget: true } }));
   return {
     extendMarkdownIt(md: any) {
       // Other extensions add their rules after this one, so overlapping rules are switched off

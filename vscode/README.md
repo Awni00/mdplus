@@ -12,8 +12,8 @@ VS Code's, not those of the page `mdplus render` writes.
 
 ## The mdplus preview panel
 
-**mdplus: Open preview to the side** (the book button in a Markdown editor's title bar) opens
-a panel with exactly the page `mdplus render` writes: title block, ToC sidebar, and comment
+**mdplus: Open preview to the side** (the book button in a Markdown editor's title bar, or
+`Cmd+Alt+V` / `Ctrl+Alt+V`) opens a panel with exactly the page `mdplus render` writes: title block, ToC sidebar, and comment
 cards in the margin when the panel is wide enough.
 
 - It shows the document as it stands in the editor, saved or not, and updates as you type,
@@ -23,6 +23,17 @@ cards in the margin when the panel is wide enough.
 - Light or dark follows the VS Code theme.
 - Links within the page work; web links open in the browser, links to local files in VS Code.
 - One panel per document. Scripts in a note's own HTML do not run in the panel.
+
+The same page is also an editor of its own: **Reopen Editor With... → mdplus Preview** shows it
+in the note's tab, in place of the text editor, and **Set Default for '\*.md'** there makes it
+what opens for every Markdown file. Reopen with **Text Editor** to edit, or double-click the page
+to open the text beside it.
+
+To put the panel on VS Code's own preview shortcut, add this to `keybindings.json`:
+
+```json
+{ "key": "cmd+k v", "command": "mdplus.openPreview", "when": "editorLangId == markdown" }
+```
 
 ## Comments
 

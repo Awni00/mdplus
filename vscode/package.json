@@ -43,7 +43,21 @@
         "icon": "$(book)"
       }
     ],
+    "customEditors": [
+      {
+        "viewType": "mdplus.previewEditor",
+        "displayName": "mdplus Preview",
+        "selector": [{ "filenamePattern": "*.md" }],
+        "priority": "option"
+      }
+    ],
     "keybindings": [
+      {
+        "command": "mdplus.openPreview",
+        "key": "ctrl+alt+v",
+        "mac": "cmd+alt+v",
+        "when": "editorTextFocus && editorLangId == markdown"
+      },
       {
         "command": "mdplus.addComment",
         "key": "ctrl+alt+m",

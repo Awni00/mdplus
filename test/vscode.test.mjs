@@ -13,9 +13,9 @@ import MarkdownIt from "markdown-it";
 // A stub of the vscode API: the open documents and the active editor; for the preview panel, the
 // events it listens to, the webview panel it creates (kept in `panel`) and the edits it applies.
 const open = [];
-const commands = new Map(), settings = {};
+const commands = new Map(), customEditors = new Map(), settings = {};
 let editor, panel;
-const listeners = { change: [], ranges: [], selection: [] }, applied = [], revealed = [];
+const listeners = { change: [], ranges: [], selection: [] }, applied = [], revealed = [], revealedIn = [];
 const on = (list) => (fn) => { list.push(fn); return { dispose() { list.splice(list.indexOf(fn), 1); } }; };
 const vscode = {
   workspace: {
@@ -27,11 +27,9 @@ const vscode = {
   window: {
     get activeTextEditor() { return editor; }, visibleTextEditors: [], activeColorTheme: { kind: 2 },
     onDidChangeTextEditorVisibleRanges: on(listeners.ranges), onDidChangeTextEditorSelection: on(listeners.selection),
-    setStatusBarMessage() {}, showTextDocument: (uri, o) => revealed.push(o.selection.args[0]),
-    createWebviewPanel(_type, title, _show, options) {
-      const webview = { options, html: "", cspSource: "vscode-res:", posted: [], postMessage(m) { this.posted.push(m); }, onDidReceiveMessage(fn) { this.receive = fn; }, asWebviewUri: (u) => `vscode-res:${u.fsPath}` };
-      return (panel = { title, webview, reveals: 0, reveal() { this.reveals++; }, onDidDispose(fn) { this.dispose = fn; } });
-    },
+    setStatusBarMessage() {}, showTextDocument: (uri, o) => { revealed.push(o.selection.args[0]); revealedIn.push(o.viewColumn); },
+    createWebviewPanel: (_type, title, _show, options) => (panel = makePanel(title, options)),
+    registerCustomEditorProvider: (type, provider, options) => { customEditors.set(type, { provider, options }); return { dispose() {} }; },
   },
   commands: { registerCommand: (id, fn) => { commands.set(id, fn); return { dispose() {} }; } },
   SnippetString: class { constructor(value) { this.value = value; } },
@@ -40,6 +38,10 @@ const vscode = {
   WorkspaceEdit: class { edits = []; replace(uri, range, text) { this.edits.push({ uri, range, text }); } },
   ViewColumn: { One: 1, Beside: -2 }, ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3 }, TextEditorRevealType: { AtTop: 3 },
 };
+function makePanel(title, options) {
+  const webview = { options, html: "", cspSource: "vscode-res:", posted: [], postMessage(m) { this.posted.push(m); }, onDidReceiveMessage(fn) { this.receive = fn; }, asWebviewUri: (u) => `vscode-res:${u.fsPath}` };
+  return { title, webview, reveals: 0, reveal() { this.reveals++; }, onDidDispose(fn) { this.dispose = fn; } };
+}
 const load = Module._load;
 Module._load = function (request, ...rest) { return request === "vscode" ? vscode : load.call(this, request, ...rest); };
 const require = createRequire(import.meta.url);
@@ -290,4 +292,38 @@ test("panel: the editor's scroll position goes to the page, and the page's to th
   assert.deepEqual(scrolled(3), { type: "reveal", line: 4 });
   await wait(350);
   assert.deepEqual(scrolled(3), { type: "scroll", line: 3 });
+});
+
+test("panel: as a custom editor, the same page in the tab VS Code gives it; one more per tab", async (t) => {
+  const { options, provider } = customEditors.get("mdplus.previewEditor");
+  assert.deepEqual(options, { webviewOptions: { retainContextWhenHidden: true, enableFindWidget: true } });
+  const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../vscode/package.json"), "utf8")).contributes;
+  assert.deepEqual(manifest.customEditors, [{ viewType: "mdplus.previewEditor", displayName: "mdplus Preview", selector: [{ filenamePattern: "*.md" }], priority: "option" }]);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-editor-"));
+  const doc = { languageId: "markdown", uri: vscode.Uri.file(path.join(dir, "note.md")), text: "One.\n\nTwo.\n", getText() { return this.text; }, get lineCount() { return 3; } };
+  open.push(doc);
+  const tabs = [makePanel("note.md", {}), makePanel("note.md", {})];
+  t.after(() => { for (const tab of tabs) tab.dispose(); open.pop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  for (const tab of tabs) provider.resolveCustomTextEditor(doc, tab);
+  for (const { webview } of tabs) {
+    assert.equal(webview.options.enableScripts, true);
+    assert.deepEqual(webview.options.localResourceRoots.map((u) => u.fsPath), [dir]);
+    assert.match(webview.html, /<meta http-equiv="Content-Security-Policy"/);
+    assert.match(webview.html, /<p data-l="0,1">One\.<\/p>/);
+  }
+  // Both tabs follow the document.
+  doc.text = "One.\n\nTwo, changed.\n";
+  for (const fn of listeners.change) fn({ document: doc, contentChanges: [{}] });
+  await wait(120);
+  for (const { webview } of tabs) assert.match(webview.posted.at(-1).root, /Two, changed\./);
+  // A double click on the page: with no text editor showing the note, it opens beside the page.
+  await tabs[0].webview.receive({ type: "reveal", line: 2 });
+  assert.equal(revealedIn.at(-1), vscode.ViewColumn.Beside);
+  // The command's panel is separate: it still opens for the same document.
+  editor = { document: doc };
+  commands.get("mdplus.openPreview")();
+  editor = undefined;
+  assert.equal(panel.title, "Preview note.md");
+  panel.dispose();
 });
