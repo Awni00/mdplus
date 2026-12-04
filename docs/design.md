@@ -230,7 +230,7 @@ scopes:
 
 - **Node + TypeScript**, bundled with esbuild into one file per package.
 - **One repo, two packages:** core + CLI (`mdplus`), and the VS Code extension, which imports the core.
-- **Install:** `npm i -g mdplus`, or `npm i -g .` from the repo.
+- **Install:** `npm i -g @awni/mdplus`, or `npm i -g .` from the repo.
 - **The extension ships in the npm package** (`mdplus.vsix`, built by `prepack`) and is installed
   with `mdplus vscode`: one channel, the extension always matches the CLI, and no account is
   needed. It about doubles the download (0.7 → 1.5 MB). Its id is `awni00.mdplus-preview`,

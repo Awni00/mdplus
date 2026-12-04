@@ -1,5 +1,5 @@
 {
-  "name": "mdplus",
+  "name": "@awni/mdplus",
   "version": "0.1.0",
   "description": "Markdown plus math, callouts, theorems, cross-references and citations, rendered to fast, self-contained HTML pages.",
   "keywords": ["markdown", "math", "katex", "latex", "theorem", "callouts", "cross-references", "citations", "bibtex", "criticmarkup", "html", "notes", "cli", "quarto"],
@@ -12,6 +12,7 @@
   "main": "dist/index.js",
   "exports": { ".": "./dist/index.js", "./package.json": "./package.json" },
   "files": ["dist", "mdplus.vsix"],
+  "publishConfig": { "access": "public" },
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "node build.mjs",

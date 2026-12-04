@@ -40,7 +40,7 @@ from the note on each save):
 Requires Node 20 or later.
 
 ```bash
-npm i -g mdplus
+npm i -g @awni/mdplus
 ```
 
 All libraries are bundled at build time, so the installed tool has no dependencies.
