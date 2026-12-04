@@ -60,7 +60,7 @@ scopes: [{ paths: ['.tasks/**'], toc: false }]
 
 Comments are how you and the user talk about a specific place in a note. They live in the source, so read and write them there.
 
-- The user comments in the source or on the `mdplus serve` page (select text → Comment; Reply and Resolve on a card), which writes the same syntax into the note. Re-read the note before editing it: the page may have changed it.
+- The user comments in the source, on the `mdplus serve` page or in the VS Code preview panel (select text → Comment; Reply and Resolve on a card), which all write the same syntax into the note. Re-read the note before editing it: the page may have changed it.
 - Read: `mdplus comments note.md` prints each thread as `file:line: "highlighted text"` followed by its comments. Run it when you open a note the user has reviewed.
 - Reply: append `{>>@claude: ...<<}` directly after the last comment of the thread, with no space between. Sign every comment `@claude:`.
 - Ask or flag: wrap the exact words in `{==...==}` and add your comment after it; use a comment alone at a point when no words fit. Keep comments short; longer discussion belongs in the chat or the note itself.

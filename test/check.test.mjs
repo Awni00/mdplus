@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -83,4 +84,20 @@ test("comments: hide leaves the highlighted text and no trace of the comments", 
   assert.doesNotMatch(r.stdout, /class="cm|non-asymptotic|mark\.cm/);
   assert.match(r.stdout, /A bound that holds for every /);
   assert.equal(cli("check", "test/golden/comments.md", "--set", "comments=sometimes").status, 1);
+});
+
+test("vscode: installs the bundled extension with the editor's command; says what to do without one", (t) => {
+  const vsix = path.join(root, "mdplus.vsix"), made = !fs.existsSync(vsix);
+  if (made) fs.writeFileSync(vsix, "");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-editor-"));
+  t.after(() => { fs.rmSync(dir, { recursive: true, force: true }); if (made) fs.rmSync(vsix); });
+  if (process.platform === "win32") return t.skip("the stand-in editor is a shell script");
+  const editor = path.join(dir, "editor"), log = path.join(dir, "calls");
+  fs.writeFileSync(editor, `#!/bin/sh\necho "$@" >> "${log}"\n`, { mode: 0o755 });
+  const r = cli("vscode", "--editor", editor);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(fs.readFileSync(log, "utf8").trim().split("\n"), [`--install-extension ${vsix} --force`, "--uninstall-extension local.mdplus-preview"]);
+  const none = cli("vscode", "--editor", path.join(dir, "no-such-editor"));
+  assert.equal(none.status, 1);
+  assert.ok(none.stderr.includes("Install from VSIX") && none.stderr.includes(vsix), none.stderr);
 });

@@ -1,11 +1,12 @@
-// mdplus render | serve | check | comments | config
+// mdplus render | serve | check | comments | config | vscode
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { render } from "./render.js";
 import { serve } from "./serve.js";
-import type { Diag } from "./types.js";
+import { type Diag, assetDir } from "./types.js";
 
 declare const MDPLUS_VERSION: string;
 
@@ -18,11 +19,13 @@ usage:
   mdplus check <files or folders...>              report errors; exit 1 if any; writes nothing
   mdplus comments <files or folders...>           list the comment threads with their lines
   mdplus config <note.md>                         show the settings for a note and their sources
+  mdplus vscode [--editor <command>]              install or update the VS Code extension
 
 options:
   --config <file>     use this config instead of searching for one
   --set key=value     override a setting (YAML value, dotted key), repeatable
   --author <name>     serve: the name on comments made from the page (default: your user name)
+  --editor <command>  vscode: the editor's command-line name (default: code; e.g. cursor, codium)
   -h, --help          -v, --version`;
 
 // Paths near the current folder print relative, others absolute.
@@ -51,7 +54,7 @@ async function main(argv: string[]): Promise<number> {
     args: argv, allowPositionals: true,
     options: {
       output: { type: "string", short: "o" }, config: { type: "string" }, set: { type: "string", multiple: true },
-      port: { type: "string" }, author: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
+      port: { type: "string" }, author: { type: "string" }, editor: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
     },
   });
   const [cmd, ...files] = positionals;
@@ -110,6 +113,20 @@ async function main(argv: string[]): Promise<number> {
     const width = Math.max(...keys.map((k) => k.length));
     for (const k of keys) console.log(`${k.padEnd(width)}  ${JSON.stringify(getPath(r.settings, k))}  (${r.sources.get(k) === "default" ? "default" : rel(r.sources.get(k)!) || r.sources.get(k)})`);
     return report(file, r.diags.filter((d) => !d.line)) ? 1 : 0;
+  }
+  if (cmd === "vscode") {
+    // The extension ships with the package, so it always matches this version of mdplus; the
+    // editor's own command-line tool installs it (the one place mdplus starts another program).
+    const vsix = path.join(assetDir(), "..", "mdplus.vsix"), editor = o.editor ?? "code";
+    if (!fs.existsSync(vsix)) throw new Error("the extension package is missing; in a clone, build it with: npm run vsix");
+    const run = (args: string[], stdio: "inherit" | "ignore") => spawnSync(editor, args, { stdio, shell: process.platform === "win32" });
+    const r = run(["--install-extension", vsix, "--force"], "inherit");
+    if (r.error) {
+      console.error(`mdplus: cannot run "${editor}". Name your editor's command with --editor (code, cursor, codium, ...),\nor install by hand: in the editor, run "Extensions: Install from VSIX..." and choose\n  ${vsix}`);
+      return 1;
+    }
+    if (r.status === 0) run(["--uninstall-extension", "local.mdplus-preview"], "ignore");   // its id before it had a publisher
+    return r.status ?? 1;
   }
   if (cmd === "serve") {
     await serve(files[0] ?? ".", { ...opts, port: o.port ? +o.port : 4500, author: o.author });

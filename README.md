@@ -2,8 +2,8 @@
 
 # mdplus
 
-Markdown, plus math, theorems, callouts, cross-references and citations, rendered to one
-self-contained HTML page in a fraction of a second.
+Markdown, plus math, theorems, callouts, cross-references, citations and comments, rendered to
+one self-contained HTML page in a fraction of a second.
 
 <p align="center"><img src="docs/images/demo-vscode.gif" width="720" alt="Typing a note in VS Code: the mdplus preview beside it updates as you type, with a numbered theorem, cross-references, a citation and hover tips"></p>
 
@@ -40,20 +40,30 @@ from the note on each save):
 Requires Node 20 or later.
 
 ```bash
-git clone https://github.com/awni00/mdplus && cd mdplus && npm install && npm i -g .
+npm i -g mdplus
 ```
 
 All libraries are bundled at build time, so the installed tool has no dependencies.
 
-**VS Code.** The extension adds mdplus to VS Code's built-in Markdown preview (scroll sync and
-live updates included):
+**From source** (for development, and for the agent skill below):
 
 ```bash
-npm run vsix && code --install-extension mdplus.vsix
+git clone https://github.com/Awni00/mdplus && cd mdplus && npm install && npm i -g .
 ```
 
+**VS Code.** The extension adds mdplus to VS Code's built-in Markdown preview (scroll sync and
+live updates included), and has its own preview panel showing the full page, where you can
+also comment. It ships with the package, so it always matches your version of mdplus:
+
+```bash
+mdplus vscode
+```
+
+Run it again after an upgrade. For another editor, name its command: `mdplus vscode --editor cursor`.
+Details are in [vscode/README.md](vscode/README.md).
+
 **Claude Code.** An agent skill for writing and checking notes is in
-[skill/mdplus](skill/mdplus/SKILL.md). Link it into your skills folder:
+[skill/mdplus](skill/mdplus/SKILL.md). From a clone, link it into your skills folder:
 
 ```bash
 ln -s "$PWD/skill/mdplus" ~/.claude/skills/mdplus
@@ -67,6 +77,7 @@ mdplus serve note.md       # live preview; updates in place on save; select text
 mdplus check notes/        # errors with file:line; exit 1 if any; writes nothing
 mdplus comments note.md    # the comment threads, with their lines
 mdplus config note.md      # the settings that apply and where each comes from
+mdplus vscode              # install or update the VS Code extension
 ```
 
 `-o out.html` picks the output file, and `--set key=value` overrides a setting (e.g.
@@ -109,13 +120,32 @@ By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
 - **Citations** from BibTeX: author-year or numbered. Hovering a citation or reference shows
   the entry or the block.
 - **Callouts** in Obsidian/GitHub style, with custom kinds from the config.
-- **Comments** in CriticMarkup: `{==text==}{>>@you: a comment<<}{>>@agent: a reply<<}` highlights the
-  text and shows the thread as a card in the right margin (below the paragraph on narrow screens).
-  `--set comments=hide` renders a clean page without them.
+- **Comments** in CriticMarkup: `{==text==}{>>@you: a comment<<}` (see [Comments](#comments)).
 - **Also:** figures and tables with captions, footnotes, task lists, a table of contents, and
   code highlighting.
 
 The full syntax is in [skill/mdplus/SKILL.md](skill/mdplus/SKILL.md).
+
+## Comments
+
+Comments let you and an agent discuss a specific place in a note. They are written in the
+source, in [CriticMarkup](https://criticmarkup.com), so both of you read and write them there:
+
+```markdown
+a bound that {==holds for every $n$==}{>>@you: Say "non-asymptotic"?<<}{>>@claude: Agreed, changed.<<}
+```
+
+- **Shown** as a highlight with the thread on a card: in the right margin on a wide page, below
+  the paragraph on a narrow one. A comment alone, `{>>@you: ...<<}`, marks a point.
+- **Added** in three ways, all writing the same syntax:
+  - on a page shown by `mdplus serve`, or in the VS Code preview panel: select text and press
+    **Comment**; a card has **Reply** and **Resolve**;
+  - in the VS Code editor: **mdplus: Add comment** (`Cmd+Alt+M` / `Ctrl+Alt+M`);
+  - by typing it.
+- **Listed** by `mdplus comments note.md`, with file and line, which is how an agent finds what
+  to answer.
+- **Resolved** by deleting the thread; the highlighted text stays.
+- **Hidden** for a clean page with `comments: hide` in the config, or `--set comments=hide`.
 
 ## Configuration
 

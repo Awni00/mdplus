@@ -1,5 +1,8 @@
 # mdplus preview
 
+Install or update with `mdplus vscode` (the extension ships with the `mdplus` npm package; for
+another editor, `mdplus vscode --editor cursor`).
+
 Adds the mdplus Markdown plugins and stylesheet to VS Code's built-in Markdown preview:
 math with your project's macros (from `.mdplus/config.yaml` or `mdplus.yaml`), theorem-like
 blocks, callouts, `@type:key` cross-references and citations.

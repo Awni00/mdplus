@@ -142,6 +142,7 @@ updates like after any other save.
 | `mdplus serve <note.md or folder>` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. Comments can be added, answered and resolved on the page (see Comments from the page). |
 | `mdplus check <files...>` | Reports KaTeX errors, unknown macros, broken images, undefined references and citations; nonzero exit on errors. Writes nothing. |
 | `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment. For agents and for a quick review; includes comments the settings hide. Writes nothing. |
+| `mdplus vscode [--editor <command>]` | Installs or updates the VS Code extension from the `.vsix` shipped in the package, by running the editor's own command (`code --install-extension`). The CLI never prompts for this. |
 | `mdplus config <note.md>` | Prints the settings that apply to a note and which file or scope each came from. |
 
 ## Configuration
@@ -229,7 +230,11 @@ scopes:
 
 - **Node + TypeScript**, bundled with esbuild into one file per package.
 - **One repo, two packages:** core + CLI (`mdplus`), and the VS Code extension, which imports the core.
-- **Install:** `npm i -g` from the repo; publish to npm later.
+- **Install:** `npm i -g mdplus`, or `npm i -g .` from the repo.
+- **The extension ships in the npm package** (`mdplus.vsix`, built by `prepack`) and is installed
+  with `mdplus vscode`: one channel, the extension always matches the CLI, and no account is
+  needed. It about doubles the download (0.7 → 1.5 MB). Its id is `awni00.mdplus-preview`,
+  chosen now so that a later Marketplace release keeps the same id.
 - **Dependencies:** markdown-it (with its container and footnote plugins), KaTeX, a YAML
   parser and highlight.js, all bundled at build time. No file-watcher library (`fs.watch`),
   no WebSocket library (server-sent events), no argument parser.
