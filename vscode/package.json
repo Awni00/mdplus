@@ -2,7 +2,7 @@
   "name": "mdplus-preview",
   "displayName": "mdplus preview",
   "description": "Math macros, theorem blocks, callouts, cross-references, citations and comments in VS Code's Markdown preview, as rendered by mdplus; and a preview panel that shows the full mdplus page.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "awni00",
   "license": "MIT",
   "icon": "icon.png",
