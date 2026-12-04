@@ -1,7 +1,7 @@
 {
   "name": "@awni/mdplus",
   "version": "0.1.0",
-  "description": "Markdown plus math, callouts, theorems, cross-references and citations, rendered to fast, self-contained HTML pages.",
+  "description": "Rich documents from simple Markdown, in real time: math, theorems, cross-references, citations, callouts and in-page annotations, with a VS Code extension.",
   "keywords": ["markdown", "math", "katex", "latex", "theorem", "callouts", "cross-references", "citations", "bibtex", "criticmarkup", "html", "notes", "cli", "quarto"],
   "author": "Awni Altabaa (https://github.com/Awni00)",
   "repository": { "type": "git", "url": "git+https://github.com/Awni00/mdplus.git" },

@@ -1,9 +1,24 @@
-<p align="center"><img src="assets/icon.svg" width="96" alt="mdplus icon"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Awni00/mdplus/HEAD/assets/lockup-dark.svg">
+    <img src="assets/lockup.svg" height="72" alt="mdplus">
+  </picture>
+</p>
 
-# mdplus
+<p align="center"><b>Rich documents from simple Markdown, in real time.</b></p>
 
-Markdown, plus math, theorems, callouts, cross-references, citations and comments, rendered to
-one self-contained HTML page in a fraction of a second.
+<p align="center">
+  Math · Theorems · Cross-references · Citations · Callouts<br>
+  Real-time preview · In-page annotations · Single-file output · VS Code extension · Agent skill
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#use">Use</a> ·
+  <a href="#syntax">Syntax</a> ·
+  <a href="#comments">Comments</a> ·
+  <a href="#configuration">Configuration</a>
+</p>
 
 <p align="center"><img src="docs/images/demo-vscode.gif" width="720" alt="Typing a note in VS Code: the mdplus preview beside it updates as you type, with a numbered theorem, cross-references, a citation and hover tips"></p>
 
@@ -109,7 +124,7 @@ By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
 ````
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/example-dark.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Awni00/mdplus/HEAD/docs/images/example-dark.png">
   <img src="docs/images/example-light.png" width="640" alt="The example rendered by mdplus: a numbered theorem with a labelled equation, a proof, linked references and a citation, a tip callout and the reference list">
 </picture>
 
