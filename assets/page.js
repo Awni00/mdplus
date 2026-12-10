@@ -1,4 +1,4 @@
-// Theme toggle, ToC highlighting, and opening <details> for printing.
+// Theme toggle, ToC highlighting, and opening <details> for printing and for links into them.
 (function () {
   var root = document.documentElement;
   document.querySelector(".theme-toggle").addEventListener("click", function () {
@@ -20,6 +20,17 @@
   addEventListener("scroll", update, { passive: true });
   addEventListener("mdplus:update", update);
   update();
+  // A link to a place inside a closed proof or callout opens it first.
+  function reveal(id) {
+    try { id = decodeURIComponent(id); } catch (e) {}
+    for (var t = id && document.getElementById(id); t; t = t.parentElement) if (t.tagName === "DETAILS") t.open = true;
+  }
+  addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (a) reveal(a.getAttribute("href").slice(1));
+  }, true);
+  addEventListener("hashchange", function () { reveal(location.hash.slice(1)); });
+  if (location.hash) reveal(location.hash.slice(1));
   var opened = [];
   addEventListener("beforeprint", function () {
     document.querySelectorAll("details:not([open])").forEach(function (d) { d.open = true; opened.push(d); });

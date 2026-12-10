@@ -130,6 +130,8 @@ By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
 
 - **Math:** `$...$` and `$$...$$`, typeset at build time with KaTeX.
 - **Theorem-like blocks:** theorem, lemma, definition, proof, remark and others, numbered.
+  Proofs can fold (`::: proof-` starts closed, `::: proof+` open) and can open with a one-line
+  `Sketch:` that stays visible when folded.
 - **References**, in cleveref style: `@thm:descent` → "Theorem 1",
   `[@thm:a; @lem:b]` → "Theorem 1 and Lemma 2".
 - **Citations** from BibTeX: author-year or numbered. Hovering a citation or reference shows

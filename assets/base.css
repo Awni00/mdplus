@@ -124,9 +124,45 @@ figure.table figcaption { margin: 0 0 -0.6rem; }
 .env-theorem > p, .env-lemma > p, .env-proposition > p, .env-corollary > p, .env-claim > p, .env-conjecture > p { font-style: italic; }
 .env-theorem .env-head, .env-lemma .env-head, .env-proposition .env-head, .env-corollary .env-head, .env-claim .env-head, .env-conjecture .env-head { font-style: normal; }
 .env-proof { border-left: 0; padding-left: 0; }
-.env-proof > .env-head, .env-proof > p > .env-head { font-style: italic; font-weight: 400; }
+.env-proof > .env-head, .env-proof > p > .env-head, .env-proof > summary > .env-head { font-style: italic; font-weight: 400; }
 .env-proof > p:last-child::after { content: "\220E"; float: right; color: var(--muted); }
 .env-proof:not(:has(> p:last-child))::after { content: "\220E"; display: block; text-align: right; color: var(--muted); margin-top: -0.4rem; }
+.proof-sketch { color: var(--muted); }
+
+/* Folding proofs (::: proof+ starts open, ::: proof- closed): <details>, the head (and sketch) as
+   <summary>. A chevron hangs in the left margin and an open proof gets a hairline rule there, so the
+   text stays flush with the body. Closed: the head, then the sketch or an ellipsis, then the tombstone. */
+details.env-proof { position: relative; --proof-gut: 1.1rem; }
+details.env-proof > summary { display: block; list-style: none; cursor: pointer; margin: 0.8rem 0; }
+details.env-proof > summary::-webkit-details-marker { display: none; }
+details.env-proof > summary:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; border-radius: 3px; }
+details.env-proof[open] { margin-left: calc(-1 * var(--proof-gut)); padding-left: calc(var(--proof-gut) - 1px);
+  border-left: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); }
+details.env-proof[open]:has(> summary:hover) { border-left-color: var(--muted); }
+/* Open, without a sketch: the head runs into the first paragraph, as in a proof that does not fold. */
+details.env-proof[open] > summary:not(:has(.proof-sketch)):has(+ p) { float: left; margin: 0 0.3em 0 0; }
+details.env-proof[open] > summary:not(:has(.proof-sketch)) + p { margin-top: 0; }
+details.env-proof:not([open]) > summary::after { content: "\220E"; float: right; color: var(--muted); }
+details.env-proof:not([open])::after { content: none; }
+details.env-proof:not([open]) > summary { margin-bottom: 0; }
+details.env-proof:not([open]) > summary:not(:has(.proof-sketch)) > .env-head::after {
+  content: "\22EF"; margin-left: 0.45em; font-family: var(--font-ui); font-style: normal; color: var(--muted); }
+.proof-chev { position: absolute; top: 0; left: calc(-1 * var(--proof-gut) - 0.5rem); width: 1rem; text-align: center; background: var(--bg); }
+details.env-proof[open] > summary > .proof-chev { left: calc(-0.5rem - 1px); }
+.proof-chev::before { content: "\203A"; display: inline-block; font-family: var(--font-ui); font-size: 1.05em; line-height: 1; color: var(--muted); transition: transform 0.15s; }
+details.env-proof[open] > summary > .proof-chev::before { transform: rotate(90deg); }
+details.env-proof > summary:hover > .proof-chev::before { color: var(--fg); }
+/* Nested in an open proof: indent, with its own rule, rather than share the outer one. */
+details.env-proof[open] details.env-proof { padding-left: var(--proof-gut); }
+details.env-proof[open] details.env-proof[open] { margin-left: 0; }
+details.env-proof[open] details.env-proof:not([open]) > summary > .proof-chev { left: -0.5rem; }
+/* Too little margin for the chevron (text width plus the gutter): rule on the column edge, text indented. */
+@media (max-width: 48rem) {
+  details.env-proof, details.env-proof[open], details.env-proof[open] details.env-proof { margin-left: 0; padding-left: calc(1rem - 1px); border-left: 1px solid transparent; }
+  details.env-proof[open] { border-left-color: color-mix(in srgb, var(--muted) 35%, transparent); }
+  details.env-proof > summary > .proof-chev, details.env-proof[open] > summary > .proof-chev,
+  details.env-proof[open] details.env-proof:not([open]) > summary > .proof-chev { left: calc(-0.5rem - 1px); }
+}
 .env-intuition, .env-note { border-left-style: dashed; }
 .env .env { margin: 1rem 0; }
 
@@ -209,5 +245,7 @@ ol.bib-numbered li::before { content: "[" attr(data-n) "]"; display: inline-bloc
   a.ref, a.cite { background: none; }
   .callout { break-inside: avoid; }
   pre, figure, .env, .math-display { break-inside: avoid; }
+  details.env-proof, details.env-proof[open], details.env-proof[open] details.env-proof { margin-left: 0; padding-left: 0; border-left: 0; }
+  .proof-chev { display: none; }
   h1, h2, h3, h4 { break-after: avoid; }
 }

@@ -18,6 +18,7 @@ export interface Settings {
   toc: boolean;
   tooltips: Record<TipKind, boolean>;
   comments: "show" | "hide";
+  proofs: { fold: "none" | "open" | "closed" };
 }
 
 export type TipKind = "citations" | "theorems" | "equations" | "figures" | "tables" | "sections";

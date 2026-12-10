@@ -11,6 +11,7 @@ description: Write Markdown notes, plans and reports with math (project LaTeX ma
 
 - Math: `$...$` inline, `$$ ... $$` display. Label a display to number it: `$$ ... $$ {#eq:chain-rule}`. Project macros come from the config; never define them in the note.
 - Theorem-like blocks, numbered on a shared counter: `::: theorem (Optional title) {#thm:key}` ... `:::`. Kinds: theorem, proposition, lemma, corollary, claim, conjecture, definition, example, remark, exercise; unnumbered: proof, intuition, note, and any starred kind (`::: remark*`). Nest with more colons (`::::`).
+- Proofs fold: `::: proof-` (starts closed), `::: proof+` (starts open); `proofs: { fold: closed }` makes unmarked proofs fold. A first paragraph starting `Sketch:` is the proof's lead line, shown muted and kept visible when the proof is closed; keep it to one line. Fold long or routine proofs; give a sketch when the idea fits in a sentence.
 - Labels `type:key`, key in kebab-case naming the content: `sec def thm prop lem cor clm rem ex eq fig tab`. Headings `## Title {#sec:key}`, figures `![Caption](path.png){#fig:key}`, tables get a caption line after them `: Caption {#tab:key}`.
 - References (cleveref style): `@thm:key` → "Theorem 2.1"; `[@thm:a; @lem:b]` → "Theorem 2.1 and Lemma 2.2"; `[-@eq:key]` → "(3)".
 - Citations (needs `bibliography:`): `@key` → "Author et al. (2025)", `[@key, p. 3]`, `[see @a; @b]`, `[-@key]` (year only). The list goes at the end, or where `::: references` is.
@@ -44,6 +45,7 @@ toc: true
 tooltips: { figures: false }     # hover tips; on: citations, theorems, equations, figures, tables; off: sections
 callouts: { decision: { color: '#2b7a4b', icon: check } }
 comments: show                    # hide: a clean page, highlighted text kept (one-off: --set comments=hide)
+proofs: { fold: none }            # open | closed: unmarked proofs fold; ::: proof+ / proof- set it per proof
 scopes: [{ paths: ['.tasks/**'], toc: false }]
 ```
 

@@ -78,6 +78,25 @@ Plain GitHub Markdown stays valid. Additions:
   Kinds: theorem, proposition, lemma, corollary, claim, conjecture, definition, example,
   remark, exercise (numbered, shared counter by default), plus proof and unnumbered kinds
   (intuition, note). Starred kinds are unnumbered.
+- **Folding proofs:** `::: proof-` starts closed and `::: proof+` open, as `-`/`+` do for
+  callouts; `proofs: { fold: none | open | closed }` sets it for unmarked proofs (default
+  `none`: they do not fold). Only proofs fold; a marker on another kind is a warning.
+  ```markdown
+  ::: proof-
+  Sketch: Markov's inequality applied to $(X-\mu)^2$.
+
+  Full proof ...
+  :::
+  ```
+  - A first paragraph starting `Sketch:` is the proof's lead line: the sketch is muted, stays
+    visible when the proof is closed and when it is open, and works on proofs that do not fold.
+  - A folding proof is a `<details>`, its head (and sketch) the `<summary>`, so it works
+    without a script; printing opens every proof, and a link to a label inside a closed proof
+    opens it.
+  - Look: a chevron hangs in the left margin and an open proof gets a hairline rule there, so
+    the text stays flush with the body; closed, the line reads "Proof. ⋯ ∎" (or the sketch in
+    place of the ellipsis). Below 48rem the margin is too small, and the rule moves to the
+    column edge with the text indented.
 - **Labels:** `type:key` (`sec`, `def`, `thm`, `prop`, `lem`, `cor`, `clm`, `rem`, `ex`,
   `eq`, `fig`, `tab`).
   - sections: `## Chain rule {#sec:chain-rule}`;
@@ -178,6 +197,7 @@ callouts:
   question: { color: '#7a5bd1', icon: help }
 numbering: { sections: true, theorems: shared }
 toc: true
+proofs: { fold: closed }          # unmarked proofs fold, closed; none (default) | open | closed
 
 scopes:
   - paths: ['plans/**']

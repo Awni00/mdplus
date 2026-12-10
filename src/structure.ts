@@ -18,12 +18,12 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const ctxOf = (env: any): Ctx | undefined => env?.mdplus;
 
 function parseInfo(info: string) {
-  const m = /^\s*(\w+)(\*?)\s*([\s\S]*)$/.exec(info)!;
-  let rest = m[3].trim(), label: string | undefined;
+  const m = /^\s*(\w+)(\*?)([+-]?)\s*([\s\S]*)$/.exec(info)!;
+  let rest = m[4].trim(), label: string | undefined;
   const a = /\{#([\w:.-]+)\}/.exec(rest);
   if (a) { label = a[1]; rest = (rest.slice(0, a.index) + rest.slice(a.index + a[0].length)).trim(); }
   if (/^\(.*\)$/s.test(rest)) rest = rest.slice(1, -1).trim();
-  return { kind: m[1].toLowerCase(), star: m[2] === "*", title: rest, label };
+  return { kind: m[1].toLowerCase(), star: m[2] === "*", fold: m[3], title: rest, label };
 }
 
 // ---------- block-level transforms (after the block parse, before inline parsing) ----------
@@ -176,7 +176,12 @@ function numbering(state: any) {
       if (info.kind === "references") { t.meta = info; continue; }
       const numbered = NUMBERED.includes(info.kind) && !info.star;
       const num = numbered ? next(theorems === "separate" ? info.kind : "thm") : null;
-      t.meta = { ...info, num };
+      // Proofs fold with + (starts open) or - (starts closed); unmarked ones follow proofs.fold.
+      let fold = "";
+      const byDefault = ctx.settings.proofs?.fold;
+      if (info.kind === "proof") fold = info.fold === "+" ? "open" : info.fold === "-" ? "closed" : byDefault === "open" || byDefault === "closed" ? byDefault : "";
+      else if (info.fold) diag(ctx, "warning", `only proofs fold; "${info.fold}" after ${info.kind} is ignored`, line(t));
+      t.meta = { ...info, num, fold };
       if (info.label) {
         t.attrSet("id", info.label);
         const prefix = info.label.split(":")[0];
@@ -184,13 +189,23 @@ function numbering(state: any) {
           diag(ctx, "warning", `label {#${info.label}} is on a ${info.kind}; its prefix suggests ${PREFIX_KIND[prefix].join(" or ")}`, line(t));
       }
       register(info.label, cap(info.kind), num, t, { title: info.title });
-      // Run-in head: inserted at the start of the first paragraph, or as its own paragraph.
+      // Run-in head: inserted at the start of the first paragraph, or as its own paragraph. A proof
+      // whose first paragraph starts with "Sketch:" keeps that paragraph as its lead line, the sketch
+      // muted. A folding proof's head (and sketch) is the <summary>.
       const head = new state.Token("mdplus_head", "", 0);
       head.meta = t.meta;
-      if (tokens[i + 1]?.type === "paragraph_open") tokens[i + 2].children.unshift(head);
+      const first = tokens[i + 1]?.type === "paragraph_open" ? tokens[i + 2] : null;
+      const sketch = info.kind === "proof" && first?.children?.[0]?.type === "text" ? /^Sketch:[ \t]*/.exec(first.children[0].content) : null;
+      if (sketch) {
+        first.children[0].content = first.children[0].content.slice(sketch[0].length);
+        const so = new state.Token("html_inline", "", 0), sc = new state.Token("html_inline", "", 0);
+        so.content = '<span class="proof-sketch">'; sc.content = "</span>";
+        first.children = [head, so, ...first.children, sc];
+        if (fold) tokens[i + 1].tag = tokens[i + 3].tag = "summary";
+      } else if (first && !fold) first.children.unshift(head);
       else {
         const p = new state.Token("inline", "", 0); p.children = [head]; p.content = "";
-        const po = new state.Token("paragraph_open", "p", 1), pc = new state.Token("paragraph_close", "p", -1);
+        const po = new state.Token("paragraph_open", fold ? "summary" : "p", 1), pc = new state.Token("paragraph_close", fold ? "summary" : "p", -1);
         tokens.splice(i + 1, 0, po, p, pc);
       }
     } else if (t.type === "mdplus_math_block" && t.meta?.label) {
@@ -219,7 +234,7 @@ function iconSvg(name: string | undefined, ctx: Ctx | undefined): string {
 export function structurePlugin(md: MarkdownIt) {
   md.use(container, "mdplus", {
     validate: (params: string) => {
-      const kind = /^\s*(\w+)\*?(\s|$)/.exec(params)?.[1]?.toLowerCase() ?? "";
+      const kind = /^\s*(\w+)\*?[+-]?(\s|$)/.exec(params)?.[1]?.toLowerCase() ?? "";
       return NUMBERED.includes(kind) || UNNUMBERED.includes(kind) || kind === "references";
     },
   });
@@ -240,21 +255,26 @@ export function structurePlugin(md: MarkdownIt) {
   r.container_mdplus_open = (tokens, idx, _o, env) => {
     const m = tokens[idx].meta;
     if (m.kind === "references") return `<section class="references">${env?.mdplus?.referencesHtml?.() ?? ""}`;
-    const id = tokens[idx].attrGet("id");
-    return `<div class="env env-${m.kind}"${id ? ` id="${esc(id)}"` : ""}>\n`;
+    const id = tokens[idx].attrGet("id"), attrs = id ? ` id="${esc(id)}"` : "";
+    if (m.fold) return `<details class="env env-proof"${m.fold === "open" ? " open" : ""}${attrs}>\n`;
+    return `<div class="env env-${m.kind}"${attrs}>\n`;
   };
   r.container_mdplus_close = (tokens, idx) => {
     let depth = 0;
     for (let j = idx - 1; j >= 0; j--) {
       if (tokens[j].type === "container_mdplus_close") depth++;
-      if (tokens[j].type === "container_mdplus_open" && depth-- === 0) return tokens[j].meta?.kind === "references" ? "</section>\n" : "</div>\n";
+      if (tokens[j].type === "container_mdplus_open" && depth-- === 0)
+        return tokens[j].meta?.kind === "references" ? "</section>\n" : tokens[j].meta?.fold ? "</details>\n" : "</div>\n";
     }
     return "</div>\n";
   };
   r.mdplus_head = (tokens, idx, _o, env) => {
     const m = tokens[idx].meta;
     const title = m.title ? renderInline(md, m.title, { mdplus: env?.mdplus }) : "";
-    if (m.kind === "proof") return `<span class="env-head">Proof${title ? ` (${title})` : ""}.</span> `;
+    if (m.kind === "proof") {
+      const chev = m.fold ? `<span class="proof-chev" aria-hidden="true"></span>` : "";
+      return `${chev}<span class="env-head">Proof${title ? ` (${title})` : ""}.</span> `;
+    }
     return `<span class="env-head">${cap(m.kind)}${m.num ? ` ${m.num}` : ""}${title ? ` <span class="env-title">(${title})</span>` : ""}.</span> `;
   };
   r.callout_open = (tokens, idx, _o, env) => {

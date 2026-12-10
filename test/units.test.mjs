@@ -151,3 +151,22 @@ test("render: forward references and macro defs in front matter", () => {
   assert.deepEqual(r.diags, []);
   assert.match(r.html, /<a class="ref" href="#thm:x" data-tip>Theorem 1<\/a>/);
 });
+
+test("proofs: + and - fold; proofs.fold sets the default; other kinds warn; bad values are errors", () => {
+  const note = "::: proof\nP.\n:::\n";
+  assert.match(render(note, "").html, /<div class="env env-proof">/);
+  assert.match(render("---\nproofs: { fold: closed }\n---\n" + note, "").html, /<details class="env env-proof">\n<summary>/);
+  assert.match(render("---\nproofs: { fold: open }\n---\n" + note, "").html, /<details class="env env-proof" open>/);
+  assert.match(render("---\nproofs: { fold: open }\n---\n::: proof-\nP.\n:::\n", "").html, /<details class="env env-proof">/); // the marker wins
+  const r = render("::: remark-\nR.\n:::\n", "");
+  assert.match(r.html, /<div class="env env-remark">/);
+  assert.match(r.diags[0].message, /only proofs fold/);
+  assert.equal(resolveSettings("", "---\nproofs: { fold: sometimes }\n---\n").diags[0].level, "error");
+  assert.equal(resolveSettings("", "---\nproofs: { folds: open }\n---\n").diags[0].level, "warning");
+  assert.equal(resolveSettings("", "---\nproofs: closed\n---\n").diags[0].level, "error");
+});
+
+test("proofs: serve keeps the source lines of a sketch in a summary", () => {
+  const r = render("::: proof-\nSketch: the idea.\n\nBody.\n:::\n", "", { sourceMap: true });
+  assert.match(r.html, /<summary data-l="1,2">/);
+});
