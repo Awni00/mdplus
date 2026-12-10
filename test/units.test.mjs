@@ -166,6 +166,13 @@ test("proofs: + and - fold; proofs.fold sets the default; other kinds warn; bad 
   assert.equal(resolveSettings("", "---\nproofs: closed\n---\n").diags[0].level, "error");
 });
 
+test("proofs: the last word or formula is glued to the tombstone; other endings are left alone", () => {
+  assert.match(render("::: proof\nIt follows at once.\n:::\n").html, /It follows at <span class="qed-end">once\.<\/span><\/p>/);
+  assert.match(render("::: proof\nHence $x = 1$\n:::\n").html, /Hence <span class="qed-end"><span class="katex">/);
+  assert.doesNotMatch(render("::: proof\nEnds in a list:\n\n- one\n:::\n").html, /class="qed-end"/);
+  assert.doesNotMatch(render("::: theorem\nNot a proof.\n:::\n").html, /class="qed-end"/);
+});
+
 test("proofs: serve keeps the source lines of a sketch in a summary", () => {
   const r = render("::: proof-\nSketch: the idea.\n\nBody.\n:::\n", "", { sourceMap: true });
   assert.match(r.html, /<summary data-l="1,2">/);

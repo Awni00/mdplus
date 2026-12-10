@@ -94,7 +94,7 @@ Plain GitHub Markdown stays valid. Additions:
     without a script; printing opens every proof, and a link to a label inside a closed proof
     opens it.
   - Look: a chevron hangs in the left margin and an open proof gets a hairline rule there, so
-    the text stays flush with the body; closed, the line reads "Proof. ⋯ ∎" (or the sketch in
+    the text stays flush with the body; closed, the line reads "Proof. ⋯ ■" (or the sketch in
     place of the ellipsis). Below 48rem the margin is too small, and the rule moves to the
     column edge with the text indented.
 - **Labels:** `type:key` (`sec`, `def`, `thm`, `prop`, `lem`, `cor`, `clm`, `rem`, `ex`,

@@ -192,6 +192,7 @@ function numbering(state: any) {
       // Run-in head: inserted at the start of the first paragraph, or as its own paragraph. A proof
       // whose first paragraph starts with "Sketch:" keeps that paragraph as its lead line, the sketch
       // muted. A folding proof's head (and sketch) is the <summary>.
+      if (info.kind === "proof") glueTombstone(state, tokens, i);
       const head = new state.Token("mdplus_head", "", 0);
       head.meta = t.meta;
       const first = tokens[i + 1]?.type === "paragraph_open" ? tokens[i + 2] : null;
@@ -218,6 +219,29 @@ function numbering(state: any) {
       register(t.meta.label, fig ? "Figure" : "Table", t.meta.num, t);
     }
   }
+}
+
+// A proof ending in a paragraph: wrap its last word (or inline formula) in <span class="qed-end">, which
+// CSS keeps on one line with room for the tombstone, so the tombstone never sits alone on a line.
+function glueTombstone(state: any, tokens: any[], i: number) {
+  let j = i + 1;
+  for (let depth = 1; j < tokens.length; j++) {
+    if (tokens[j].type === "container_mdplus_open") depth++;
+    else if (tokens[j].type === "container_mdplus_close" && --depth === 0) break;
+  }
+  if (tokens[j - 1]?.type !== "paragraph_close" || tokens[j - 1].level !== tokens[i].level + 1) return;
+  const kids = tokens[j - 2].children ?? [], last = kids[kids.length - 1];
+  let glued: any[];
+  if (last?.type === "mdplus_math_inline") glued = [kids.pop()!];
+  else if (last?.type === "text" && /\S$/.test(last.content)) {
+    const k = last.content.search(/\S+$/), word = new state.Token("text", "", 0);
+    word.content = last.content.slice(k); last.content = last.content.slice(0, k);
+    if (!last.content) kids.pop();
+    glued = [word];
+  } else return;
+  const o = new state.Token("html_inline", "", 0), c = new state.Token("html_inline", "", 0);
+  o.content = '<span class="qed-end">'; c.content = "</span>";
+  kids.push(o, ...glued, c);
 }
 
 // ---------- rendering ----------

@@ -125,8 +125,13 @@ figure.table figcaption { margin: 0 0 -0.6rem; }
 .env-theorem .env-head, .env-lemma .env-head, .env-proposition .env-head, .env-corollary .env-head, .env-claim .env-head, .env-conjecture .env-head { font-style: normal; }
 .env-proof { border-left: 0; padding-left: 0; }
 .env-proof > .env-head, .env-proof > p > .env-head, .env-proof > summary > .env-head { font-style: italic; font-weight: 400; }
-.env-proof > p:last-child::after { content: "\220E"; float: right; color: var(--muted); }
-.env-proof:not(:has(> p:last-child))::after { content: "\220E"; display: block; text-align: right; color: var(--muted); margin-top: -0.4rem; }
+/* Tombstone after a closing paragraph: the last word or formula (.qed-end) carries room for it and does not
+   wrap, so the tombstone never sits alone on a line; the tombstone itself sits at the bottom right. */
+.env-proof { position: relative; }
+.env-proof > p:last-child .qed-end { white-space: nowrap; }
+.env-proof > p:last-child .qed-end::after, .env-proof > p:last-child:not(:has(.qed-end))::after { content: "\2060"; padding-left: 1.4em; }
+.env-proof:has(> p:last-child)::after { content: "\25A0"; position: absolute; right: 0; bottom: 0.1rem; color: var(--muted); }
+.env-proof:not(:has(> p:last-child))::after { content: "\25A0"; display: block; text-align: right; color: var(--muted); margin-top: -0.4rem; }
 .proof-sketch { color: var(--muted); }
 
 /* Folding proofs (::: proof+ starts open, ::: proof- closed): <details>, the head (and sketch) as
@@ -142,7 +147,7 @@ details.env-proof[open]:has(> summary:hover) { border-left-color: var(--muted); 
 /* Open, without a sketch: the head runs into the first paragraph, as in a proof that does not fold. */
 details.env-proof[open] > summary:not(:has(.proof-sketch)):has(+ p) { float: left; margin: 0 0.3em 0 0; }
 details.env-proof[open] > summary:not(:has(.proof-sketch)) + p { margin-top: 0; }
-details.env-proof:not([open]) > summary::after { content: "\220E"; float: right; color: var(--muted); }
+details.env-proof:not([open]) > summary::after { content: "\25A0"; float: right; color: var(--muted); }
 details.env-proof:not([open])::after { content: none; }
 details.env-proof:not([open]) > summary { margin-bottom: 0; }
 details.env-proof:not([open]) > summary:not(:has(.proof-sketch)) > .env-head::after {
