@@ -145,6 +145,9 @@ updates like after any other save.
 ## Math and macros
 
 - KaTeX, rendered at build time (no client-side math rendering).
+- **Wide displays** scroll sideways and fade out at an edge where more is hidden. An equation
+  number sits beside the formula rather than in it (not KaTeX's `\tag`), so it stays in view
+  while the formula scrolls.
 - **Macros** are read from the project's LaTeX `.sty` files, so notes and papers share one
   set of definitions:
   - `\newcommand`, `\renewcommand`, `\def`, `\DeclareMathOperator`, `\DeclarePairedDelimiter`,

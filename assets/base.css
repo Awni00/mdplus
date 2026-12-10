@@ -112,6 +112,20 @@ figure.table figcaption { margin: 0 0 -0.6rem; }
 .katex { font-size: 1.08em; }
 .katex-display { margin: 0; }
 .katex-error { color: #d93025 !important; }
+/* Numbered displays: the number stays at the right and only the formula scrolls. The formula is
+   padded on the left as much as the number takes on the right, so it stays centred on the line. */
+.math-display.numbered { display: flex; align-items: baseline; overflow: visible; padding: 0; }
+.math-body { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; padding: 0.15rem 0 0.15rem 3rem; }
+.eqno { flex: none; min-width: 3rem; text-align: right; font-family: KaTeX_Main, var(--font-body); font-size: 1.08em; line-height: 1.2; }
+@media (max-width: 48rem) { .math-body { padding-left: 0; } .eqno { min-width: 0; padding-left: 0.6rem; } }
+/* A wide formula fades out at an edge where more of it is hidden (where scroll timelines are supported). */
+@property --fade-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes math-fade { 0% { --fade-l: 0px; --fade-r: 1.5rem; } 8% { --fade-l: 1.5rem; } 92% { --fade-r: 1.5rem; } 100% { --fade-l: 1.5rem; --fade-r: 0px; } }
+@supports (animation-timeline: scroll()) {
+  .math-display:not(.numbered), .math-body { animation: math-fade linear both; animation-timeline: scroll(self inline);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
+}
 
 /* Theorem-like blocks: a thin left rule, no fill; theorem-like results use the accent colour,
    definitions and remarks a neutral rule; proofs no rule and a tombstone at the end. */

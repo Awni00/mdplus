@@ -113,6 +113,10 @@ export function mathPlugin(md: MarkdownIt) {
   md.renderer.rules.mdplus_math_block = (tokens, idx, _o, env) => {
     const t = tokens[idx];
     const id = t.meta?.label ? ` id="${esc(t.meta.label)}"` : "";
-    return `<div class="math-display"${id}>${renderMath(ctxOf(env), t.content, true, t.map ? t.map[0] + 1 : undefined, t.meta?.num)}</div>\n`;
+    const num: string | undefined = t.meta?.num, line = t.map ? t.map[0] + 1 : undefined;
+    // A number goes beside the formula rather than in it (\tag), so it stays in view when a wide
+    // formula scrolls. A display with its own \tag keeps KaTeX's (which reports the clash).
+    if (!num || /\\tag\b/.test(t.content)) return `<div class="math-display"${id}>${renderMath(ctxOf(env), t.content, true, line, num)}</div>\n`;
+    return `<div class="math-display numbered"${id}><div class="math-body">${renderMath(ctxOf(env), t.content, true, line)}</div><span class="eqno">(${esc(num)})</span></div>\n`;
   };
 }

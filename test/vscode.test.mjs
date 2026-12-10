@@ -110,7 +110,7 @@ test("vscode: the note's config is found from the open document, macros and cita
 test("vscode: equations are numbered by mdplus, not taken by the built-in math plugin", () => {
   const html = preview(tourText);
   assert.doesNotMatch(html, /BUILTIN|ADMONITION/);
-  assert.match(html, /<div class="math-display" id="eq:kl">/);
+  assert.match(html, /<div class="math-display numbered" id="eq:kl"><div class="math-body">/);
   assert.match(html, /\(1\.1\)/);
 });
 

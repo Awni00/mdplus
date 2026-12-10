@@ -166,6 +166,14 @@ test("proofs: + and - fold; proofs.fold sets the default; other kinds warn; bad 
   assert.equal(resolveSettings("", "---\nproofs: closed\n---\n").diags[0].level, "error");
 });
 
+test("math: a numbered display puts its number beside the formula, not in it", () => {
+  const h = render("$$\nx = 1\n$$ {#eq:a}\n").html;
+  assert.match(h, /<div class="math-display numbered" id="eq:a"><div class="math-body">/);
+  assert.match(h, /<\/div><span class="eqno">\(1\)<\/span><\/div>/);
+  assert.doesNotMatch(h, /class="tag"/);
+  assert.doesNotMatch(render("$$\nx = 1\n$$\n").html, /class="math-display numbered"/);
+});
+
 test("proofs: the last word or formula is glued to the tombstone; other endings are left alone", () => {
   assert.match(render("::: proof\nIt follows at once.\n:::\n").html, /It follows at <span class="qed-end">once\.<\/span><\/p>/);
   assert.match(render("::: proof\nHence $x = 1$\n:::\n").html, /Hence <span class="qed-end"><span class="katex">/);

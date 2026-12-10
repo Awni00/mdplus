@@ -12,6 +12,8 @@
 .tip-ref .env { margin: 0; padding: 0; border-left: 0; }
 .tip-ref .math-display { margin: 0; overflow: visible; }
 .tip-ref .katex-display .tag { display: none; }
+.tip-ref .eqno { display: none; }
+.tip-ref .math-body { padding: 0; overflow: visible; mask-image: none; animation: none; }
 .tip-ref figure { margin: 0; }
 .tip-ref figure img { max-height: 12rem; width: auto; }
 .tip-ref table { margin: 0.6rem 0 0; }
