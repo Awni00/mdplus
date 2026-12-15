@@ -51,7 +51,7 @@ setting, or your user name.
 
 In the mdplus preview panel you can also comment on the page itself, as on a page shown by
 `mdplus serve`: select text and press **Comment**; point at a card for **Reply** and
-**Resolve**. Each is an ordinary edit of the document, which you can undo and which is
+**Resolve**, and at a comment for **Edit** (your own) and **Delete**. Each is an ordinary edit of the document, which you can undo and which is
 written when you save.
 
 ## Conflicts with other preview extensions

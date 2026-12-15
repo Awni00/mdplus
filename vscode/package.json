@@ -25,6 +25,7 @@
     ],
     "markdown.previewScripts": [
       "./dist/tips.js",
+      "./dist/comments-hover.js",
       "./dist/vscode-toc.js"
     ],
     "configurationDefaults": {

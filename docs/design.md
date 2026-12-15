@@ -114,7 +114,10 @@ Plain GitHub Markdown stays valid. Additions:
     comment alone marks a point. `@name:` at the start of a comment is its author.
   - A thread is a card in the right margin on wide pages, and below its block on narrow pages,
     in print and in the VS Code preview. Both copies are in the page and the stylesheet shows
-    one, so the layout needs no script.
+    one, so the layout needs no script. Pointing at a highlight lights up its card and the other
+    way round: the highlight and both cards carry the thread's number (`data-t`), and a small
+    script (only on pages with threads) lights them together, since a highlight's neighbour
+    selectors reach only the margin copy.
   - **On a whole block.** A display takes threads after its closing `$$`, a `:::` block on its
     opening line, in any order with the label; each `{>>...<<}` run is a thread:
     ```markdown
@@ -135,8 +138,8 @@ Plain GitHub Markdown stays valid. Additions:
 ## Comments from the page
 
 On a page shown by `mdplus serve`, selecting text offers a "Comment" button; a card offers
-"Reply" and "Resolve". Each action is one edit of the note's source, after which the page
-updates like after any other save.
+"Reply" and "Resolve", and each comment in it "Edit" and "Delete". Each action is one edit of
+the note's source, after which the page updates like after any other save.
 
 - **Finding the place.** markdown-it records the source lines of a block, not positions inside
   it. The served page therefore carries each text block's lines (`data-l`), and a selection is
@@ -154,6 +157,15 @@ updates like after any other save.
   is in a display or on a `:::` line.
 - **Resolve** deletes the thread and leaves the highlighted text; git keeps the history. A thread
   with no highlight takes a space before it along, so no stray space is left.
+- **Edit and Delete** act on one comment. Edit is offered on your own comments and unsigned
+  ones (not to put words in another author's name); it opens the composer with the comment's
+  source, which the page carries on each comment as `data-src` (the card shows it rendered),
+  and keeps the `@name:` as written. Deleting the only comment of a thread resolves it. Resolve
+  and Delete ask for a second click.
+- **Drafts outlive changes.** A composer floats above the page, so a page update leaves it
+  open, and it finds what it is for again in the new page: a thread by its comments (replies
+  may have been added meanwhile), a block by its text, each nearest its old place. Its edit
+  then goes with the new version. When the passage is gone, it says so and keeps the text.
 - **Safety.**
   - An edit is refused unless the note on disk is exactly the version the page was drawn
     from, so it never overwrites a change made meanwhile.

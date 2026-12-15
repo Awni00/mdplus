@@ -1,8 +1,9 @@
-// Add, reply to and resolve comments from the page (mdplus serve, and the VS Code extension).
-// Each action is sent to the host, which edits the note; the page then updates like after any
-// other change. The host sets window.__mdplusEdit = { token, rev, author, send? } and puts source
-// lines on text blocks (data-l) and numbers on threads (data-t). Nothing here runs in a rendered
-// file: the script and its styles are added by the host only.
+// Add, reply to, edit, delete and resolve comments from the page (mdplus serve, and the VS Code
+// extension). Each action is sent to the host, which edits the note; the page then updates like
+// after any other change. The host sets window.__mdplusEdit = { token, rev, author, send? } and
+// puts source lines on text blocks (data-l), numbers on threads (data-t) and each comment's source
+// on it (data-src). Nothing here runs in a rendered file: the script and its styles are added by
+// the host only.
 (function () {
   var E = window.__mdplusEdit;
   if (!E) return;
@@ -40,11 +41,16 @@
     ".cm-thread:hover>.cm-acts,.cm-acts:focus-within,.cm-thread.cm-busy>.cm-acts{opacity:1;transform:none;pointer-events:auto}",
     ".cm-acts .cm-btn{height:22px;padding:0 7px 0 5px;font-size:11.5px}",
     ".cm-acts .cm-btn[data-act=resolve]:hover,.cm-acts .cm-btn.sure{color:var(--cmu-ok);background:color-mix(in srgb,var(--cmu-ok) 12%,var(--bg))}",
+    ".cm-cacts{display:inline-flex;gap:1px;margin-left:5px;vertical-align:-3px;opacity:0;transition:opacity .12s}",
+    ".cm-c:hover>.cm-cacts,.cm-c:hover>.cm-by>.cm-cacts,.cm-cacts:focus-within,.cm-c.cm-busy .cm-cacts{opacity:1}",
+    ".cm-cacts .cm-btn{height:18px;min-width:18px;padding:0 3px;border-radius:5px;font-size:11px;font-weight:500;letter-spacing:0;color:var(--muted)}",
+    ".cm-cacts .cm-btn svg{width:12px;height:12px}",
+    ".cm-cacts .cm-btn[data-act=delete]:hover,.cm-cacts .cm-btn.sure{color:var(--c-caution);background:color-mix(in srgb,var(--c-caution) 12%,var(--bg))}",
     "#cm-toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;max-width:min(34rem,92vw);padding:8px 13px;border-radius:10px;background:var(--fg);color:var(--bg);font:12.5px/1.45 var(--font-ui);box-shadow:var(--cmu-shadow);animation:cm-pop .16s ease-out}",
     "::highlight(mdplus-sel){background:var(--cm-hl-on,#f5d76eb8)}",
     "@keyframes cm-pop{from{opacity:0;translate:0 4px}}",
-    "@media (prefers-reduced-motion:reduce){#cm-pill,#cm-blk,#cm-pop,#cm-toast{animation:none}.cm-btn,.cm-acts{transition:none}}",
-    "@media print{#cm-pill,#cm-blk,#cm-pop,#cm-toast,.cm-acts{display:none!important}}",
+    "@media (prefers-reduced-motion:reduce){#cm-pill,#cm-blk,#cm-pop,#cm-toast{animation:none}.cm-btn,.cm-acts,.cm-cacts{transition:none}}",
+    "@media print{#cm-pill,#cm-blk,#cm-pop,#cm-toast,.cm-acts,.cm-cacts{display:none!important}}",
   ].join("\n");
   var style = document.createElement("style");
   style.textContent = css;
@@ -54,6 +60,8 @@
   var I_MSG = svg('<path d="M2.5 4.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H7.5L4.5 13.5V11a2 2 0 0 1-2-2z"/><path d="M8 5v3.5M6.25 6.75h3.5"/>');
   var I_REPLY = svg('<path d="M6.5 4 3 7.5 6.5 11"/><path d="M3 7.5h6a4 4 0 0 1 4 4v.5"/>');
   var I_CHECK = svg('<path d="m3.5 8.5 3 3 6-7"/>');
+  var I_EDIT = svg('<path d="M10.5 3.5l2 2L6 12l-2.75.75L4 10z"/><path d="M9.25 4.75l2 2"/>');
+  var I_TRASH = svg('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>');
   var el = function (tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (html) e.innerHTML = html; return e; };
 
   // E.send(body, done) replaces the request where the page has another way to reach its host
@@ -124,34 +132,46 @@
   }
 
   // One composer, floating under what it comments on, so a page update does not take it away.
-  var pop = null;
+  // o = { aria, placeholder, label, value, target }; send(text, done) posts the edit. The target
+  // ({ find() }) finds what the composer is for again when the page is drawn anew while it is open
+  // (the note changed: an agent replied, the editor was typed in), so the text can still be saved.
+  var pop = null, popOf = null;
   function closePop() {
     if (!pop) return;
-    pop.remove(); pop = null;
+    pop.remove(); pop = popOf = null;
     if (window.CSS && CSS.highlights) CSS.highlights.delete("mdplus-sel");
     document.querySelectorAll(".cm-busy").forEach(function (t) { t.classList.remove("cm-busy"); });
     document.querySelectorAll(".cm-pending").forEach(function (t) { t.classList.remove("cm-pending"); });
   }
-  function compose(rect, reply, send) {
+  function compose(rect, o, send) {
     closePop();
-    pop = el("div", { id: "cm-pop", role: "dialog", "aria-label": reply ? "Reply" : "New comment" },
-      '<textarea rows="2" placeholder="' + (reply ? "Reply…" : "Add a comment…") + '"></textarea><p class="err" hidden></p>' +
+    pop = el("div", { id: "cm-pop", role: "dialog", "aria-label": o.aria },
+      '<textarea rows="2"></textarea><p class="err" hidden></p>' +
       '<div class="row"><span class="hint" title="⌘↵ or Ctrl+↵ saves, Esc cancels"><kbd>⌘</kbd><kbd>↵</kbd></span>' +
-      '<button class="cm-btn ghost" data-do="cancel">Cancel</button><button class="cm-btn primary" data-do="save" disabled>' + (reply ? "Reply" : "Comment") + "</button></div>");
+      '<button class="cm-btn ghost" data-do="cancel">Cancel</button><button class="cm-btn primary" data-do="save" disabled></button></div>');
     document.body.appendChild(pop);
     var w = pop.offsetWidth, left = Math.max(12, Math.min(rect.left, innerWidth - w - 12));
     pop.style.left = left + scrollX + "px";
     pop.style.top = rect.bottom + scrollY + 8 + "px";
-    var ta = pop.querySelector("textarea"), save = pop.querySelector("[data-do=save]"), err = pop.querySelector(".err"), rev = E.rev;
+    var ta = pop.querySelector("textarea"), save = pop.querySelector("[data-do=save]"), err = pop.querySelector(".err");
+    var init = (o.value || "").trim(), sending = false, moved = false, lost = false;
+    ta.placeholder = o.placeholder; ta.value = o.value || ""; save.textContent = o.label;
+    var say = function (text) { err.textContent = text; err.hidden = !text; };
+    var ready = function () { save.disabled = sending || !ta.value.trim() || ta.value.trim() === init; };
     function submit() {
       if (save.disabled) return;
-      save.disabled = true;
-      send(ta.value, rev, function (r) {
+      if (lost) return say(LOST);
+      sending = true; moved = false; ready();
+      send(ta.value, function (r) {
+        sending = false;
         if (r.ok) { closePop(); if (r.exact === false) toast("The selection spans markup, so the comment was attached to the end of its block."); return; }
-        err.textContent = r.error || "The comment was not saved."; err.hidden = false; save.disabled = false;
+        say(r.error || "The comment was not saved."); ready();
+        if (moved) refind();      // the page was drawn anew meanwhile
       });
     }
-    ta.addEventListener("input", function () { save.disabled = !ta.value.trim(); });
+    function refind() { lost = !!o.target && !o.target.find(); say(lost ? LOST : ""); }
+    popOf = { pristine: function () { return ta.value.trim() === init; }, update: function () { if (sending) moved = true; else refind(); } };
+    ta.addEventListener("input", ready);
     ta.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); }
       if (e.key === "Escape") closePop();
@@ -159,7 +179,53 @@
     save.addEventListener("click", submit);
     pop.querySelector("[data-do=cancel]").addEventListener("click", closePop);
     ta.focus({ preventScroll: true });
+    ta.setSelectionRange(ta.value.length, ta.value.length);
     pop.scrollIntoView({ block: "nearest" });
+  }
+  var LOST = "That passage changed in the note and cannot be found. Your text is still here to copy.";
+  addEventListener("mdplus:update", function () {
+    if (!popOf) return;
+    if (window.CSS && CSS.highlights) CSS.highlights.delete("mdplus-sel");   // its range left with the old page
+    popOf.update();
+  });
+
+  // Targets that survive a new drawing of the page. A thread is known by its comments (author and
+  // source): the one whose comments begin with those, nearest its old number (replies may have
+  // been added meanwhile). A block is known by its text without threads, nearest its old lines.
+  var nameOf = function (c) { var b = c.querySelector(":scope > .cm-by"); return b ? b.firstChild.textContent : ""; };
+  var commentsOf = function (t) { return [].slice.call(t.querySelectorAll(":scope > .cm-c")); };
+  var keysOf = function (t) { return commentsOf(t).map(function (c) { return nameOf(c) + "\n" + c.getAttribute("data-src"); }); };
+  function threadTarget(t) {
+    var keys = keysOf(t), me = { n: +t.getAttribute("data-t") };
+    me.find = function () {
+      var best = -1;
+      document.querySelectorAll(".cm-thread[data-t]").forEach(function (x) {
+        var k = keysOf(x), m = +x.getAttribute("data-t");
+        if (keys.every(function (s, i) { return k[i] === s; }) && (best < 0 || Math.abs(m - me.n) < Math.abs(best - me.n))) best = m;
+      });
+      if (best < 0) return false;
+      me.n = best; return true;
+    };
+    return me;
+  }
+  function plain(b) {
+    var c = b.cloneNode(true);
+    c.querySelectorAll(".cm-thread,.cm-below,.cm-anchor,.cm-acts,.cm-cacts").forEach(function (x) { x.remove(); });
+    return c.textContent.replace(/\s+/g, " ").trim();
+  }
+  function blockTarget(b) {
+    var attr = b.hasAttribute("data-lb") ? "data-lb" : "data-l", text = plain(b), me = { l: b.getAttribute(attr).split(",").map(Number) };
+    me.find = function () {
+      var best = null;
+      document.querySelectorAll("[" + attr + "]").forEach(function (x) {
+        if (x.closest(".toc,.mdplus-tip,.title-block") || plain(x) !== text) return;
+        var l = x.getAttribute(attr).split(",").map(Number);
+        if (!best || Math.abs(l[0] - me.l[0]) < Math.abs(best[0] - me.l[0])) best = l;
+      });
+      if (!best) return false;
+      me.l = best; return true;
+    };
+    return me;
   }
 
   // "Comment" pill at the end of a selection.
@@ -183,7 +249,8 @@
         if (p.d.block) { var blk = blockAt(p.range.startContainer.parentElement); if (blk) blk.mark.classList.add("cm-pending"); }
         else if (window.CSS && CSS.highlights && window.Highlight) CSS.highlights.set("mdplus-sel", new Highlight(p.range));
         getSelection().removeAllRanges();
-        compose(p.rect, false, function (text, rev, done) { post({ op: "add", rev: rev, l: p.d.l, pieces: p.d.pieces, frac: p.d.frac, block: p.d.block, text: text }, done); });
+        var at = blockTarget(blockOf(p.range.startContainer));
+        compose(p.rect, NEW(at), function (text, done) { post({ op: "add", rev: E.rev, l: at.l, pieces: p.d.pieces, frac: p.d.frac, block: p.d.block, text: text }, done); });
       });
       document.body.appendChild(pill);
     }
@@ -192,7 +259,8 @@
   }
   document.addEventListener("mouseup", function (e) { if (!e.target.closest || !e.target.closest("#cm-pill,#cm-pop")) setTimeout(onSelect, 0); });
   document.addEventListener("keyup", function (e) { if (e.shiftKey || e.key === "Shift") onSelect(); });
-  document.addEventListener("mousedown", function (e) { if (pop && !e.target.closest("#cm-pop,.cm-acts") && !pop.querySelector("textarea").value.trim()) closePop(); });
+  document.addEventListener("mousedown", function (e) { if (pop && !e.target.closest("#cm-pop,.cm-acts,.cm-cacts") && popOf.pristine()) closePop(); });
+  var NEW = function (target) { return { aria: "New comment", placeholder: "Add a comment…", label: "Comment", target: target }; };
 
   // "Comment" button on a whole block: at the top right of a display, or of a ::: block while its
   // head is pointed at. It starts a new thread on the block, with no selection needed.
@@ -218,11 +286,11 @@
     bbtn = el("button", { id: "cm-blk", class: "cm-btn", type: "button", title: b.block === "math" ? "Comment on this equation" : "Comment on this block" }, I_MSG + "Comment");
     bbtn.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
     bbtn.addEventListener("click", function () {
-      var t = bfor, r = t.box.getBoundingClientRect();
+      var t = bfor, r = t.box.getBoundingClientRect(), at = blockTarget(t.box);
       hideBlockBtn();
       t.mark.classList.add("cm-pending");
-      compose({ left: Math.max(r.left, r.right - 336), bottom: (t.block === "math" ? r : t.mark.getBoundingClientRect()).bottom }, false, function (text, rev, done) {
-        post({ op: "add", rev: rev, l: t.l.split(",").map(Number), pieces: null, block: t.block, text: text }, done);
+      compose({ left: Math.max(r.left, r.right - 336), bottom: (t.block === "math" ? r : t.mark.getBoundingClientRect()).bottom }, NEW(at), function (text, done) {
+        post({ op: "add", rev: E.rev, l: at.l, pieces: null, block: t.block, text: text }, done);
       });
     });
     document.body.appendChild(bbtn);
@@ -232,26 +300,53 @@
   });
   addEventListener("mdplus:update", hideBlockBtn);
 
-  // Reply and Resolve on a card; the buttons are added when the card is first pointed at.
+  // Reply and Resolve on a card, Edit and Delete on each comment; the buttons are added when the
+  // card or comment is first pointed at. Edit is offered on your own comments and unsigned ones.
+  var me = String(E.author || "").replace(/[^\w.-]/g, "") || "me";
   document.addEventListener("mouseover", function (e) {
     var t = e.target.closest && e.target.closest(".cm-thread[data-t]");
-    if (!t || t.querySelector(":scope > .cm-acts")) return;
-    t.appendChild(el("span", { class: "cm-acts" },
+    if (!t) return;
+    if (!t.querySelector(":scope > .cm-acts")) t.appendChild(el("span", { class: "cm-acts" },
       '<button class="cm-btn ghost" type="button" data-act="reply">' + I_REPLY + "Reply</button>" +
-      '<button class="cm-btn ghost" type="button" data-act="resolve" title="Removes the thread from the note; the highlighted text stays">' + I_CHECK + "Resolve</button>"));
+      '<button class="cm-btn ghost" type="button" data-act="resolve" title="Removes the thread from the note; the highlighted text stays">' + I_CHECK + '<span class="cm-sure">Resolve</span></button>'));
+    var c = e.target.closest(".cm-c");
+    if (!c || c.parentElement !== t || c.querySelector(".cm-cacts")) return;
+    var by = nameOf(c), mine = !by || by === me;
+    (c.querySelector(":scope > .cm-by") || c).appendChild(el("span", { class: "cm-cacts" },
+      (mine ? '<button class="cm-btn ghost" type="button" data-act="edit" title="Edit" aria-label="Edit comment">' + I_EDIT + "</button>" : "") +
+      '<button class="cm-btn ghost" type="button" data-act="delete" title="Delete this comment" aria-label="Delete comment">' + I_TRASH + "</button>"));
   });
+  // A second click confirms what deletes from the note; the button says so for 3 seconds.
+  function sure(b, text) {
+    if (b.classList.contains("sure")) return true;
+    var label = b.querySelector(".cm-sure") || b.appendChild(el("span", { class: "cm-sure" })), was = label.textContent;
+    b.classList.add("sure"); label.textContent = text;
+    setTimeout(function () { if (b.isConnected) { b.classList.remove("sure"); label.textContent = was; } }, 3000);
+    return false;
+  }
   document.addEventListener("click", function (e) {
-    var b = e.target.closest && e.target.closest(".cm-acts [data-act]");
+    var b = e.target.closest && e.target.closest(".cm-acts [data-act], .cm-cacts [data-act]");
     if (!b) return;
-    var t = b.closest(".cm-thread"), n = +t.getAttribute("data-t");
-    if (b.getAttribute("data-act") === "reply") {
-      var r = t.getBoundingClientRect();
-      compose({ left: r.left, bottom: r.bottom }, true, function (text, rev, done) { post({ op: "reply", rev: rev, thread: n, text: text }, done); });
+    var t = b.closest(".cm-thread"), n = +t.getAttribute("data-t"), act = b.getAttribute("data-act");
+    var c = b.closest(".cm-c"), k = c ? commentsOf(t).indexOf(c) : -1, r;
+    if (act === "reply") {
+      var at = threadTarget(t);
+      r = t.getBoundingClientRect();
+      compose({ left: r.left, bottom: r.bottom }, { aria: "Reply", placeholder: "Reply…", label: "Reply", target: at }, function (text, done) {
+        post({ op: "reply", rev: E.rev, thread: at.n, text: text }, done);
+      });
       t.classList.add("cm-busy");
-    } else if (!b.classList.contains("sure")) {       // Resolve asks once more: it deletes from the note
-      b.classList.add("sure"); b.lastChild.textContent = "Delete thread?";
-      setTimeout(function () { if (b.isConnected) { b.classList.remove("sure"); b.lastChild.textContent = "Resolve"; } }, 3000);
-    } else {
+    } else if (act === "edit") {
+      var on = threadTarget(t);
+      r = c.getBoundingClientRect();
+      compose({ left: r.left, bottom: r.bottom }, { aria: "Edit comment", placeholder: "Comment…", label: "Save", value: c.getAttribute("data-src") || "", target: on }, function (text, done) {
+        post({ op: "edit", rev: E.rev, thread: on.n, comment: k, text: text }, done);
+      });
+      t.classList.add("cm-busy"); c.classList.add("cm-busy");
+    } else if (act === "delete") {
+      if (sure(b, commentsOf(t).length > 1 ? "Delete?" : "Delete thread?"))
+        post({ op: "delete", rev: E.rev, thread: n, comment: k }, function (r) { if (!r.ok) toast(r.error || "The comment was not deleted."); });
+    } else if (sure(b, "Delete thread?")) {       // Resolve asks once more: it deletes from the note
       post({ op: "resolve", rev: E.rev, thread: n }, function (r) { if (!r.ok) toast(r.error || "The thread was not resolved."); });
     }
   });

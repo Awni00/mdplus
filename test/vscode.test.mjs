@@ -161,9 +161,9 @@ test("vscode: comments render as a highlight with the thread after the block", (
   const md = new MarkdownIt({ html: true });
   ext.activate().extendMarkdownIt(md);
   const html = md.render("A {==claim==}{>>@awni: Source?<<}{>>@claude: Added.<<} here.\n", { currentDocument: { fsPath: "/tmp/none/x.md" } });
-  assert.match(html, /<mark class="cm">claim<\/mark>/);
+  assert.match(html, /<mark class="cm" data-t="0">claim<\/mark>/);
   assert.match(html, /<p data-l="0,1">/, "source lines, for comments made from a preview");
-  assert.match(html, /<\/p>\n<div class="cm-below"><span class="cm-thread" data-a="1" data-t="0"><span class="cm-c" data-a="1"><b class="cm-by">awni<\/b>Source\?<\/span><span class="cm-c" data-a="2"><b class="cm-by">claude<\/b>Added\.<\/span><\/span><\/div>/);
+  assert.match(html, /<\/p>\n<div class="cm-below"><span class="cm-thread" data-a="1" data-t="0"><span class="cm-c" data-a="1" data-src="Source\?"><b class="cm-by">awni<\/b>Source\?<\/span><span class="cm-c" data-a="2" data-src="Added\."><b class="cm-by">claude<\/b>Added\.<\/span><\/span><\/div>/);
 });
 
 test("vscode: Add comment wraps the selection, or inserts a comment at the cursor", () => {

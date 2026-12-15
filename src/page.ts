@@ -78,7 +78,7 @@ ${script}try{var t=localStorage.getItem("mdplus-theme");if(t==="light"||t==="dar
 ${TOGGLE}
 ${root}
 ${script}
-${asset("page.js")}${tips ? asset("tips.js") : ""}${reload ? "\n" + reload : ""}
+${asset("page.js")}${tips ? asset("tips.js") : ""}${threads ? asset("comments-hover.js") : ""}${reload ? "\n" + reload : ""}
 </script>
 </body>
 </html>

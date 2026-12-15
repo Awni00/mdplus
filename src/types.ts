@@ -42,7 +42,7 @@ export interface Ctx {
   diags: Diag[];
   deps: Set<string>;                  // files the page depends on (for serve)
   images: "inline" | "link" | "serve" | "check";
-  sourceMap?: boolean;                // serve: source lines on text blocks and numbers on threads
+  sourceMap?: boolean;                // serve: source lines on text blocks, and comments' sources
   fragment: boolean;                  // VS Code preview: no page shell, keep the # title
   // filled during the render
   labels: Map<string, Label>;
