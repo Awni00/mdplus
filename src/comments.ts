@@ -29,6 +29,87 @@ export function scanThread(src: string, start: number, max: number): { mark: [nu
   return mark || comments.length ? { mark, comments, end: pos } : null;
 }
 
+// ---------- threads on a whole block ----------
+// A display takes threads after its closing $$, a ::: block on its opening line, in any order with
+// the label: `$$ {#eq:a} {>>@awni: ...<<}`. They never enter the TeX or the block's title. Each
+// `{>>...<<}` run is a thread (adjacent comments are its replies); highlights are not allowed here.
+
+const LABEL_AT = /^\{#([\w:.-]+)\}/;
+
+/** Text that is only whitespace, at most one {#label} and threads: the label and the threads. */
+export function blockSuffix(s: string): { label?: string; threads: string[] } | null {
+  const threads: string[] = [];
+  let label: string | undefined, i = 0;
+  for (;;) {
+    while (i < s.length && /\s/.test(s[i])) i++;
+    if (i >= s.length) return { label, threads };
+    const l = label ? null : LABEL_AT.exec(s.slice(i));
+    if (l) { label = l[1]; i += l[0].length; continue; }
+    const t = scanThread(s, i, s.length);
+    if (!t || t.mark || !t.comments.length) return null;
+    threads.push(s.slice(i, t.end)); i = t.end;
+  }
+}
+
+/** A ::: line's parameters without the threads at their end (a label among them stays). */
+export function splitThreads(info: string): { info: string; threads: string[] } {
+  for (let k = info.indexOf("{>>"); k !== -1; k = info.indexOf("{>>", k + 1)) {
+    const s = blockSuffix(info.slice(k));
+    if (s?.threads.length) return { info: info.slice(0, k).trimEnd() + (s.label ? ` {#${s.label}}` : ""), threads: s.threads };
+  }
+  return { info, threads: [] };
+}
+
+// Before inline parsing: a block with threads gets, just before it, an anchor holding them as an
+// inline token on the line they are written on, so they are parsed, listed and edited like any
+// other thread. The block is marked (cm-on) for its highlight.
+function blockThreads(state: any) {
+  if (state.inlineMode) return;
+  const tokens: any[] = state.tokens, hide = (state.env?.mdplus as Ctx | undefined)?.settings.comments === "hide";
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    let threads: string[], line: number;
+    if (t.type === "mdplus_math_block" && t.meta?.threads?.length && t.map) { threads = t.meta.threads; line = t.map[1] - 1; }
+    else if (t.type === "container_mdplus_open" && t.map && t.info.includes("{>>")) {
+      const s = splitThreads(t.info);
+      if (!s.threads.length) continue;
+      t.info = s.info; threads = s.threads; line = t.map[0];
+    } else continue;
+    if (hide) continue;
+    t.attrJoin("class", "cm-on");
+    const open = new state.Token("mdplus_cm_anchor_open", "div", 1), close = new state.Token("mdplus_cm_anchor_close", "div", -1);
+    const inline = new state.Token("inline", "", 0);
+    Object.assign(inline, { content: threads.join(" "), map: [line, line + 1], children: [], level: t.level + 1, meta: { blockThread: true } });
+    open.block = close.block = true; open.level = close.level = t.level;
+    tokens.splice(i, 0, open, inline, close);
+    i += 3;
+  }
+}
+
+/** Where a block thread's copy goes for narrow pages: after the display; after a block's head
+ *  paragraph; after the whole block for a proof (its last paragraph keeps the tombstone, which
+ *  wants to be its last child) and when it folds (its head is a <summary>). */
+function belowBlock(tokens: any[], b: number): number {
+  if (tokens[b].type !== "container_mdplus_open") return b;
+  let c = b + 1;
+  for (let depth = 1; c < tokens.length; c++) {
+    if (tokens[c].type === "container_mdplus_open") depth++;
+    else if (tokens[c].type === "container_mdplus_close" && --depth === 0) break;
+  }
+  if (!tokens[b].meta?.fold && tokens[b].meta?.kind !== "proof" && tokens[b + 1]?.type === "paragraph_open" && tokens[b + 3]?.type === "paragraph_close") return b + 3;
+  return c;
+}
+
+/** How `mdplus comments` names a block a thread is on. */
+function blockName(t: any): string {
+  if (t.type === "mdplus_math_block") {
+    const tex = t.content.trim().replace(/\s+/g, " ");
+    return `${t.meta?.num ? `(${t.meta.num}) ` : ""}$$${tex.length > 60 ? tex.slice(0, 60) + "…" : tex}$$`;
+  }
+  const m = t.meta ?? {};
+  return `${m.kind ? m.kind[0].toUpperCase() + m.kind.slice(1) : "Block"}${m.num ? ` ${m.num}` : ""}${m.title ? ` (${m.title})` : ""}`;
+}
+
 function commentRule(state: any, silent: boolean): boolean {
   const src: string = state.src, start: number = state.pos, max: number = state.posMax;
   const found = scanThread(src, start, max);
@@ -73,32 +154,41 @@ function below(state: any) {
   if (state.inlineMode) return;
   const tokens: any[] = state.tokens, ctx: Ctx | undefined = state.env?.mdplus;
   for (let i = tokens.length - 1; i >= 0; i--) {
-    const kids: any[] | null = tokens[i].type === "inline" ? tokens[i].children : null;
+    let kids: any[] | null = tokens[i].type === "inline" ? tokens[i].children : null;
     if (!kids?.some((c) => c.type === "mdplus_cm_thread_open")) continue;
+    // A block's threads: no point marks (the block is the anchor), and the block names the thread.
+    const onBlock = tokens[i].meta?.blockThread ? i + 2 : -1;
+    if (onBlock >= 0) kids = tokens[i].children = kids.filter((c) => c.type !== "mdplus_cm_open" && c.type !== "mdplus_cm_close");
     const copy: any[] = [];
-    for (let k = 0, on = false; k < kids.length; k++) {
-      if (kids[k].type === "mdplus_cm_thread_open") {
+    for (let k = 0, on = false; k < kids!.length; k++) {
+      if (kids![k].type === "mdplus_cm_thread_open") {
         on = true;
-        const { pos, anchor, head, comments } = kids[k].meta;
+        const { pos, anchor, head, comments } = kids![k].meta;
         let m = i;   // a table cell's text has no line of its own: its row has
         while (m > 0 && !tokens[m].map) m--;
         const line = (tokens[m].map?.[0] ?? 0) + tokens[i].content.slice(0, pos).split("\n").length;
-        ctx?.threads.push({ line, anchor, head, comments, token: kids[k] } as any);
+        ctx?.threads.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, token: kids![k] } as any);
       }
-      if (on) copy.push(kids[k]);
-      if (kids[k].type === "mdplus_cm_thread_close") on = false;
+      if (on) copy.push(kids![k]);
+      if (kids![k].type === "mdplus_cm_thread_close") on = false;
     }
-    let j = Math.min(i + 1, tokens.length - 1);
-    const cell = /^t[dh]_close$/.test(tokens[j].type);
+    let j = onBlock >= 0 ? belowBlock(tokens, onBlock) : Math.min(i + 1, tokens.length - 1);
+    const cell = onBlock < 0 && /^t[dh]_close$/.test(tokens[j].type);
     if (cell) while (j < tokens.length - 1 && tokens[j].type !== "table_close") j++;
     const t = new state.Token("mdplus_cm_below", "div", 0);
-    t.block = true; t.children = copy; t.meta = { cell };
+    t.block = true; t.children = copy; t.meta = { cell, block: onBlock >= 0 };
     tokens.splice(j + 1, 0, t);
   }
   if (!ctx) return;
   ctx.threads.sort((a, b) => a.line - b.line);   // blocks are visited last to first
   // serve: threads carry their number and text blocks their source lines, for edits from the page.
   ctx.threads.forEach((t: any, n) => { if (ctx.sourceMap) t.token.attrSet("data-t", String(n)); delete t.token; });
+  // Displays and ::: blocks get theirs too, for a comment on the whole block (data-lb on a ::: block,
+  // which holds text blocks of its own: the panel's scroll sync reads data-l and wants no nesting).
+  if (ctx.sourceMap) for (const t of tokens) {
+    if (t.type === "mdplus_math_block" && t.map) t.attrSet("data-l", `${t.map[0]},${t.map[1]}`);
+    if (t.type === "container_mdplus_open" && t.map) t.attrSet("data-lb", `${t.map[0]},${t.map[1]}`);
+  }
   if (ctx.sourceMap) for (let i = 1; i < tokens.length; i++) {
     const map = tokens[i].type === "inline" ? tokens[i].map : null, open = tokens[i - 1];
     if (!map || !/^(paragraph|heading)_open$/.test(open.type)) continue;
@@ -109,12 +199,15 @@ function below(state: any) {
 
 export function commentsPlugin(md: MarkdownIt) {
   md.inline.ruler.before("escape", "mdplus_comment", commentRule);
+  md.core.ruler.after("block", "mdplus_block_threads", blockThreads);
   md.core.ruler.push("mdplus_comments_below", below);
   const r = md.renderer.rules;
+  r.mdplus_cm_anchor_open = () => `<div class="cm-anchor">`;
+  r.mdplus_cm_anchor_close = () => `</div>\n`;
   r.mdplus_cm_c_open = (tokens, idx, o, _env, self) => {
     const by = tokens[idx].meta?.by;
     return self.renderToken(tokens, idx, o) + (by ? `<b class="cm-by">${esc(by)}</b>` : "");
   };
   r.mdplus_cm_below = (tokens, idx, o, env, self) =>
-    `<div class="cm-below${tokens[idx].meta?.cell ? " cm-below-cell" : ""}">${self.renderInline(tokens[idx].children ?? [], o, env)}</div>\n`;
+    `<div class="cm-below${tokens[idx].meta?.cell ? " cm-below-cell" : ""}${tokens[idx].meta?.block ? " cm-below-block" : ""}">${self.renderInline(tokens[idx].children ?? [], o, env)}</div>\n`;
 }

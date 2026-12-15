@@ -1,12 +1,12 @@
 // Math: $…$ and \(…\) inline; $$…$$ and \[…\] as blocks (or inline inside a paragraph);
-// a trailing {#eq:key} labels a display. KaTeX renders at build time; errors are reported
-// with their line and the math is shown in red.
+// a trailing {#eq:key} labels a display, and comment threads may follow it there too (see
+// comments.ts). KaTeX renders at build time; errors are reported with their line and the math is
+// shown in red.
 
 import katex from "katex";
 import type MarkdownIt from "markdown-it";
+import { blockSuffix } from "./comments.js";
 import { type Ctx, diag, esc } from "./types.js";
-
-const LABEL = /^\s*\{#([\w:.-]+)\}\s*$/;
 
 // KaTeX can emit a self-closing <mspace/> inside <mo> (e.g. \kern in \mathop); there the HTML
 // parser reads it as an unclosed element that swallows the rest of the page. Close it explicitly.
@@ -53,14 +53,14 @@ function mathBlock(state: any, startLine: number, endLine: number, silent: boole
     if (state.sCount[line] < state.blkIndent && state.isEmpty(line) === false && state.sCount[line] < state.blkIndent) return false;
     text = state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
   }
-  const label = LABEL.exec(rest);
-  if (rest.trim() && !label) return false; // text after the closing $$: leave it to the inline rule
+  const after = blockSuffix(rest);   // a label and threads
+  if (!after) return false;          // other text after the closing $$: leave it to the inline rule
   if (silent) return true;
   const token = state.push("mdplus_math_block", "math", 0);
   token.block = true;
   token.content = content;
   token.map = [startLine, line + 1];
-  token.meta = { label: label?.[1] };
+  token.meta = { label: after.label, threads: after.threads };
   state.line = line + 1;
   return true;
 }
@@ -112,11 +112,13 @@ export function mathPlugin(md: MarkdownIt) {
     `<span class="math-display">${renderMath(ctxOf(env), tokens[idx].content, true, tokens[idx].meta?.line)}</span>`;
   md.renderer.rules.mdplus_math_block = (tokens, idx, _o, env) => {
     const t = tokens[idx];
-    const id = t.meta?.label ? ` id="${esc(t.meta.label)}"` : "";
+    // id, then the source lines (serve, VS Code panel); cm-on: the display has comment threads.
+    const lines = t.attrGet("data-l"), on = t.attrGet("class") === "cm-on" ? " cm-on" : "";
+    const attrs = `${t.meta?.label ? ` id="${esc(t.meta.label)}"` : ""}${lines ? ` data-l="${esc(lines)}"` : ""}`;
     const num: string | undefined = t.meta?.num, line = t.map ? t.map[0] + 1 : undefined;
     // A number goes beside the formula rather than in it (\tag), so it stays in view when a wide
     // formula scrolls. A display with its own \tag keeps KaTeX's (which reports the clash).
-    if (!num || /\\tag\b/.test(t.content)) return `<div class="math-display"${id}>${renderMath(ctxOf(env), t.content, true, line, num)}</div>\n`;
-    return `<div class="math-display numbered"${id}><div class="math-body">${renderMath(ctxOf(env), t.content, true, line)}</div><span class="eqno">(${esc(num)})</span></div>\n`;
+    if (!num || /\\tag\b/.test(t.content)) return `<div class="math-display${on}"${attrs}>${renderMath(ctxOf(env), t.content, true, line, num)}</div>\n`;
+    return `<div class="math-display numbered${on}"${attrs}><div class="math-body">${renderMath(ctxOf(env), t.content, true, line)}</div><span class="eqno">(${esc(num)})</span></div>\n`;
   };
 }

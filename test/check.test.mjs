@@ -84,6 +84,12 @@ test("comments: hide leaves the highlighted text and no trace of the comments", 
   assert.doesNotMatch(r.stdout, /class="cm|non-asymptotic|mark\.cm/);
   assert.match(r.stdout, /A bound that holds for every /);
   assert.equal(cli("check", "test/golden/comments.md", "--set", "comments=sometimes").status, 1);
+  // Threads on displays and ::: blocks: the blocks stay (numbered, titled), unmarked.
+  const b = cli("render", "test/golden/block-threads.md", "--set", "comments=hide", "-o", "-");
+  assert.equal(b.status, 0, b.stderr);
+  assert.doesNotMatch(b.stdout, /class="[^"]*cm-|Why a sum|Merge with/);
+  assert.match(b.stdout, /<span class="eqno">\(1\)<\/span>/);
+  assert.match(b.stdout, /Theorem 1 <span class="env-title">\(Descent lemma\)<\/span>/);
 });
 
 test("vscode: installs the bundled extension with the editor's command; says what to do without one", (t) => {

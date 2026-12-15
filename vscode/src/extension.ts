@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import * as vscode from "vscode";
-import { mdplusPlugin } from "../../src/markdown.js";
+import { markdown, mdplusPlugin } from "../../src/markdown.js";
 import { makeContext } from "../../src/render.js";
 import { openPreview, previewEditor } from "./panel.js";
 
@@ -32,13 +32,28 @@ export function author(): string {
   try { return os.userInfo().username; } catch { return "me"; }
 }
 
+/** The line that holds a block's threads, when `line` is in a display (its closing line) or on a
+ *  ::: block's opening line (that line); else -1. */
+export function blockThreadLine(src: string, line: number): number {
+  for (const t of markdown().parse(src, {}) as any[]) {
+    if (!t.map) continue;
+    if (t.type === "mdplus_math_block" && line >= t.map[0] && line < t.map[1]) return t.map[1] - 1;
+    if (t.type === "container_mdplus_open" && line === t.map[0]) return line;
+  }
+  return -1;
+}
+
 // "mdplus: Add comment": wraps the selection as {==selection==}{>>@author: <<} with the cursor in
 // the comment; with no selection (or one over several paragraphs, which a highlight cannot span)
-// it inserts a comment at the cursor (at the selection's end).
+// it inserts a comment at the cursor (at the selection's end). In a display, or on a ::: line, it
+// starts a thread on the whole block, at the end of the line that holds them, since a comment in
+// the TeX or the block's title would break it.
 function addComment() {
   const editor = vscode.window.activeTextEditor;
   if (!editor) return;
   const text = editor.document.getText(editor.selection), who = author();
+  const block = blockThreadLine(editor.document.getText(), editor.selection.start.line);
+  if (block >= 0) return editor.insertSnippet(new vscode.SnippetString(` {>>@${who}: $0<<}`), editor.document.lineAt(block).range.end);
   const snip = (s: string) => s.replace(/[\\$}]/g, "\\$&");
   if (text.trim() && !/\n\s*\n/.test(text)) return editor.insertSnippet(new vscode.SnippetString(`{==${snip(text)}==}{>>@${who}: $0<<}`));
   return editor.insertSnippet(new vscode.SnippetString(`{>>@${who}: $0<<}`), editor.selection.end);

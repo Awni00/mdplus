@@ -39,6 +39,24 @@ td .cm-thread, th .cm-thread { display: none; }
 .toc .cm-thread, .mdplus-tip .cm-thread, .mdplus-tip .cm-below { display: none; }
 .toc mark.cm { background: none; } .toc mark.cm-point { display: none; }
 
+/* Threads on a whole block (a display, a ::: block): the cards sit in an empty anchor just before it,
+   whose top is lowered to the block's own top margin. A display is highlighted as a whole, a ::: block
+   by its head; pointing at either lights up the other. */
+.cm-anchor { height: 0; }
+.cm-anchor > .cm-thread { margin-top: 1rem; }
+.cm-anchor:has(+ .env) > .cm-thread { margin-top: 1.4rem; }
+.math-display.cm-on { background: color-mix(in srgb, var(--cm-hl) 55%, transparent); border-radius: 7px; margin-inline: -0.55rem; padding: 0.3rem 0.55rem; transition: background 0.12s; }
+.env.cm-on > :is(p, summary):first-child > .env-head { background: var(--cm-hl); border-radius: 2px; padding: 0.08em 0.15em; margin-left: -0.15em; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.12s; }
+.math-display.cm-on:hover, .cm-anchor:has(.cm-thread:hover) + .math-display.cm-on, .math-display.cm-on:has(+ .cm-below-block .cm-thread:hover),
+.env.cm-on > :is(p, summary):first-child > .env-head:hover, .cm-anchor:has(.cm-thread:hover) + .env.cm-on > :is(p, summary):first-child > .env-head,
+.env.cm-on:has(.cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head, .env.cm-on:has(+ .cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head { background: var(--cm-hl-on); }
+.cm-anchor:has(+ .math-display.cm-on:hover) > .cm-thread, .cm-anchor:has(+ .env.cm-on > :is(p, summary):first-child > .env-head:hover) > .cm-thread {
+  box-shadow: var(--cm-shadow-on); border-color: color-mix(in srgb, var(--cm-c) 45%, var(--rule)); border-left-color: var(--cm-c);
+}
+.mdplus-tip .cm-anchor { display: none; }
+.mdplus-tip .math-display.cm-on { background: none; margin-inline: 0; padding: 0.15rem 0; }
+.mdplus-tip .env.cm-on .env-head { background: none; padding: 0; margin: 0; }
+
 /* Blocks with padding on the right: keep their cards in the same margin column. */
 .callout { --cm-x: 0.9rem; }
 blockquote { --cm-x: 1rem; }
@@ -51,5 +69,9 @@ blockquote { --cm-x: 1rem; }
 @media screen and (min-width: 80rem) {
   .layout.has-cm.with-toc { --cm-inline: block; --cm-block: none; grid-template-columns: minmax(11rem, 1fr) minmax(0, var(--width)) minmax(calc(var(--cm-w) + 0.5rem), 1fr); }
 }
-@media print { mark.cm { background: none; border-bottom: 1px solid var(--muted); } .cm-thread { box-shadow: none; break-inside: avoid; } }
-@media (prefers-reduced-motion: reduce) { mark.cm, .cm-thread { transition: none; } }
+@media print {
+  mark.cm { background: none; border-bottom: 1px solid var(--muted); } .cm-thread { box-shadow: none; break-inside: avoid; }
+  .math-display.cm-on { background: none; box-shadow: inset 2px 0 0 var(--muted); }
+  .env.cm-on .env-head { background: none; border-bottom: 1px solid var(--muted); }
+}
+@media (prefers-reduced-motion: reduce) { mark.cm, .cm-thread, .math-display.cm-on, .env-head { transition: none; } }

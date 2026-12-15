@@ -154,9 +154,20 @@ a bound that {==holds for every $n$==}{>>@you: Say "non-asymptotic"?<<}{>>@claud
 
 - **Shown** as a highlight with the thread on a card: in the right margin on a wide page, below
   the paragraph on a narrow one. A comment alone, `{>>@you: ...<<}`, marks a point.
+- **On a whole equation or block**, the thread goes after the closing `$$` or on the opening
+  `:::` line, never inside the TeX: the display, or the block's head, is highlighted.
+
+  ```markdown
+  $$
+  f(x - \eta \nabla f(x)) \le f(x) - \tfrac{\eta}{2}\|\nabla f(x)\|^2
+  $$ {#eq:descent} {>>@you: For $\eta \le 1/L$ only?<<}
+
+  ::: theorem (Descent lemma) {#thm:descent} {>>@you: Merge with Lemma 3?<<}
+  ```
 - **Added** in three ways, all writing the same syntax:
   - on a page shown by `mdplus serve`, or in the VS Code preview panel: select text and press
-    **Comment**; a card has **Reply** and **Resolve**;
+    **Comment**, or point at a display or a block's head for its **Comment** button; a card has
+    **Reply** and **Resolve**;
   - in the VS Code editor: **mdplus: Add comment** (`Cmd+Alt+M` / `Ctrl+Alt+M`);
   - by typing it.
 - **Listed** by `mdplus comments note.md`, with file and line, which is how an agent finds what

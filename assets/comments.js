@@ -22,6 +22,11 @@
     "#cm-pill{position:absolute;z-index:30;height:30px;padding:0 12px 0 9px;border-radius:999px;box-shadow:var(--cmu-shadow);animation:cm-pop .13s ease-out}",
     "#cm-pill svg{color:var(--accent);width:15px;height:15px}",
     "#cm-pill:hover{border-color:var(--accent);background:var(--bg)}",
+    "#cm-blk{position:absolute;z-index:29;height:26px;padding:0 10px 0 8px;border-radius:999px;box-shadow:var(--cmu-shadow);animation:cm-pop .13s ease-out}",
+    "#cm-blk svg{color:var(--accent)}",
+    "#cm-blk:hover{border-color:var(--accent);background:var(--bg)}",
+    ".math-display.cm-pending,.math-display.cm-pending.cm-on{background:var(--cm-hl-on,#f5d76eb8);border-radius:7px}",
+    ".env-head.cm-pending{background:var(--cm-hl-on,#f5d76eb8);border-radius:2px}",
     "#cm-pop{position:absolute;z-index:31;width:min(21rem,calc(100vw - 24px));padding:10px;background:var(--bg);border:1px solid var(--rule);border-radius:10px;box-shadow:var(--cmu-shadow);font:13px/1.45 var(--font-ui);color:var(--fg);animation:cm-pop .13s ease-out}",
     "#cm-pop textarea{display:block;width:100%;min-height:3.6em;max-height:14em;field-sizing:content;font:13px/1.45 var(--font-ui);color:var(--fg);background:var(--cmu-field);border:1px solid var(--rule);border-radius:7px;padding:6px 8px;resize:none;margin:0 0 8px;transition:border-color .12s,box-shadow .12s,background .12s}",
     "#cm-pop textarea::placeholder{color:color-mix(in srgb,var(--muted) 75%,transparent)}",
@@ -38,8 +43,8 @@
     "#cm-toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;max-width:min(34rem,92vw);padding:8px 13px;border-radius:10px;background:var(--fg);color:var(--bg);font:12.5px/1.45 var(--font-ui);box-shadow:var(--cmu-shadow);animation:cm-pop .16s ease-out}",
     "::highlight(mdplus-sel){background:var(--cm-hl-on,#f5d76eb8)}",
     "@keyframes cm-pop{from{opacity:0;translate:0 4px}}",
-    "@media (prefers-reduced-motion:reduce){#cm-pill,#cm-pop,#cm-toast{animation:none}.cm-btn,.cm-acts{transition:none}}",
-    "@media print{#cm-pill,#cm-pop,#cm-toast,.cm-acts{display:none!important}}",
+    "@media (prefers-reduced-motion:reduce){#cm-pill,#cm-blk,#cm-pop,#cm-toast{animation:none}.cm-btn,.cm-acts{transition:none}}",
+    "@media print{#cm-pill,#cm-blk,#cm-pop,#cm-toast,.cm-acts{display:none!important}}",
   ].join("\n");
   var style = document.createElement("style");
   style.textContent = css;
@@ -81,6 +86,8 @@
     var b = blockOf(range.startContainer);
     if (!b || !range.toString().trim()) return null;
     var out = { l: b.getAttribute("data-l").split(",").map(Number), pieces: null, frac: 0 };
+    // Part of a formula cannot be wrapped without breaking its TeX: the comment is on the display.
+    if (b.matches("div.math-display")) { out.block = "math"; return out; }
     if (blockOf(range.endContainer) !== b) {          // e.g. a triple click ends at the start of the next block
       var rest = range.cloneRange();
       rest.setStartAfter(b);
@@ -123,6 +130,7 @@
     pop.remove(); pop = null;
     if (window.CSS && CSS.highlights) CSS.highlights.delete("mdplus-sel");
     document.querySelectorAll(".cm-busy").forEach(function (t) { t.classList.remove("cm-busy"); });
+    document.querySelectorAll(".cm-pending").forEach(function (t) { t.classList.remove("cm-pending"); });
   }
   function compose(rect, reply, send) {
     closePop();
@@ -172,9 +180,10 @@
       pill.addEventListener("click", function () {
         var p = picked;
         hidePill();
-        if (window.CSS && CSS.highlights && window.Highlight) CSS.highlights.set("mdplus-sel", new Highlight(p.range));
+        if (p.d.block) { var blk = blockAt(p.range.startContainer.parentElement); if (blk) blk.mark.classList.add("cm-pending"); }
+        else if (window.CSS && CSS.highlights && window.Highlight) CSS.highlights.set("mdplus-sel", new Highlight(p.range));
         getSelection().removeAllRanges();
-        compose(p.rect, false, function (text, rev, done) { post({ op: "add", rev: rev, l: p.d.l, pieces: p.d.pieces, frac: p.d.frac, text: text }, done); });
+        compose(p.rect, false, function (text, rev, done) { post({ op: "add", rev: rev, l: p.d.l, pieces: p.d.pieces, frac: p.d.frac, block: p.d.block, text: text }, done); });
       });
       document.body.appendChild(pill);
     }
@@ -184,6 +193,44 @@
   document.addEventListener("mouseup", function (e) { if (!e.target.closest || !e.target.closest("#cm-pill,#cm-pop")) setTimeout(onSelect, 0); });
   document.addEventListener("keyup", function (e) { if (e.shiftKey || e.key === "Shift") onSelect(); });
   document.addEventListener("mousedown", function (e) { if (pop && !e.target.closest("#cm-pop,.cm-acts") && !pop.querySelector("textarea").value.trim()) closePop(); });
+
+  // "Comment" button on a whole block: at the top right of a display, or of a ::: block while its
+  // head is pointed at. It starts a new thread on the block, with no selection needed.
+  function blockAt(e) {
+    if (!e || e.closest(".cm-thread,.toc,.mdplus-tip,#cm-pop")) return null;
+    var d = e.closest("div.math-display[data-l]");
+    if (d) return { box: d, mark: d, l: d.getAttribute("data-l"), block: "math" };
+    var h = e.closest(".env-head"), env = h && h.closest(".env[data-lb]");
+    if (env && h.parentElement.parentElement === env) return { box: env, mark: h, l: env.getAttribute("data-lb"), block: "env" };
+    return null;
+  }
+  var bbtn = null, bfor = null, bhide;
+  function hideBlockBtn() { if (bbtn) { bbtn.remove(); bbtn = null; bfor = null; } }
+  document.addEventListener("mouseover", function (e) {
+    if (!e.target.closest) return;
+    if (e.target.closest("#cm-blk")) { clearTimeout(bhide); return; }
+    var b = pop || pill ? null : blockAt(e.target);
+    if (!b) { clearTimeout(bhide); bhide = setTimeout(hideBlockBtn, 400); return; }
+    clearTimeout(bhide);
+    if (bfor && bfor.box === b.box) return;
+    hideBlockBtn();
+    bfor = b;
+    bbtn = el("button", { id: "cm-blk", class: "cm-btn", type: "button", title: b.block === "math" ? "Comment on this equation" : "Comment on this block" }, I_MSG + "Comment");
+    bbtn.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
+    bbtn.addEventListener("click", function () {
+      var t = bfor, r = t.box.getBoundingClientRect();
+      hideBlockBtn();
+      t.mark.classList.add("cm-pending");
+      compose({ left: Math.max(r.left, r.right - 336), bottom: (t.block === "math" ? r : t.mark.getBoundingClientRect()).bottom }, false, function (text, rev, done) {
+        post({ op: "add", rev: rev, l: t.l.split(",").map(Number), pieces: null, block: t.block, text: text }, done);
+      });
+    });
+    document.body.appendChild(bbtn);
+    var r = b.box.getBoundingClientRect();
+    bbtn.style.left = Math.max(8, r.right - bbtn.offsetWidth + 6) + scrollX + "px";
+    bbtn.style.top = Math.max(8, r.top - 15) + scrollY + "px";
+  });
+  addEventListener("mdplus:update", hideBlockBtn);
 
   // Reply and Resolve on a card; the buttons are added when the card is first pointed at.
   document.addEventListener("mouseover", function (e) {

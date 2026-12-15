@@ -92,3 +92,24 @@ test("serve: the page posts comments with its token; stale pages and other calle
   assert.equal(fs.readFileSync(note, "utf8"), "A first sentence here.\n");
   assert.deepEqual(fs.readdirSync(dir), ["note.md"], "serve wrote only the note");
 });
+
+test("annotate: a comment on a whole display or ::: block is a new thread on the line that holds them", () => {
+  const src = "$$\nx^2\n$$ {#eq:a}\n\n::: theorem (T) {#thm:t}\nBody.\n:::\n";
+  const blk = (l, block, s = src) => applyEdit(s, [], { op: "add", l, pieces: null, block, text: "Why?" }, "awni");
+  assert.deepEqual(blk([0, 3], "math"), { src: src.replace("{#eq:a}", "{#eq:a} {>>@awni: Why?<<}"), exact: true });
+  assert.equal(blk([4, 7], "env").src, src.replace("{#thm:t}", "{#thm:t} {>>@awni: Why?<<}"));
+  // A second comment is a thread of its own, not a reply.
+  const twice = blk([0, 3], "math", blk([0, 3], "math").src).src;
+  assert.match(twice, /\{>>@awni: Why\?<<\} \{>>@awni: Why\?<<\}/);
+  assert.equal(threadsOf(twice).length, 2);
+  assert.throws(() => blk([4, 6], "math"), /not in the source/);
+  // Resolving takes the space before it, and leaves the label.
+  const one = blk([0, 3], "math").src;
+  assert.equal(applyEdit(one, threadsOf(one), { op: "resolve", thread: 0 }, "x").src, src);
+});
+
+test("annotate: a selection inside a display is a comment on the display", () => {
+  const src = "Text.\n\n$$ f(x) = 1 $$\n";
+  assert.equal(applyEdit(src, [], { op: "add", l: [2, 3], pieces: [{ m: " f(x) = 1 " }], block: "math", text: "Hm" }, "awni").src,
+    "Text.\n\n$$ f(x) = 1 $$ {>>@awni: Hm<<}\n");
+});
