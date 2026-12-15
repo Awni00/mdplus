@@ -68,7 +68,7 @@ git clone https://github.com/Awni00/mdplus && cd mdplus && npm install && npm i 
 
 **VS Code.** The extension adds mdplus to VS Code's built-in Markdown preview (scroll sync and
 live updates included), and has its own preview panel showing the full page, where you can
-also comment. It ships with the package, so it always matches your version of mdplus:
+also comment and zoom (`Cmd+=`, `Cmd+-`, `Cmd+0`, or pinch). It ships with the package, so it always matches your version of mdplus:
 
 ```bash
 mdplus vscode

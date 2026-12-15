@@ -39,7 +39,7 @@
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 17px; line-height: 1.65; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 1.0625rem; line-height: 1.65; }
 
 /* Layout: one centred column; with a ToC, a sticky sidebar on wide screens. */
 .layout { max-width: var(--width); margin: 0 auto; padding: 2.5rem 16px 4rem; }

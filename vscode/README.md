@@ -8,7 +8,8 @@ math with your project's macros (from `.mdplus/config.yaml` or `mdplus.yaml`), t
 blocks, callouts, `@type:key` cross-references and citations.
 
 The built-in preview keeps VS Code's scroll sync and live updates; its width and layout are
-VS Code's, not those of the page `mdplus render` writes.
+VS Code's, not those of the page `mdplus render` writes. Its text is 17px at VS Code's default
+`markdown.preview.fontSize` (14) and grows or shrinks with that setting.
 
 ## The mdplus preview panel
 
@@ -21,6 +22,11 @@ cards in the margin when the panel is wide enough.
 - The editor and the page scroll together; a double click on the page moves the editor's
   cursor to that line.
 - Light or dark follows the VS Code theme.
+- Zoom with `Cmd+=`, `Cmd+-` and `Cmd+0` (`Ctrl` on Windows and Linux) while the page has the
+  focus, or pinch (`Ctrl`+wheel). Elsewhere these keys still zoom the window. The page keeps the line
+  at the top; the layout changes where it would at that browser zoom (the ToC and comment cards
+  go to the text when it no longer fits beside them). One zoom for all previews, kept in the setting
+  `mdplus.preview.zoom` (`0.5` to `2`); also **mdplus: Zoom in / Zoom out / Reset zoom**.
 - Links within the page work; web links open in the browser, links to local files in VS Code.
 - One panel per document. Scripts in a note's own HTML do not run in the panel.
 

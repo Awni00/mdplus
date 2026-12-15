@@ -41,6 +41,21 @@
         "title": "Open preview to the side",
         "category": "mdplus",
         "icon": "$(book)"
+      },
+      {
+        "command": "mdplus.zoomIn",
+        "title": "Zoom in (preview)",
+        "category": "mdplus"
+      },
+      {
+        "command": "mdplus.zoomOut",
+        "title": "Zoom out (preview)",
+        "category": "mdplus"
+      },
+      {
+        "command": "mdplus.resetZoom",
+        "title": "Reset zoom (preview)",
+        "category": "mdplus"
       }
     ],
     "customEditors": [
@@ -63,6 +78,48 @@
         "key": "ctrl+alt+m",
         "mac": "cmd+alt+m",
         "when": "editorTextFocus && editorLangId == markdown"
+      },
+      {
+        "command": "mdplus.zoomIn",
+        "key": "ctrl+=",
+        "mac": "cmd+=",
+        "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
+      },
+      {
+        "command": "mdplus.zoomIn",
+        "key": "ctrl+shift+=",
+        "mac": "cmd+shift+=",
+        "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
+      },
+      {
+        "command": "mdplus.zoomIn",
+        "key": "ctrl+numpad_add",
+        "mac": "cmd+numpad_add",
+        "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
+      },
+      {
+        "command": "mdplus.zoomOut",
+        "key": "ctrl+-",
+        "mac": "cmd+-",
+        "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
+      },
+      {
+        "command": "mdplus.zoomOut",
+        "key": "ctrl+numpad_subtract",
+        "mac": "cmd+numpad_subtract",
+        "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
+      },
+      {
+        "command": "mdplus.resetZoom",
+        "key": "ctrl+0",
+        "mac": "cmd+0",
+        "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
+      },
+      {
+        "command": "mdplus.resetZoom",
+        "key": "ctrl+numpad0",
+        "mac": "cmd+numpad0",
+        "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
       }
     ],
     "menus": {
@@ -88,6 +145,18 @@
         {
           "command": "mdplus.openPreview",
           "when": "editorLangId == markdown"
+        },
+        {
+          "command": "mdplus.zoomIn",
+          "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
+        },
+        {
+          "command": "mdplus.zoomOut",
+          "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
+        },
+        {
+          "command": "mdplus.resetZoom",
+          "when": "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'"
         }
       ]
     },
@@ -98,6 +167,13 @@
           "type": "string",
           "default": "",
           "description": "The name on comments you add ({>>@name: ...<<}). Empty: your user name."
+        },
+        "mdplus.preview.zoom": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0.5,
+          "maximum": 2,
+          "markdownDescription": "The zoom of the mdplus preview (panel and editor), from `0.5` to `2`. Set with Cmd/Ctrl `=`, `-`, `0` or a pinch in the preview."
         }
       }
     }

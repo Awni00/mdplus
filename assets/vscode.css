@@ -1,4 +1,5 @@
-/* VS Code preview: follow the editor's light/dark theme, and keep VS Code's own layout. */
+/* VS Code preview: follow the editor's light/dark theme, and keep VS Code's own layout. The text is
+   17px at VS Code's default markdown.preview.fontSize (14) and follows that setting. */
 html:has(> body.vscode-light), body.vscode-light {
   color-scheme: light;
   --bg: #fdfcf9; --fg: #1d1d1f; --muted: #6b6f76; --rule: #dedbd3; --accent: #3b5bab; --code-bg: #f1efe9;
@@ -13,7 +14,7 @@ html:has(> body.vscode-dark), html:has(> body.vscode-high-contrast), body.vscode
   --tok-keyword: #e48fbd; --tok-string: #8fcf8f; --tok-number: #e5b16b; --tok-comment: #80848c;
   --tok-title: #8fa8e8; --tok-type: #b8a2f2; --tok-meta: #9da0a7;
 }
-body { background: var(--bg); color: var(--fg); font-size: 17px; max-width: 46rem; margin: 0 auto; }
+body { background: var(--bg); color: var(--fg); font-size: calc(var(--markdown-font-size, 14px) * 17 / 14); max-width: 46rem; margin: 0 auto; }
 pre, code { color: var(--fg); }
 
 /* ToC, as on the page. The text keeps the width and place it has without a ToC; the ToC hangs in

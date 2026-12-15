@@ -17,6 +17,26 @@ const panels = new Map<string, vscode.WebviewPanel>();   // one per document
 const revOf = (src: string) => createHash("sha1").update(src).digest("hex").slice(0, 12);
 let script = "";
 
+// Zoom. VS Code zooms only the whole window, so the page has its own: one factor for all previews,
+// kept in the setting mdplus.preview.zoom. The page applies it (panel.js) and reports pinches.
+const STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const clampZoom = (z: number) => Math.min(2, Math.max(0.5, Math.round((Number.isFinite(z) ? z : 1) * 100) / 100));
+const zoomNow = () => clampZoom(vscode.workspace.getConfiguration("mdplus").get<number>("preview.zoom") ?? 1);
+function saveZoom(z: number) {
+  z = clampZoom(z);
+  const config = vscode.workspace.getConfiguration("mdplus");
+  // In the workspace settings if they set it, else in the user settings (where 100% is no entry).
+  if (config.inspect("preview.zoom")?.workspaceValue !== undefined) return config.update("preview.zoom", z, vscode.ConfigurationTarget.Workspace);
+  return config.update("preview.zoom", z === 1 ? undefined : z, vscode.ConfigurationTarget.Global);
+}
+/** "mdplus: Zoom in / Zoom out / Reset zoom": the next step up or down, or 100%. */
+export function zoom(how: "in" | "out" | "reset") {
+  const z = zoomNow();
+  if (how === "reset") return saveZoom(1);
+  const next = how === "in" ? STEPS.find((s) => s > z + 0.001) : [...STEPS].reverse().find((s) => s < z - 0.001);
+  return next === undefined ? undefined : saveZoom(next);
+}
+
 export function openPreview(author: () => string) {
   const doc = vscode.window.activeTextEditor?.document;
   if (!doc || doc.languageId !== "markdown") return;
@@ -69,7 +89,9 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
       const dark = [vscode.ColorThemeKind.Dark, vscode.ColorThemeKind.HighContrast].includes(vscode.window.activeColorTheme.kind);
       const csp = `default-src 'none'; img-src ${webview.cspSource} https: data:; style-src 'unsafe-inline'; font-src data:; script-src 'nonce-${nonce}'`;
       // Scripts run only with the nonce (so none from the note's own HTML); the theme is VS Code's, without the toggle.
-      webview.html = r.html.replace('<html lang="en">\n<head>', `<html lang="en" data-theme="${dark ? "dark" : "light"}">\n<head>\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n<style>.theme-toggle { display: none !important; }</style>`);
+      // The zoom is set on the root here too, so that the page is drawn at that size from the start.
+      const z = zoomNow(), zoomed = z === 1 ? "" : ` data-zoom="${z}" style="font-size: ${16 * z}px"`;
+      webview.html = r.html.replace('<html lang="en">\n<head>', `<html lang="en" data-theme="${dark ? "dark" : "light"}"${zoomed}>\n<head>\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n<style>.theme-toggle { display: none !important; }</style>`);
     }
     grown = false;
     shown = { src, rev, threads: r.threads, styleKey: r.styleKey };
@@ -106,6 +128,7 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
   const toPage = (type: string, line: number | undefined) => { if (line !== undefined && Date.now() > quiet) webview.postMessage({ type, line }); };
   webview.onDidReceiveMessage((m: any) => {
     if (m.type === "edit") return edit(m);
+    if (m.type === "zoom") return saveZoom(+m.zoom);       // a pinch or Ctrl+wheel on the page
     if (m.type === "ready") { quiet = 0; return toPage("scroll", editor()?.visibleRanges[0]?.start.line || undefined); }
     if (m.type === "open" && file) {
       let rel = String(m.href).split(/[?#]/)[0];
@@ -124,6 +147,7 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
     vscode.workspace.onDidChangeTextDocument((e) => { if (mine(e.document) && e.contentChanges.length) { doc = e.document; later(); } }),
     vscode.window.onDidChangeTextEditorVisibleRanges((e) => { if (mine(e.textEditor.document)) toPage("scroll", e.visibleRanges[0]?.start.line); }),
     vscode.window.onDidChangeTextEditorSelection((e) => { if (mine(e.textEditor.document)) toPage("reveal", e.selections[0]?.active.line); }),
+    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("mdplus.preview.zoom")) webview.postMessage({ type: "zoom", zoom: zoomNow() }); }),
   ];
   panel.onDidDispose(() => {
     if (panels.get(key) === panel) panels.delete(key);

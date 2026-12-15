@@ -35,6 +35,46 @@
   }
   function scrollToY(y) { mute = Date.now() + 200; scrollTo({ top: y, behavior: "instant" }); }
 
+  // Zoom (VS Code zooms only the whole window): the root font size, which the sizes in rem and em
+  // follow, and the page's breakpoints (@media widths), scaled by the same factor so that the layout
+  // changes where it would at that browser zoom. The extension sets the root size on a full load
+  // (data-zoom) and keeps the factor in a setting; the source line at the top, or under the
+  // pointer for a pinch, stays where it is.
+  var root = document.documentElement, zoom = +root.dataset.zoom || 1, medias = [], saving = 0;
+  function collect(rules) {            // each @media rule with a length, and its text as written
+    for (var i = 0; i < rules.length; i++) {
+      var r = rules[i];
+      if (r.media && r.cssRules && /\d(px|r?em)\b/.test(r.media.mediaText)) medias.push([r, r.media.mediaText]);
+      if (r.cssRules) collect(r.cssRules);
+    }
+  }
+  [].forEach.call(document.styleSheets, function (s) { try { collect(s.cssRules); } catch (e) { /* not readable */ } });
+  function breakpoints() {
+    medias.forEach(function (m) {
+      m[0].media.mediaText = m[1].replace(/(\d*\.?\d+)(px|r?em)\b/g, function (_, n, u) { return +(n * zoom).toFixed(3) + u; });
+    });
+  }
+  function setZoom(z, at) {            // at: the height in the pane whose line stays put (default: the top)
+    z = Math.min(2, Math.max(0.5, z));
+    if (Math.abs(z - zoom) < 0.0001) return;
+    at = at || 0;
+    var line = convert(scrollY + at, 1);
+    zoom = z;
+    root.style.fontSize = z === 1 ? "" : 16 * z + "px";
+    breakpoints();
+    scrollToY(convert(line, 0) - at);
+  }
+  if (zoom !== 1) breakpoints();
+  // Ctrl+wheel, and a pinch on a trackpad (which arrives as one): the page zooms at once, and the
+  // setting follows once the gesture stops.
+  addEventListener("wheel", function (e) {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    setZoom(zoom * Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) / 100), e.clientY);
+    clearTimeout(saving);
+    saving = setTimeout(function () { setZoom(Math.round(zoom * 100) / 100, e.clientY); post({ type: "zoom", zoom: zoom }); }, 400);
+  }, { passive: false });
+
   addEventListener("message", function (ev) {
     var m = ev.data;
     if (m.type === "update") {
@@ -53,6 +93,8 @@
     } else if (m.type === "reveal") {               // the cursor moved: bring its line into view
       var at = convert(m.line, 0);
       if (at < scrollY || at > scrollY + innerHeight - 40) scrollToY(at - innerHeight / 3);
+    } else if (m.type === "zoom") {                 // a command, or the setting (from any preview)
+      setZoom(m.zoom);
     }
   });
 

@@ -15,12 +15,21 @@ import MarkdownIt from "markdown-it";
 const open = [];
 const commands = new Map(), customEditors = new Map(), settings = {};
 let editor, panel;
-const listeners = { change: [], ranges: [], selection: [] }, applied = [], revealed = [], revealedIn = [];
+const listeners = { change: [], ranges: [], selection: [], config: [] }, applied = [], revealed = [], revealedIn = [];
 const on = (list) => (fn) => { list.push(fn); return { dispose() { list.splice(list.indexOf(fn), 1); } }; };
 const vscode = {
   workspace: {
-    get textDocuments() { return open; }, getConfiguration: () => ({ get: (k) => settings[k] }),
-    onDidChangeTextDocument: on(listeners.change),
+    get textDocuments() { return open; },
+    // The mdplus settings, as the user settings (an update fires the change listeners).
+    getConfiguration: () => ({
+      get: (k) => settings[k], inspect: (k) => ({ globalValue: settings[k] }),
+      async update(k, v, target) {
+        assert.equal(target, vscode.ConfigurationTarget.Global);
+        if (v === undefined) delete settings[k]; else settings[k] = v;
+        for (const fn of listeners.config) fn({ affectsConfiguration: (s) => s === `mdplus.${k}` });
+      },
+    }),
+    onDidChangeTextDocument: on(listeners.change), onDidChangeConfiguration: on(listeners.config),
     openTextDocument: async (uri) => open.find((d) => d.uri.toString() === uri.toString()),
     applyEdit: async (e) => { applied.push(e); return true; },
   },
@@ -36,7 +45,7 @@ const vscode = {
   Uri: { file: (p) => ({ scheme: "file", fsPath: p, path: p, toString: () => `file://${p}` }) },
   Range: class { constructor(...args) { this.args = args; } },
   WorkspaceEdit: class { edits = []; replace(uri, range, text) { this.edits.push({ uri, range, text }); } },
-  ViewColumn: { One: 1, Beside: -2 }, ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3 }, TextEditorRevealType: { AtTop: 3 },
+  ViewColumn: { One: 1, Beside: -2 }, ConfigurationTarget: { Global: 1, Workspace: 2 }, ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3 }, TextEditorRevealType: { AtTop: 3 },
 };
 function makePanel(title, options) {
   const webview = { options, html: "", cspSource: "vscode-res:", posted: [], postMessage(m) { this.posted.push(m); }, onDidReceiveMessage(fn) { this.receive = fn; }, asWebviewUri: (u) => `vscode-res:${u.fsPath}` };
@@ -335,4 +344,42 @@ test("panel: as a custom editor, the same page in the tab VS Code gives it; one 
   editor = undefined;
   assert.equal(panel.title, "Preview note.md");
   panel.dispose();
+});
+
+test("panel: zoom in, out and reset step the setting; every page hears of it, and a page drawn anew starts at it", async (t) => {
+  const { view, web, type } = await openPanel(t, "One.\n");
+  const zoom = async (how) => { await commands.get(`mdplus.${how}`)(); return settings["preview.zoom"]; };
+  assert.equal(await zoom("zoomIn"), 1.1);
+  assert.deepEqual(web.posted.at(-1), { type: "zoom", zoom: 1.1 });
+  assert.equal(await zoom("zoomIn"), 1.25);
+  assert.equal(await zoom("zoomOut"), 1.1);
+  assert.equal(await zoom("resetZoom"), undefined, "100% is no entry in the settings");
+  assert.deepEqual(web.posted.at(-1), { type: "zoom", zoom: 1 });
+  assert.equal(await zoom("zoomOut"), 0.9);
+  for (let i = 0; i < 6; i++) await zoom("zoomOut");
+  assert.equal(settings["preview.zoom"], 0.5, "50% at least");
+  // A pinch on the page: the value it reports is kept, rounded and within 50% to 200%.
+  await web.receive({ type: "zoom", zoom: 1.3333 });
+  assert.equal(settings["preview.zoom"], 1.33);
+  await web.receive({ type: "zoom", zoom: 7 });
+  assert.equal(settings["preview.zoom"], 2);
+  assert.equal(await zoom("zoomIn"), 2, "200% at most");
+  // A new stylesheet (the first math brings KaTeX's) loads the whole page: its root has the zoom from the start.
+  assert.match(web.html, /<html lang="en" data-theme="dark">/);
+  const html = web.html;
+  await type("One $x$.\n");
+  assert.notEqual(web.html, html, "the page was drawn anew");
+  assert.match(web.html, /<html lang="en" data-theme="dark" data-zoom="2" style="font-size: 32px">/);
+  await zoom("resetZoom");
+  view.dispose();
+  assert.equal(listeners.config.length, 0, "the listener goes with the panel");
+});
+
+test("panel: the zoom keys work only in the preview, so the window zoom works everywhere else", () => {
+  const { keybindings, commands: cmds } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../vscode/package.json"), "utf8")).contributes;
+  const zoomKeys = keybindings.filter((k) => /zoom/i.test(k.command));
+  assert.deepEqual(new Set(zoomKeys.map((k) => k.command)), new Set(["mdplus.zoomIn", "mdplus.zoomOut", "mdplus.resetZoom"]));
+  for (const k of zoomKeys) assert.equal(k.when, "activeCustomEditorId == 'mdplus.previewEditor' || activeWebviewPanelId == 'mdplus.preview'");
+  assert.deepEqual(zoomKeys.filter((k) => k.mac === "cmd+=" || k.mac === "cmd+-" || k.mac === "cmd+0").map((k) => k.key), ["ctrl+=", "ctrl+-", "ctrl+0"]);
+  assert.ok(cmds.some((c) => c.command === "mdplus.resetZoom"));
 });
