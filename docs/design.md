@@ -119,17 +119,24 @@ Plain GitHub Markdown stays valid. Additions:
     script (only on pages with threads) lights them together, since a highlight's neighbour
     selectors reach only the margin copy.
   - **On a whole block.** A display takes threads after its closing `$$`, a `:::` block on its
-    opening line, in any order with the label; each `{>>...<<}` run is a thread:
+    opening line, a figure after its image, a table at the end of its caption line, in any order
+    with the label; each `{>>...<<}` run is a thread:
     ```markdown
     $$ {#eq:descent} {>>@awni: For $\eta \le 1/L$ only?<<}
     ::: theorem (Descent lemma) {#thm:descent} {>>@awni: Merge with Lemma 3?<<}
+    ![Training loss](loss.png){#fig:loss} {>>@awni: Log scale?<<}
+    : Results on the test set {#tab:results} {>>@awni: Add standard deviations.<<}
     ```
     Nothing enters the TeX or the title, so KaTeX never sees a comment: CriticMarkup inside a
     formula cannot work (TeX braces), and KaTeX output has no map back to TeX positions. The
     display is highlighted as a whole, a `:::` block by its head; the cards float from an empty
     anchor just before the block. On narrow pages the card goes after the display, after the
     head paragraph of a block, and after the whole block for a proof (the tombstone wants the last
-    paragraph last) or a folding proof.
+    paragraph last) or a folding proof. A figure or table is highlighted by its "Figure 1." label,
+    and its cards sit level with it: a figure's anchor is between the image and the caption, a
+    table's before the table (its caption is on top); on narrow pages the card goes after it.
+    Threads at the end of a caption line follow a highlight's comment only as its replies, so
+    `: Results {==here==}{>>...<<}` stays a comment in the caption.
   - Each author gets one of five colours, chosen from the name.
   - `comments: hide` (a setting like any other, e.g. `--set comments=hide`) renders a clean
     page for sharing: the comments are dropped and the highlighted text stays.
@@ -148,13 +155,15 @@ the note's source, after which the page updates like after any other save.
   breaks, typographic quotes and dashes, and markup between pieces.
 - **When it cannot be exact.** A selection that spans blocks, or that would cut through
   emphasis, a link, code or math, becomes a comment at the end of its block, and the page says so.
-- **Whole blocks.** Pointing at a display, or at the head of a `:::` block, shows a "Comment"
-  button at its top right; a selection inside a formula also comments on the whole display. The
-  new thread goes at the end of the closing `$$` line or the opening `:::` line, after a space
-  (directly after another thread it would be a reply). Displays carry their lines as `data-l`,
-  `:::` blocks as `data-lb` (they hold text blocks of their own, and the VS Code panel's scroll
-  sync wants no nesting). The editor command "mdplus: Add comment" does the same when the cursor
-  is in a display or on a `:::` line.
+- **Whole blocks.** Pointing at a display or a figure, or at the head of a `:::` block or a
+  table's caption, shows a "Comment" button at its top right; a selection inside a formula also
+  comments on the whole display. The new thread goes at the end of the closing `$$` line, the
+  opening `:::` line, the image line or the caption line, after a space (directly after another
+  thread it would be a reply). Displays carry their lines as `data-l`; `:::` blocks, figures and
+  tables as `data-lb` (a table its caption's lines), since they hold text blocks of their own and
+  the VS Code panel's scroll sync wants no nesting. The editor command "mdplus: Add comment" does
+  the same when the cursor is in a display or on a `:::` line, or with nothing selected on a
+  figure's image line or a table's caption.
 - **Resolve** deletes the thread and leaves the highlighted text; git keeps the history. A thread
   with no highlight takes a space before it along, so no stray space is left.
 - **Edit and Delete** act on one comment. Edit is offered on your own comments and unsigned

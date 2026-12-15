@@ -6,15 +6,16 @@
 // arrives as its block's lines plus the selected content in pieces (text, math, other), and is
 // found again in the block's source. When it cannot be found exactly (it spans markup that
 // would break if wrapped), the comment is attached as a point at the end of the block.
-// A comment on a whole display or ::: block ("block") is a new thread at the end of the line
-// that holds such threads: the closing $$ line, or the opening ::: line.
+// A comment on a whole display, ::: block, figure or table ("block") is a new thread at the end of
+// the line that holds such threads: the closing $$ line, the opening ::: line, the image line or
+// the caption line (their last line, should they run over several).
 
 import { AUTHOR, scanThread } from "./comments.js";
 import type { Thread } from "./types.js";
 
 export type Piece = { t: string } | { m: string } | { any: 1 };
 export type Edit =
-  | { op: "add"; l: [number, number]; pieces: Piece[] | null; frac?: number; text: string; block?: "math" | "env" }
+  | { op: "add"; l: [number, number]; pieces: Piece[] | null; frac?: number; text: string; block?: "math" | "env" | "fig" | "tab" }
   | { op: "reply"; thread: number; text: string }
   | { op: "edit"; thread: number; comment: number; text: string }
   | { op: "delete"; thread: number; comment: number }
@@ -111,9 +112,10 @@ function add(src: string, e: Extract<Edit, { op: "add" }>, c: string): { src: st
 function addToBlock(src: string, e: Extract<Edit, { op: "add" }>, c: string): { src: string; exact: boolean } {
   const [l0, l1] = e.l ?? [];
   if (!Number.isInteger(l0) || !Number.isInteger(l1) || l0 < 0 || l1 <= l0) fail("bad block lines");
-  const n = e.block === "math" ? l1 - 1 : l0, a = lineStart(src, n), nl = src.indexOf("\n", a);
-  const line = src.slice(a, nl === -1 ? src.length : nl).trimEnd();
-  if (!(e.block === "math" ? /\$\$|\\\]/ : /^\s*:::/).test(line)) fail("the block is not in the source");
+  const n = e.block === "env" ? l0 : l1 - 1, a = lineStart(src, n), nl = src.indexOf("\n", a);
+  const line = src.slice(a, nl === -1 ? src.length : nl).trimEnd(), first = src.slice(lineStart(src, l0), a + line.length);
+  const looks = e.block === "math" ? /\$\$|\\\]/.test(line) : e.block === "env" ? /^\s*:::/.test(line) : (e.block === "fig" ? /^\s*!\[/ : /^\s*:\s/).test(first);
+  if (!looks) fail("the block is not in the source");
   // A space before it: a comment right after another one would be a reply to it.
   return { src: src.slice(0, a + line.length) + " " + c + src.slice(a + line.length), exact: true };
 }
@@ -128,7 +130,7 @@ export function changeOf(a: string, b: string): { start: number; end: number; te
 
 /** Applies one edit to the source. `threads` are those of a render of this same source. */
 export function applyEdit(src: string, threads: Thread[], e: Edit, author: string): { src: string; exact: boolean } {
-  if (e.op === "add") return e.block === "math" || e.block === "env" ? addToBlock(src, e, comment(author, e.text)) : add(src, e, comment(author, e.text));
+  if (e.op === "add") return e.block ? addToBlock(src, e, comment(author, e.text)) : add(src, e, comment(author, e.text));
   const t = locate(src, threads, e.thread);
   if (e.op === "reply") return { src: src.slice(0, t.end) + comment(author, e.text) + src.slice(t.end), exact: true };
   if (e.op === "edit" || e.op === "delete") {

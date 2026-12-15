@@ -113,6 +113,18 @@ test("annotate: a comment on a whole display or ::: block is a new thread on the
   assert.equal(applyEdit(one, threadsOf(one), { op: "resolve", thread: 0 }, "x").src, src);
 });
 
+test("annotate: a comment on a whole figure or table goes on its image line or caption line", () => {
+  const src = "![Cap](a.png){#fig:a}\n\n| a |\n|---|\n| 1 |\n\n: Results\nover two lines {#tab:t}\n";
+  const blk = (l, block, s = src) => applyEdit(s, [], { op: "add", l, pieces: null, block, text: "Why?" }, "awni");
+  assert.deepEqual(blk([0, 1], "fig"), { src: src.replace("{#fig:a}", "{#fig:a} {>>@awni: Why?<<}"), exact: true });
+  assert.equal(blk([6, 8], "tab").src, src.replace("{#tab:t}", "{#tab:t} {>>@awni: Why?<<}"), "a caption's last line");
+  assert.throws(() => blk([2, 5], "tab"), /not in the source/);
+  assert.throws(() => blk([2, 5], "fig"), /not in the source/);
+  const one = blk([0, 1], "fig").src;
+  assert.equal(threadsOf(one)[0].anchor, "Figure 1 (Cap)");
+  assert.equal(applyEdit(one, threadsOf(one), { op: "resolve", thread: 0 }, "x").src, src);
+});
+
 test("annotate: a selection inside a display is a comment on the display", () => {
   const src = "Text.\n\n$$ f(x) = 1 $$\n";
   assert.equal(applyEdit(src, [], { op: "add", l: [2, 3], pieces: [{ m: " f(x) = 1 " }], block: "math", text: "Hm" }, "awni").src,

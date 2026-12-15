@@ -170,11 +170,11 @@ test("vscode: Add comment wraps the selection, or inserts a comment at the curso
   const subscriptions = [];
   ext.activate({ subscriptions });
   assert.equal(subscriptions.length >= 1, true);
-  const run = (text, line = 0) => {
+  const run = (text, line = 0, selected = text) => {
     const calls = [];
     editor = {
       selection: { start: { line }, end: "END" }, insertSnippet: (s, at) => calls.push([s.value, at]),
-      document: { getText: () => text, lineAt: (n) => ({ range: { end: `END OF LINE ${n}` } }) },
+      document: { getText: (sel) => (sel ? selected : text), lineAt: (n) => ({ range: { end: `END OF LINE ${n}` } }) },
     };
     commands.get("mdplus.addComment")();
     return calls[0];
@@ -189,6 +189,12 @@ test("vscode: Add comment wraps the selection, or inserts a comment at the curso
   assert.deepEqual(run(note, 2), [" {>>@awni: $0<<}", "END OF LINE 4"]);
   assert.deepEqual(run(note, 6), [" {>>@awni: $0<<}", "END OF LINE 6"]);
   assert.deepEqual(run(note, 7), ["{>>@awni: $0<<}", "END"], "in a block's text, a comment as before");
+  // On a figure's image line or a table's caption, with nothing selected: a thread on the whole of it.
+  const figs = "![Cap](a.png){#fig:a}\n\n| a |\n|---|\n| 1 |\n\n: Results\nmore {#tab:t}\n";
+  assert.deepEqual(run(figs, 0, ""), [" {>>@awni: $0<<}", "END OF LINE 0"]);
+  assert.deepEqual(run(figs, 6, ""), [" {>>@awni: $0<<}", "END OF LINE 7"]);
+  assert.deepEqual(run(figs, 4, ""), ["{>>@awni: $0<<}", "END"], "in a cell, a comment as before");
+  assert.deepEqual(run(figs, 0, "Cap"), ["{==Cap==}{>>@awni: $0<<}", undefined], "a selection in a caption is highlighted");
   settings.author = "";
   assert.match(run("")[0], /^\{>>@[\w.-]+: \$0<<\}$/, "falls back to the user name");
   editor = undefined;

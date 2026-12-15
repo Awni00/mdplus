@@ -7,6 +7,7 @@ import type MarkdownIt from "markdown-it";
 import container from "markdown-it-container";
 import { type Ctx, diag, esc, renderInline } from "./types.js";
 import { ICONS } from "./icons.js";
+import { onlyThreads, splitThreads } from "./comments.js";
 
 export const NUMBERED = ["theorem", "proposition", "lemma", "corollary", "claim", "conjecture", "definition", "example", "remark", "exercise"];
 const UNNUMBERED = ["proof", "intuition", "note"];
@@ -59,7 +60,11 @@ function tableCaptions(state: any) {
     let start = i;
     while (tokens[start].type !== "table_open" || tokens[start].level !== tokens[i].level) start--;
     const meta: any = { kind: "tab" };
-    inline.content = inline.content.replace(/^:\s+/, "").replace(ATTR, (_: string, id: string) => { meta.label = id; return ""; });
+    // Threads at the end of the caption line are on the whole table (comments.ts), the label before them.
+    const { info, threads } = splitThreads(inline.content);
+    if (threads.length) Object.assign(meta, { threads, threadLine: tokens[i + 1].map?.[1] - 1 });
+    inline.content = info.replace(/^:\s+/, "").replace(ATTR, (_: string, id: string) => { meta.label = id; return ""; });
+    meta.caption = inline.content.trim(); meta.capMap = tokens[i + 1].map;
     const [po, , pc] = tokens.splice(i + 1, 3);
     po.type = "tabcap_open"; pc.type = "tabcap_close"; po.meta = pc.meta = meta;
     const open = new state.Token("tablefig_open", "figure", 1), close = new state.Token("tablefig_close", "figure", -1);
@@ -87,12 +92,19 @@ function figuresAndTasks(state: any) {
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.type === "paragraph_open" && tokens[i + 1].type === "inline") {
-      const inline = tokens[i + 1];
-      const kids = inline.children.filter((c: any) => !(c.type === "text" && !c.content.trim()) && c.type !== "softbreak");
-      const img = kids[0];
-      const attr = kids.length === 2 && kids[1].type === "text" ? ATTR.exec(kids[1].content) : null;
-      if (img?.type === "image" && img.children?.length && (kids.length === 1 || (attr && attr.index === 0))) {
-        const meta: any = { kind: "fig", label: attr?.[1], img };
+      // A figure: an image with a caption alone in its paragraph, then at most a {#label} and threads
+      // on the whole figure (comments.ts gives them an anchor).
+      const inline = tokens[i + 1], kids: any[] = inline.children;
+      const blank = (c: any) => (c.type === "text" && !c.content.trim()) || c.type === "softbreak";
+      let k = kids.findIndex((c) => !blank(c));
+      const img = kids[k];
+      while (++k < kids.length && blank(kids[k]));
+      const attr = kids[k]?.type === "text" ? ATTR.exec(kids[k].content) : null;
+      if (attr?.index === 0) k++;
+      const rest = kids.slice(k);
+      if (img?.type === "image" && img.children?.length && (rest.every(blank) || onlyThreads(rest))) {
+        const meta: any = { kind: "fig", label: attr?.index === 0 ? attr[1] : undefined, img };
+        if (!rest.every(blank)) meta.threadKids = rest;
         inline.children = [img];
         t.type = "figure_open"; t.tag = "figure"; t.meta = meta;
         tokens[i + 2].type = "figure_close"; tokens[i + 2].tag = "figure"; tokens[i + 2].meta = meta;
@@ -313,18 +325,18 @@ export function structurePlugin(md: MarkdownIt) {
       : `<div class="${cls}"${style}><div class="callout-title">${head}</div><div class="callout-body">\n`;
   };
   r.callout_close = (tokens, idx) => (tokens[idx].meta.fold ? "</div></details>\n" : "</div></div>\n");
-  r.figure_open = (tokens, idx) => {
-    const id = tokens[idx].attrGet("id");
-    return `<figure class="figure"${id ? ` id="${esc(id)}"` : ""}>`;
+  // cm-on: the figure or table has threads on it as a whole; data-lb: the source lines to add one to
+  // (serve, VS Code panel), the image line or the caption line (comments.ts).
+  const figAttrs = (t: any) => {
+    const id = t.attrGet("id"), lines = t.attrGet("data-lb");
+    return `${t.attrGet("class") === "cm-on" ? " cm-on" : ""}"${id ? ` id="${esc(id)}"` : ""}${lines ? ` data-lb="${esc(lines)}"` : ""}`;
   };
+  r.figure_open = (tokens, idx) => `<figure class="figure${figAttrs(tokens[idx])}>`;
   r.figure_close = (tokens, idx, o, env) => {
     const m = tokens[idx].meta;
     return `<figcaption><span class="fig-label">Figure ${m.num}.</span> ${md.renderer.renderInline(m.img.children, o, env)}</figcaption></figure>\n`;
   };
-  r.tablefig_open = (tokens, idx) => {
-    const id = tokens[idx].attrGet("id");
-    return `<figure class="table"${id ? ` id="${esc(id)}"` : ""}>\n`;
-  };
+  r.tablefig_open = (tokens, idx) => `<figure class="table${figAttrs(tokens[idx])}>\n`;
   r.tablefig_close = () => "</figure>\n";
   r.tabcap_open = (tokens, idx) => `<figcaption><span class="fig-label">Table ${tokens[idx].meta.num}.</span> `;
   r.tabcap_close = () => "</figcaption>\n";

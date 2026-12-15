@@ -154,8 +154,9 @@ a bound that {==holds for every $n$==}{>>@you: Say "non-asymptotic"?<<}{>>@claud
 
 - **Shown** as a highlight with the thread on a card: in the right margin on a wide page, below
   the paragraph on a narrow one. A comment alone, `{>>@you: ...<<}`, marks a point.
-- **On a whole equation or block**, the thread goes after the closing `$$` or on the opening
-  `:::` line, never inside the TeX: the display, or the block's head, is highlighted.
+- **On a whole equation, block, figure or table**, the thread goes after the closing `$$`, on
+  the opening `:::` line, after the figure's image or at the end of the table's caption line,
+  never inside the TeX: the display, the block's head or the "Figure 1." label is highlighted.
 
   ```markdown
   $$
@@ -163,10 +164,15 @@ a bound that {==holds for every $n$==}{>>@you: Say "non-asymptotic"?<<}{>>@claud
   $$ {#eq:descent} {>>@you: For $\eta \le 1/L$ only?<<}
 
   ::: theorem (Descent lemma) {#thm:descent} {>>@you: Merge with Lemma 3?<<}
+
+  ![Training loss](loss.png){#fig:loss} {>>@you: Log scale?<<}
+
+  : Results on the test set {#tab:results} {>>@you: Add standard deviations.<<}
   ```
 - **Added** in three ways, all writing the same syntax:
   - on a page shown by `mdplus serve`, or in the VS Code preview panel: select text and press
-    **Comment**, or point at a display or a block's head for its **Comment** button; a card has
+    **Comment**, or point at a display, a figure, or a block's head or a table's caption for its **Comment**
+    button; a card has
     **Reply** and **Resolve**, and each comment **Edit** (your own) and **Delete**;
   - in the VS Code editor: **mdplus: Add comment** (`Cmd+Alt+M` / `Ctrl+Alt+M`);
   - by typing it.

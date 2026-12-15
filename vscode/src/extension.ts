@@ -33,9 +33,13 @@ export function author(): string {
 }
 
 /** The line that holds a block's threads, when `line` is in a display (its closing line) or on a
- *  ::: block's opening line (that line); else -1. */
-export function blockThreadLine(src: string, line: number): number {
+ *  ::: block's opening line (that line); with nothing selected, also on a figure's image line or a
+ *  table's caption (their last line); else -1. */
+export function blockThreadLine(src: string, line: number, selected = false): number {
+  const on = (m: [number, number] | undefined) => !selected && m && line >= m[0] && line < m[1];
   for (const t of markdown().parse(src, {}) as any[]) {
+    if (t.type === "figure_open" && on(t.map)) return t.map[1] - 1;
+    if (t.type === "tablefig_open" && on(t.meta?.capMap)) return t.meta.capMap[1] - 1;
     if (!t.map) continue;
     if (t.type === "mdplus_math_block" && line >= t.map[0] && line < t.map[1]) return t.map[1] - 1;
     if (t.type === "container_mdplus_open" && line === t.map[0]) return line;
@@ -47,12 +51,13 @@ export function blockThreadLine(src: string, line: number): number {
 // the comment; with no selection (or one over several paragraphs, which a highlight cannot span)
 // it inserts a comment at the cursor (at the selection's end). In a display, or on a ::: line, it
 // starts a thread on the whole block, at the end of the line that holds them, since a comment in
-// the TeX or the block's title would break it.
+// the TeX or the block's title would break it. On a figure's image line or a table's caption with
+// nothing selected, it starts one on the whole figure or table (a selection there is highlighted).
 function addComment() {
   const editor = vscode.window.activeTextEditor;
   if (!editor) return;
   const text = editor.document.getText(editor.selection), who = author();
-  const block = blockThreadLine(editor.document.getText(), editor.selection.start.line);
+  const block = blockThreadLine(editor.document.getText(), editor.selection.start.line, !!text.trim());
   if (block >= 0) return editor.insertSnippet(new vscode.SnippetString(` {>>@${who}: $0<<}`), editor.document.lineAt(block).range.end);
   const snip = (s: string) => s.replace(/[\\$}]/g, "\\$&");
   if (text.trim() && !/\n\s*\n/.test(text)) return editor.insertSnippet(new vscode.SnippetString(`{==${snip(text)}==}{>>@${who}: $0<<}`));

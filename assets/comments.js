@@ -27,7 +27,7 @@
     "#cm-blk svg{color:var(--accent)}",
     "#cm-blk:hover{border-color:var(--accent);background:var(--bg)}",
     ".math-display.cm-pending,.math-display.cm-pending.cm-on{background:var(--cm-hl-on,#f5d76eb8);border-radius:7px}",
-    ".env-head.cm-pending{background:var(--cm-hl-on,#f5d76eb8);border-radius:2px}",
+    ".env-head.cm-pending,.fig-label.cm-pending{background:var(--cm-hl-on,#f5d76eb8);border-radius:2px}",
     "#cm-pop{position:absolute;z-index:31;width:min(21rem,calc(100vw - 24px));padding:10px;background:var(--bg);border:1px solid var(--rule);border-radius:10px;box-shadow:var(--cmu-shadow);font:13px/1.45 var(--font-ui);color:var(--fg);animation:cm-pop .13s ease-out}",
     "#cm-pop textarea{display:block;width:100%;min-height:3.6em;max-height:14em;field-sizing:content;font:13px/1.45 var(--font-ui);color:var(--fg);background:var(--cmu-field);border:1px solid var(--rule);border-radius:7px;padding:6px 8px;resize:none;margin:0 0 8px;transition:border-color .12s,box-shadow .12s,background .12s}",
     "#cm-pop textarea::placeholder{color:color-mix(in srgb,var(--muted) 75%,transparent)}",
@@ -262,14 +262,17 @@
   document.addEventListener("mousedown", function (e) { if (pop && !e.target.closest("#cm-pop,.cm-acts,.cm-cacts") && popOf.pristine()) closePop(); });
   var NEW = function (target) { return { aria: "New comment", placeholder: "Add a comment…", label: "Comment", target: target }; };
 
-  // "Comment" button on a whole block: at the top right of a display, or of a ::: block while its
-  // head is pointed at. It starts a new thread on the block, with no selection needed.
+  // "Comment" button on a whole block: at the top right of a display or a figure, or of a ::: block
+  // or a table while its head or caption is pointed at. It starts a new thread on the block, with no selection needed.
   function blockAt(e) {
     if (!e || e.closest(".cm-thread,.toc,.mdplus-tip,#cm-pop")) return null;
     var d = e.closest("div.math-display[data-l]");
     if (d) return { box: d, mark: d, l: d.getAttribute("data-l"), block: "math" };
     var h = e.closest(".env-head"), env = h && h.closest(".env[data-lb]");
     if (env && h.parentElement.parentElement === env) return { box: env, mark: h, l: env.getAttribute("data-lb"), block: "env" };
+    // A figure anywhere on it (an image is nothing to select); a table on its caption (its cells are).
+    var f = e.closest("figure.figure[data-lb]") || ((e.closest("figure.table[data-lb] > figcaption") || {}).parentElement);
+    if (f) return { box: f, mark: f.querySelector(":scope > figcaption > .fig-label") || f, l: f.getAttribute("data-lb"), block: f.classList.contains("table") ? "tab" : "fig" };
     return null;
   }
   var bbtn = null, bfor = null, bhide;
@@ -283,7 +286,7 @@
     if (bfor && bfor.box === b.box) return;
     hideBlockBtn();
     bfor = b;
-    bbtn = el("button", { id: "cm-blk", class: "cm-btn", type: "button", title: b.block === "math" ? "Comment on this equation" : "Comment on this block" }, I_MSG + "Comment");
+    bbtn = el("button", { id: "cm-blk", class: "cm-btn", type: "button", title: "Comment on this " + ({ math: "equation", fig: "figure", tab: "table" }[b.block] || "block") }, I_MSG + "Comment");
     bbtn.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
     bbtn.addEventListener("click", function () {
       var t = bfor, r = t.box.getBoundingClientRect(), at = blockTarget(t.box);

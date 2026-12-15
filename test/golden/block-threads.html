@@ -30,4 +30,53 @@ f(x) = \sum_i w_i x_i
 </div>
 <p>Text after the display is not a thread, so this stays a paragraph: <span class="math-display"><span class="katex-display"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex"> y </annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.625em;vertical-align:-0.1944em;"></span><span class="mord mathnormal" style="margin-right:0.0359em;">y</span></span></span></span></span></span> <mark class="cm cm-point" data-a="1" data-t="7"></mark><span class="cm-thread" data-a="1" data-t="7"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>A point.</span></span></p>
 <div class="cm-below"><span class="cm-thread" data-a="1" data-t="7"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>A point.</span></span></div>
+<p>A figure takes threads after its image, with or without a label, and a table at the end of its caption line:</p>
+<figure class="figure cm-on" id="fig:a"><img src="../fixtures/tour/figure.svg" alt="A figure with a thread"><div class="cm-anchor"><span class="cm-thread" data-a="1" data-t="8"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>Use a log scale?</span><span class="cm-c" data-a="2"><b class="cm-by">claude</b>Done.</span></span></div>
+<figcaption><span class="fig-label">Figure 1.</span> A figure with a thread</figcaption></figure>
+<div class="cm-below cm-below-block"><span class="cm-thread" data-a="1" data-t="8"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>Use a log scale?</span><span class="cm-c" data-a="2"><b class="cm-by">claude</b>Done.</span></span></div>
+<figure class="figure cm-on"><img src="../fixtures/tour/figure.svg" alt="No label"><div class="cm-anchor"><span class="cm-thread" data-a="1" data-t="9"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>Label this.</span></span></div>
+<figcaption><span class="fig-label">Figure 2.</span> No label</figcaption></figure>
+<div class="cm-below cm-below-block"><span class="cm-thread" data-a="1" data-t="9"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>Label this.</span></span></div>
+<div class="cm-anchor"><span class="cm-thread" data-a="1" data-t="10"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>Add standard deviations.</span></span></div>
+<figure class="table cm-on" id="tab:r">
+<figcaption><span class="fig-label">Table 1.</span> Results on the test set</figcaption>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Loss</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>0.31</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<div class="cm-below cm-below-block"><span class="cm-thread" data-a="1" data-t="10"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>Add standard deviations.</span></span></div>
+<p>A highlight in a caption, its comment and a label after it, is not a thread on the table:</p>
+<figure class="table" id="tab:s">
+<figcaption><span class="fig-label">Table 2.</span> Results <mark class="cm" data-t="11">here</mark><span class="cm-thread" data-a="1" data-t="11"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>In the caption.</span></span></figcaption>
+<div class="cm-below"><span class="cm-thread" data-a="1" data-t="11"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>In the caption.</span></span></div>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Loss</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>0.31</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p>An image after text, or a highlight after an image, is not a figure thread: <img src="../fixtures/tour/figure.svg" alt="x"> <mark class="cm cm-point" data-a="1" data-t="12"></mark><span class="cm-thread" data-a="1" data-t="12"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>A point.</span></span></p>
+<div class="cm-below"><span class="cm-thread" data-a="1" data-t="12"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>A point.</span></span></div>
+<p><img src="../fixtures/tour/figure.svg" alt="Highlighted"> <mark class="cm" data-t="13">after</mark><span class="cm-thread" data-a="1" data-t="13"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>Not a figure.</span></span></p>
+<div class="cm-below"><span class="cm-thread" data-a="1" data-t="13"><span class="cm-c" data-a="1"><b class="cm-by">awni</b>Not a figure.</span></span></div>
 </main>

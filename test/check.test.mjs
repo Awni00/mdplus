@@ -90,6 +90,18 @@ test("comments: hide leaves the highlighted text and no trace of the comments", 
   assert.doesNotMatch(b.stdout, /class="[^"]*cm-|Why a sum|Merge with/);
   assert.match(b.stdout, /<span class="eqno">\(1\)<\/span>/);
   assert.match(b.stdout, /Theorem 1 <span class="env-title">\(Descent lemma\)<\/span>/);
+  assert.doesNotMatch(b.stdout, /Use a log scale|Add standard deviations/);
+  assert.match(b.stdout, /<figure class="figure" id="fig:a">/);
+  assert.match(b.stdout, /<figure class="table" id="tab:r">\n<figcaption><span class="fig-label">Table 1\.<\/span> Results on the test set<\/figcaption>/);
+});
+
+test("render: a page whose only threads are on whole blocks gets the comment styles and layout", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-")), note = path.join(dir, "n.md");
+  fs.writeFileSync(note, "Text.\n\n$$ x $$ {>>@awni: Why?<<}\n");
+  const r = cli("render", note, "-o", "-");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /class="layout[^"]* has-cm"/);
+  assert.match(r.stdout, /\.cm-anchor \{ height: 0; \}/);
 });
 
 test("vscode: installs the bundled extension with the editor's command; says what to do without one", (t) => {
