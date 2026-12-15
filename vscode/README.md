@@ -21,7 +21,8 @@ cards in the margin when the panel is wide enough.
   and when the config, a macro file, the bibliography or a theme stylesheet changes.
 - The editor and the page scroll together; a double click on the page moves the editor's
   cursor to that line.
-- Light or dark follows the VS Code theme.
+- Light or dark: the page starts as the VS Code theme and follows it, until you switch with the
+  toggle at the top right. To start light or dark instead, set `mdplus.preview.theme`.
 - Zoom with `Cmd+=`, `Cmd+-` and `Cmd+0` (`Ctrl` on Windows and Linux) while the page has the
   focus, or pinch (`Ctrl`+wheel). Elsewhere these keys still zoom the window. The page keeps the line
   at the top; the layout changes where it would at that browser zoom (the ToC and comment cards

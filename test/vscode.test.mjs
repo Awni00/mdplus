@@ -234,7 +234,7 @@ test("panel: the full page under a content security policy; scripts run only wit
   const nonce = /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; [^"]*script-src 'nonce-([0-9a-f]{32})'">/.exec(web.html)?.[1];
   assert.ok(nonce, "a policy with a nonce");
   const scripts = web.html.match(/<script\b[^>]*>/g);
-  assert.equal(scripts.filter((s) => s === `<script nonce="${nonce}">`).length, 2, "the page's two script tags carry it");
+  assert.equal(scripts.filter((s) => s === `<script nonce="${nonce}">`).length, 1, "the page's script tag carries it");
   assert.deepEqual(scripts.filter((s) => !s.includes("nonce")), ["<script>"], "a script in the note does not");
   assert.match(web.html, /<html lang="en" data-theme="dark">/, "VS Code's theme");
   assert.match(web.html, /<header class="title-block">\n<h1 class="title">Note<\/h1>/);
@@ -379,6 +379,27 @@ test("panel: zoom in, out and reset step the setting; every page hears of it, an
   await zoom("resetZoom");
   view.dispose();
   assert.equal(listeners.config.length, 0, "the listener goes with the panel");
+});
+
+test("panel: the theme starts as VS Code's or the setting; the toggle's choice stays through a full load", async (t) => {
+  const { view, web, type } = await openPanel(t, "One.\n");
+  assert.match(web.html, /<html lang="en" data-theme="dark">/, "VS Code's theme");
+  assert.ok(web.html.includes('window.__mdplusTheme = "vscode";'), "the page follows it");
+  assert.ok(web.html.includes('class="theme-toggle"') && !web.html.includes(".theme-toggle { display: none"), "the toggle is shown");
+  assert.ok(!web.html.includes("localStorage.getItem"), "no theme stored by other pages");
+  // A click on the toggle: a full load (KaTeX's stylesheet) keeps the choice.
+  await web.receive({ type: "theme", theme: "light" });
+  await type("One $x$.\n");
+  assert.match(web.html, /<html lang="en" data-theme="light">/);
+  assert.ok(web.html.includes('window.__mdplusTheme = "light";'), "and keeps it");
+  // A new setting: the page starts over from it.
+  await vscode.workspace.getConfiguration("mdplus").update("preview.theme", "dark", vscode.ConfigurationTarget.Global);
+  assert.deepEqual(web.posted.at(-1), { type: "theme", theme: "dark" });
+  await type("One $x$, {==a==}{>>hi<<}.\n");            // comments.css: a full load
+  assert.match(web.html, /<html lang="en" data-theme="dark">/);
+  await vscode.workspace.getConfiguration("mdplus").update("preview.theme", undefined, vscode.ConfigurationTarget.Global);
+  assert.deepEqual(web.posted.at(-1), { type: "theme", theme: "vscode" });
+  view.dispose();
 });
 
 test("panel: the zoom keys work only in the preview, so the window zoom works everywhere else", () => {

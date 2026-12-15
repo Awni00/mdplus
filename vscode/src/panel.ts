@@ -37,6 +37,12 @@ export function zoom(how: "in" | "out" | "reset") {
   return next === undefined ? undefined : saveZoom(next);
 }
 
+// Light or dark. The page starts as the setting mdplus.preview.theme says ("vscode": as the VS Code
+// theme, which it then follows); a click on the toggle picks one for that page, as on the serve page.
+type Theme = "light" | "dark";
+const themeSetting = () => { const t = vscode.workspace.getConfiguration("mdplus").get<string>("preview.theme"); return t === "light" || t === "dark" ? t : "vscode"; };
+const vscodeTheme = (): Theme => [vscode.ColorThemeKind.Dark, vscode.ColorThemeKind.HighContrast].includes(vscode.window.activeColorTheme.kind) ? "dark" : "light";
+
 export function openPreview(author: () => string) {
   const doc = vscode.window.activeTextEditor?.document;
   if (!doc || doc.languageId !== "markdown") return;
@@ -69,6 +75,7 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
   // What the page shows: the edits it sends are checked against this.
   let shown: { src: string; rev: string; threads: Thread[]; styleKey: string } | undefined;
   let grown = false, deps = new Set<string>(), timer: NodeJS.Timeout | undefined, quiet = 0;
+  let picked: Theme | undefined;      // the toggle's choice on this page, kept for when the whole page loads again
   const serveFile = (abs: string) => {
     if (!roots.some((r) => abs.startsWith(r + path.sep))) { roots.push(path.dirname(abs)); grown = true; }
     return webview.asWebviewUri(vscode.Uri.file(abs)).toString();
@@ -78,7 +85,9 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
     const src = doc.getText(), rev = revOf(src);
     let r: RenderResult;
     try {
-      r = render(src, file, { images: "serve", serveFile, sourceMap: true, nonce, reload: `window.__mdplusEdit = ${JSON.stringify({ rev, author: author() }).replace(/</g, "\\u003c")};\n${script}` });
+      // __mdplusTheme: "vscode" while the page follows VS Code's theme, else the theme it keeps.
+      const pageTheme = picked ?? themeSetting();
+      r = render(src, file, { images: "serve", serveFile, sourceMap: true, nonce, reload: `window.__mdplusEdit = ${JSON.stringify({ rev, author: author() }).replace(/</g, "\\u003c")};\nwindow.__mdplusTheme = "${pageTheme}";\n${script}` });
     } catch (e: any) { vscode.window.setStatusBarMessage(`mdplus: ${e.message}`, 8000); return; }
     deps = new Set(r.deps);
     for (const d of deps) watch(path.dirname(d));
@@ -86,12 +95,12 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
     if (shown && !grown && r.styleKey === shown.styleKey) webview.postMessage({ type: "update", root: rootOf(r.html), rev });
     else {
       if (grown) webview.options = options();
-      const dark = [vscode.ColorThemeKind.Dark, vscode.ColorThemeKind.HighContrast].includes(vscode.window.activeColorTheme.kind);
+      const theme = picked ?? (themeSetting() === "vscode" ? vscodeTheme() : themeSetting());
       const csp = `default-src 'none'; img-src ${webview.cspSource} https: data:; style-src 'unsafe-inline'; font-src data:; script-src 'nonce-${nonce}'`;
-      // Scripts run only with the nonce (so none from the note's own HTML); the theme is VS Code's, without the toggle.
-      // The zoom is set on the root here too, so that the page is drawn at that size from the start.
+      // Scripts run only with the nonce (so none from the note's own HTML). The theme and the zoom are
+      // set on the root here, so that the page is drawn with them from the start.
       const z = zoomNow(), zoomed = z === 1 ? "" : ` data-zoom="${z}" style="font-size: ${16 * z}px"`;
-      webview.html = r.html.replace('<html lang="en">\n<head>', `<html lang="en" data-theme="${dark ? "dark" : "light"}"${zoomed}>\n<head>\n<meta http-equiv="Content-Security-Policy" content="${csp}">\n<style>.theme-toggle { display: none !important; }</style>`);
+      webview.html = r.html.replace('<html lang="en">\n<head>', `<html lang="en" data-theme="${theme}"${zoomed}>\n<head>\n<meta http-equiv="Content-Security-Policy" content="${csp}">`);
     }
     grown = false;
     shown = { src, rev, threads: r.threads, styleKey: r.styleKey };
@@ -129,6 +138,7 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
   webview.onDidReceiveMessage((m: any) => {
     if (m.type === "edit") return edit(m);
     if (m.type === "zoom") return saveZoom(+m.zoom);       // a pinch or Ctrl+wheel on the page
+    if (m.type === "theme") { picked = m.theme === "dark" ? "dark" : "light"; return; }   // a click on the toggle
     if (m.type === "ready") { quiet = 0; return toPage("scroll", editor()?.visibleRanges[0]?.start.line || undefined); }
     if (m.type === "open" && file) {
       let rel = String(m.href).split(/[?#]/)[0];
@@ -147,7 +157,11 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
     vscode.workspace.onDidChangeTextDocument((e) => { if (mine(e.document) && e.contentChanges.length) { doc = e.document; later(); } }),
     vscode.window.onDidChangeTextEditorVisibleRanges((e) => { if (mine(e.textEditor.document)) toPage("scroll", e.visibleRanges[0]?.start.line); }),
     vscode.window.onDidChangeTextEditorSelection((e) => { if (mine(e.textEditor.document)) toPage("reveal", e.selections[0]?.active.line); }),
-    vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration("mdplus.preview.zoom")) webview.postMessage({ type: "zoom", zoom: zoomNow() }); }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("mdplus.preview.zoom")) webview.postMessage({ type: "zoom", zoom: zoomNow() });
+      // A new starting theme: the page takes it, in place of what the toggle picked.
+      if (e.affectsConfiguration("mdplus.preview.theme")) { picked = undefined; webview.postMessage({ type: "theme", theme: themeSetting() }); }
+    }),
   ];
   panel.onDidDispose(() => {
     if (panels.get(key) === panel) panels.delete(key);

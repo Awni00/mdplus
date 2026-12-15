@@ -175,6 +175,13 @@
           "minimum": 0.5,
           "maximum": 2,
           "markdownDescription": "The zoom of the mdplus preview (panel and editor), from `0.5` to `2`. Set with Cmd/Ctrl `=`, `-`, `0` or a pinch in the preview."
+        },
+        "mdplus.preview.theme": {
+          "type": "string",
+          "enum": ["vscode", "light", "dark"],
+          "enumDescriptions": ["As the VS Code theme, and following it until the toggle is clicked.", "Light.", "Dark."],
+          "default": "vscode",
+          "markdownDescription": "Light or dark when the mdplus preview (panel and editor) opens. The toggle at its top right then switches, as on the `mdplus serve` page."
         }
       }
     }

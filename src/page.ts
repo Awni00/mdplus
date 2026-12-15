@@ -48,6 +48,8 @@ export function tocNav(ctx: Ctx, md: MarkdownIt, env: any): string {
 
 export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: string, nonce?: string): { html: string; styleKey: string } {
   const s = ctx.settings, script = nonce ? `<script nonce="${nonce}">` : "<script>";   // a nonce where a content security policy asks for one
+  // The theme picked with the toggle is kept in localStorage; the VS Code panel (the one page with a
+  // nonce) sets its theme itself.
   const header = titleBlock(ctx, md, env);
   const titleText = (s.title ?? (ctx.titleTokens ?? []).map((t: any) => t.content).join("")) || path.basename(ctx.file || "untitled", ".md");
   const toc = tocNav(ctx, md, env);
@@ -72,8 +74,7 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: 
 <style>
 ${css}
 </style>
-${script}try{var t=localStorage.getItem("mdplus-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
-</head>
+${nonce ? "" : `${script}try{var t=localStorage.getItem("mdplus-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>\n`}</head>
 <body>
 ${TOGGLE}
 ${root}

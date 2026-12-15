@@ -7,13 +7,22 @@
   var post = function (m) { vs.postMessage(m); };
   E.send = function (body, done) { waiting[++id] = done; post({ type: "edit", id: id, edit: body }); };
 
-  // Light or dark as in VS Code, which keeps the theme kind on <body>.
+  // Light or dark. The extension sets where the page starts (on <html>, and __mdplusTheme): with
+  // "vscode" the page follows VS Code's theme, whose kind VS Code keeps on <body>, until the toggle
+  // is clicked. The toggle (page.js) works as on the serve page; its choice goes to the extension,
+  // which keeps it for when the whole page loads again.
+  var follow = window.__mdplusTheme === "vscode";
   function theme() {
+    if (!follow) return;
     var kind = document.body.dataset.vscodeThemeKind || document.body.className;
     document.documentElement.dataset.theme = /vscode-(dark|high-contrast(?!-light))/.test(kind) ? "dark" : "light";
   }
   theme();
   new MutationObserver(theme).observe(document.body, { attributes: true });
+  document.querySelector(".theme-toggle").addEventListener("click", function () {
+    follow = false;
+    post({ type: "theme", theme: document.documentElement.dataset.theme });
+  });
 
   // Source lines and page positions: each marked block gives (first line, top) and (end line,
   // bottom). Between two points the position is interpolated, which also covers the blocks
@@ -95,6 +104,9 @@
       if (at < scrollY || at > scrollY + innerHeight - 40) scrollToY(at - innerHeight / 3);
     } else if (m.type === "zoom") {                 // a command, or the setting (from any preview)
       setZoom(m.zoom);
+    } else if (m.type === "theme") {                // a new setting: the page starts over from it
+      follow = m.theme === "vscode";
+      if (follow) theme(); else document.documentElement.dataset.theme = m.theme;
     }
   });
 

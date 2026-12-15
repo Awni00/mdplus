@@ -295,6 +295,10 @@ scopes:
     line goes to the top of the page and back, with positions between two marked blocks
     interpolated (code, tables, display math); a double click on the page shows that line in
     the editor.
+  - **Light or dark** with the toggle, as on the serve page, except where the page starts (a
+    decided difference): as the VS Code theme, which it follows until the toggle is clicked, or
+    light or dark (setting `mdplus.preview.theme`), not the system setting or a stored choice.
+    The toggle's choice lasts as long as the panel, through full loads.
   - Scripts run only with the panel's nonce (content security policy), so none from a note's
     own HTML; images load through the webview from the note's folder and the workspace.
   - **As an editor.** The same page is registered as a custom editor for `*.md` ("mdplus
