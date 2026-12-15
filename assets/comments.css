@@ -4,15 +4,18 @@
 :root {
   --cm-w: 15rem; --cm-gap: 1.75rem;
   --cm-hl: light-dark(#f5d76e59, #e0a84a3d); --cm-hl-on: light-dark(#f5d76eb8, #e0a84a85);
-  --cm-shadow: light-dark(0 1px 2px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.25));
-  --cm-shadow-on: light-dark(0 2px 4px rgb(0 0 0 / 0.07), 0 2px 4px rgb(0 0 0 / 0.25)), light-dark(0 8px 22px rgb(0 0 0 / 0.12), 0 10px 26px rgb(0 0 0 / 0.45));
+  /* light-dark() takes colours only: a whole shadow inside it is invalid, and the card gets none. */
+  --cm-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.25));
+  --cm-shadow-on: 0 2px 4px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.25)), 0 8px 22px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.45));
 }
 mark.cm { background: var(--cm-hl); color: inherit; border-radius: 2px; padding: 0.08em 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.12s; }
-mark.cm:hover, mark.cm:has(+ .cm-thread:hover) { background: var(--cm-hl-on); }
+/* Pointing at a highlight lights up its card and the other way round: .cm-hot (comments-hover.js)
+   reaches whichever copy of the card shows; the neighbour selectors work without the script. */
+mark.cm:hover, mark.cm.cm-hot, mark.cm:has(+ .cm-thread:hover) { background: var(--cm-hl-on); }
 mark.cm-point { background: none; padding: 0; }
 mark.cm-point::before { content: ""; display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.12em; border-radius: 50%; background: var(--cm-c); vertical-align: 0.55em; }
-mark.cm-point:hover, mark.cm-point:has(+ .cm-thread:hover) { background: none; }
-mark.cm-point:hover::before, mark.cm-point:has(+ .cm-thread:hover)::before { box-shadow: 0 0 0 3px var(--cm-hl-on); }
+mark.cm-point:hover, mark.cm-point.cm-hot, mark.cm-point:has(+ .cm-thread:hover) { background: none; }
+mark.cm-point:hover::before, mark.cm-point.cm-hot::before, mark.cm-point:has(+ .cm-thread:hover)::before { box-shadow: 0 0 0 3px var(--cm-hl-on); }
 
 /* One colour per author (data-a, from the name); comments without an author are neutral. */
 :where(.cm-thread, .cm-c, mark.cm-point) { --cm-c: var(--muted); }
@@ -26,7 +29,7 @@ mark.cm-point:hover::before, mark.cm-point:has(+ .cm-thread:hover)::before { box
   font: 400 13px/1.45 var(--font-ui); color: var(--fg); text-align: left; text-indent: 0; letter-spacing: normal; text-transform: none; white-space: normal;
   transition: box-shadow 0.15s, border-color 0.15s;
 }
-.cm-thread:hover, mark.cm:hover + .cm-thread { box-shadow: var(--cm-shadow-on); border-color: color-mix(in srgb, var(--cm-c) 45%, var(--rule)); border-left-color: var(--cm-c); }
+.cm-thread:hover, .cm-thread.cm-hot, mark.cm:hover + .cm-thread { box-shadow: var(--cm-shadow-on); border-color: color-mix(in srgb, var(--cm-c) 45%, var(--rule)); border-left-color: var(--cm-c); }
 .cm-c { display: block; }
 .cm-c + .cm-c { margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
 .cm-by { display: block; margin-bottom: 1px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--cm-c); }

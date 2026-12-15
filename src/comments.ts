@@ -132,7 +132,7 @@ function commentRule(state: any, silent: boolean): boolean {
       thread.attrSet("class", "cm-thread");
       if (by[0]) thread.attrSet("data-a", String(hue(by[0][1])));
       thread.meta = {
-        pos: start, anchor: mark ? src.slice(mark[0], mark[1]) : "", head: src.slice(start, pos).split("\n")[0],
+        mark: open, pos: start, anchor: mark ? src.slice(mark[0], mark[1]) : "", head: src.slice(start, pos).split("\n")[0],
         comments: comments.map(([a, b], i) => ({ by: by[i]?.[1] ?? "", text: src.slice(a + (by[i]?.[0].length ?? 0), b).trim().replace(/\s+/g, " ") })),
       };
       comments.forEach(([a, b], i) => {
@@ -166,11 +166,11 @@ function below(state: any) {
     for (let k = 0, on = false; k < kids!.length; k++) {
       if (kids![k].type === "mdplus_cm_thread_open") {
         on = true;
-        const { pos, anchor, head, comments } = kids![k].meta;
+        const { pos, anchor, head, comments, mark } = kids![k].meta;
         let m = i;   // a table cell's text has no line of its own: its row has
         while (m > 0 && !tokens[m].map) m--;
         const line = (tokens[m].map?.[0] ?? 0) + tokens[i].content.slice(0, pos).split("\n").length;
-        ctx?.threads.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, token: kids![k] } as any);
+        ctx?.threads.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, token: kids![k], mark } as any);
       }
       if (on) copy.push(kids![k]);
       if (kids![k].type === "mdplus_cm_thread_close") on = false;
@@ -184,8 +184,10 @@ function below(state: any) {
   }
   if (!ctx) return;
   ctx.threads.sort((a, b) => a.line - b.line);   // blocks are visited last to first
-  // serve: threads carry their number and text blocks their source lines, for edits from the page.
-  ctx.threads.forEach((t: any, n) => { if (ctx.sourceMap) t.token.attrSet("data-t", String(n)); delete t.token; });
+  // Each thread carries its number, as does its highlight: the page links a highlight to whichever
+  // copy of its card shows (comments-hover.js), and serve edits a thread by its number.
+  ctx.threads.forEach((t: any, n) => { t.token.attrSet("data-t", String(n)); t.mark?.attrSet("data-t", String(n)); delete t.token; delete t.mark; });
+  // serve: text blocks carry their source lines, for edits from the page.
   // Displays and ::: blocks get theirs too, for a comment on the whole block (data-lb on a ::: block,
   // which holds text blocks of its own: the panel's scroll sync reads data-l and wants no nesting).
   if (ctx.sourceMap) for (const t of tokens) {

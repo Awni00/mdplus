@@ -114,7 +114,10 @@ Plain GitHub Markdown stays valid. Additions:
     comment alone marks a point. `@name:` at the start of a comment is its author.
   - A thread is a card in the right margin on wide pages, and below its block on narrow pages,
     in print and in the VS Code preview. Both copies are in the page and the stylesheet shows
-    one, so the layout needs no script.
+    one, so the layout needs no script. Pointing at a highlight lights up its card and the other
+    way round: the highlight and both cards carry the thread's number (`data-t`), and a small
+    script (only on pages with threads) lights them together, since a highlight's neighbour
+    selectors reach only the margin copy.
   - **On a whole block.** A display takes threads after its closing `$$`, a `:::` block on its
     opening line, in any order with the label; each `{>>...<<}` run is a thread:
     ```markdown

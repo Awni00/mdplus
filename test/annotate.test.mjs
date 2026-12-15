@@ -144,3 +144,14 @@ test("annotate: the page gets each comment's source, for Edit", () => {
   assert.match(html, /<span class="cm-c" data-src="plain text">/);
   assert.doesNotMatch(render(src, "", {}).html, /data-src/, "not in a rendered file");
 });
+
+test("comments: a highlight and both copies of its card share the thread's number, for the hover link", () => {
+  const src = "| a |\n|---|\n| {==cell==}{>>@a: one<<} |\n\nSome *{==em==}{>>@b: two<<}* and a point.{>>@c: three<<}\n";
+  const { html } = render(src, "", {});
+  for (const n of ["0", "1", "2"]) {
+    assert.equal(html.match(new RegExp(`<mark class="cm[^"]*"[^>]* data-t="${n}"`, "g"))?.length, 1, `highlight ${n}`);
+    assert.equal(html.match(new RegExp(`<span class="cm-thread" data-a="\\d" data-t="${n}"`, "g"))?.length, 2, `cards ${n}`);
+  }
+  assert.match(html, /\.cm-hot/, "the hover script");
+  assert.doesNotMatch(render("No comments.\n", "", {}).html, /cm-hot/, "only on pages with threads");
+});
