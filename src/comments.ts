@@ -7,7 +7,8 @@
 import type MarkdownIt from "markdown-it";
 import { type Ctx, esc } from "./types.js";
 
-const AUTHOR = /^@([\w.-]+):[ \t]*/;
+/** `@name:` at the start of a comment: its author. */
+export const AUTHOR = /^@([\w.-]+):[ \t]*/;
 /** Authors get one of five colours, by name, so a name has the same colour in every note. */
 const hue = (by: string) => [...by].reduce((n, c) => n + c.charCodeAt(0), 0) % 5;
 
@@ -138,6 +139,8 @@ function commentRule(state: any, silent: boolean): boolean {
         const c = state.push("mdplus_cm_c_open", "span", 1);
         c.attrSet("class", "cm-c");
         if (by[i]) { c.attrSet("data-a", String(hue(by[i]![1]))); c.meta = { by: by[i]![1] }; }
+        // serve: the comment's source, for Edit on the page (the card shows it rendered).
+        if ((state.env?.mdplus as Ctx | undefined)?.sourceMap) c.attrSet("data-src", thread.meta.comments[i].text);
         inner(a + (by[i]?.[0].length ?? 0), b);
         state.push("mdplus_cm_c_close", "span", -1);
       });

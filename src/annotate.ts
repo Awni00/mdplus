@@ -1,5 +1,6 @@
 // Edits to a note's source for comments made from the serve page: add a comment on a selection,
-// reply to a thread, resolve a thread. Pure text in, text out; serve does the reading and writing.
+// reply to a thread, edit or delete one comment, resolve a thread. Pure text in, text out; serve
+// does the reading and writing.
 //
 // markdown-it knows the source lines of a block but not positions inside it, so a selection
 // arrives as its block's lines plus the selected content in pieces (text, math, other), and is
@@ -8,23 +9,26 @@
 // A comment on a whole display or ::: block ("block") is a new thread at the end of the line
 // that holds such threads: the closing $$ line, or the opening ::: line.
 
-import { scanThread } from "./comments.js";
+import { AUTHOR, scanThread } from "./comments.js";
 import type { Thread } from "./types.js";
 
 export type Piece = { t: string } | { m: string } | { any: 1 };
 export type Edit =
   | { op: "add"; l: [number, number]; pieces: Piece[] | null; frac?: number; text: string; block?: "math" | "env" }
   | { op: "reply"; thread: number; text: string }
+  | { op: "edit"; thread: number; comment: number; text: string }
+  | { op: "delete"; thread: number; comment: number }
   | { op: "resolve"; thread: number };
 
 const fail = (message: string): never => { throw new Error(message); };
 const lineStart = (src: string, line: number) => { let at = 0; for (let i = 0; i < line; i++) { at = src.indexOf("\n", at) + 1; if (!at) return src.length; } return at; };
 
-function comment(author: string, text: string): string {
-  const body = text.trim().replace(/\s+/g, " ").replace(/<<\}/g, "<< }");
-  if (!body) fail("the comment is empty");
-  return `{>>@${author.replace(/[^\w.-]/g, "") || "me"}: ${body}<<}`;
+/** A comment's text as it goes in the source: on one line, and unable to close the comment early. */
+function body(text: string): string {
+  const b = text.trim().replace(/\s+/g, " ").replace(/<<\}/g, "<< }");
+  return b || fail("the comment is empty");
 }
+const comment = (author: string, text: string) => `{>>@${author.replace(/[^\w.-]/g, "") || "me"}: ${body(text)}<<}`;
 
 function locate(src: string, threads: Thread[], n: number) {
   const t = threads[n] ?? fail("no such thread");
@@ -127,7 +131,17 @@ export function applyEdit(src: string, threads: Thread[], e: Edit, author: strin
   if (e.op === "add") return e.block === "math" || e.block === "env" ? addToBlock(src, e, comment(author, e.text)) : add(src, e, comment(author, e.text));
   const t = locate(src, threads, e.thread);
   if (e.op === "reply") return { src: src.slice(0, t.end) + comment(author, e.text) + src.slice(t.end), exact: true };
-  if (e.op === "resolve") {
+  if (e.op === "edit" || e.op === "delete") {
+    const [a, b] = t.comments[e.comment] ?? fail("no such comment");
+    if (e.op === "edit") {
+      // The author stays as written; only the text after it changes.
+      const by = AUTHOR.exec(src.slice(a, b))?.[0].length ?? 0;
+      return { src: src.slice(0, a + by) + body(e.text) + src.slice(b), exact: true };
+    }
+    // Deleting the only comment of a thread is resolving it.
+    if (t.comments.length > 1) return { src: src.slice(0, a - 3) + src.slice(b + 3), exact: true };
+  }
+  if (e.op === "resolve" || e.op === "delete") {
     // A thread without a highlight between a space and a space or the line end takes that space with it.
     const tidy = !t.mark && src[t.start - 1] === " " && /^( |\n|$)/.test(src.slice(t.end, t.end + 1)) ? 1 : 0;
     return { src: src.slice(0, t.start - tidy) + (t.mark ? src.slice(t.mark[0], t.mark[1]) : "") + src.slice(t.end), exact: true };

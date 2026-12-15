@@ -1,4 +1,4 @@
-// Comments made from the serve page: the source edits (add, reply, resolve), and the endpoint
+// Comments made from the serve page: the source edits (add, reply, edit, delete, resolve), and the endpoint
 // with its token and its check that the page is not stale.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -88,6 +88,11 @@ test("serve: the page posts comments with its token; stale pages and other calle
   assert.equal((await post({ op: "reply", thread: 0, text: "Yes.", rev: edit.rev }, edit.token)).status, 200);
   ({ edit } = await load());
   assert.equal(fs.readFileSync(note, "utf8"), "A {==first sentence==}{>>@tester: Sharper?<<}{>>@tester: Yes.<<} here.\n");
+  assert.equal((await post({ op: "edit", thread: 0, comment: 1, text: "Yes, done.", rev: edit.rev }, edit.token)).status, 200);
+  ({ edit } = await load());
+  assert.equal((await post({ op: "delete", thread: 0, comment: 0, rev: edit.rev }, edit.token)).status, 200);
+  ({ edit } = await load());
+  assert.equal(fs.readFileSync(note, "utf8"), "A {==first sentence==}{>>@tester: Yes, done.<<} here.\n");
   assert.equal((await post({ op: "resolve", thread: 0, rev: edit.rev }, edit.token)).status, 200);
   assert.equal(fs.readFileSync(note, "utf8"), "A first sentence here.\n");
   assert.deepEqual(fs.readdirSync(dir), ["note.md"], "serve wrote only the note");
@@ -112,4 +117,30 @@ test("annotate: a selection inside a display is a comment on the display", () =>
   const src = "Text.\n\n$$ f(x) = 1 $$\n";
   assert.equal(applyEdit(src, [], { op: "add", l: [2, 3], pieces: [{ m: " f(x) = 1 " }], block: "math", text: "Hm" }, "awni").src,
     "Text.\n\n$$ f(x) = 1 $$ {>>@awni: Hm<<}\n");
+});
+
+test("annotate: edit one comment keeps its author and place; delete one comment", () => {
+  const src = "> A {==word==}{>>@a: one<<} and {==word==}{>>@a: one<<}{>>@b: two\nlines<<} here.\n\nA point.{>>no author<<}\n";
+  const th = threadsOf(src);
+  const edit = (thread, comment, text) => applyEdit(src, th, { op: "edit", thread, comment, text }, "claude").src;
+  assert.equal(edit(1, 0, "uno"), src.replace("{>>@a: one<<}{>>@b", "{>>@a: uno<<}{>>@b"));
+  assert.equal(edit(1, 1, "two,\n  in <<} one line"), src.replace("{>>@b: two\nlines<<}", "{>>@b: two, in << } one line<<}"));
+  assert.equal(edit(2, 0, "an author now?"), src.replace("{>>no author<<}", "{>>an author now?<<}"));
+  assert.throws(() => edit(0, 0, " \n"), /empty/);
+  assert.throws(() => edit(0, 1, "x"), /no such comment/);
+  const del = (s, thread, comment) => applyEdit(s, threadsOf(s), { op: "delete", thread, comment }, "x").src;
+  assert.equal(del(src, 1, 1), src.replace("{>>@b: two\nlines<<}", ""));
+  assert.equal(del(src, 1, 0), src.replace("{>>@a: one<<}{>>@b", "{>>@b"));
+  // The only comment: the thread goes, as with resolve.
+  assert.equal(del(src, 0, 0), src.replace("{==word==}{>>@a: one<<} and", "word and"));
+  const blk = "$$\nx\n$$ {#eq:a} {>>@a: why?<<}\n";
+  assert.equal(del(blk, 0, 0), "$$\nx\n$$ {#eq:a}\n");
+});
+
+test("annotate: the page gets each comment's source, for Edit", () => {
+  const src = "A {==word==}{>>@a: is $\\alpha$ <needed>?<<}{>>plain\ntext<<}\n";
+  const html = render(src, "", { sourceMap: true }).html;
+  assert.match(html, /<span class="cm-c" data-a="\d" data-src="is \$\\alpha\$ &lt;needed&gt;\?">/);
+  assert.match(html, /<span class="cm-c" data-src="plain text">/);
+  assert.doesNotMatch(render(src, "", {}).html, /data-src/, "not in a rendered file");
 });
