@@ -114,7 +114,7 @@ export function mathPlugin(md: MarkdownIt) {
     const t = tokens[idx];
     // id, then the source lines (serve, VS Code panel); cm-on: the display has comment threads.
     const lines = t.attrGet("data-l"), on = t.attrGet("class") === "cm-on" ? " cm-on" : "";
-    const attrs = `${t.meta?.label ? ` id="${esc(t.meta.label)}"` : ""}${lines ? ` data-l="${esc(lines)}"` : ""}`;
+    const attrs = `${t.meta?.label ? ` id="${esc(t.meta.label)}"` : ""}${lines ? ` data-l="${esc(lines)}"` : ""}${t.attrGet("data-t") ? ` data-t="${t.attrGet("data-t")}"` : ""}${t.attrGet("data-a") ? ` data-a="${t.attrGet("data-a")}"` : ""}`;
     const num: string | undefined = t.meta?.num, line = t.map ? t.map[0] + 1 : undefined;
     // A number goes beside the formula rather than in it (\tag), so it stays in view when a wide
     // formula scrolls. A display with its own \tag keeps KaTeX's (which reports the clash).

@@ -5,7 +5,6 @@
   --cm-w: 15rem; --cm-gap: 1.75rem;
   --cm-hl: light-dark(#f5d76e59, #e0a84a3d); --cm-hl-on: light-dark(#f5d76eb8, #e0a84a85);
   /* light-dark() takes colours only: a whole shadow inside it is invalid, and the card gets none. */
-  --cm-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.25));
   --cm-shadow-on: 0 2px 4px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.25)), 0 8px 22px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.45));
 }
 mark.cm { background: var(--cm-hl); color: inherit; border-radius: 2px; padding: 0.08em 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.12s; }
@@ -13,23 +12,39 @@ mark.cm { background: var(--cm-hl); color: inherit; border-radius: 2px; padding:
    reaches whichever copy of the card shows; the neighbour selectors work without the script. */
 mark.cm:hover, mark.cm.cm-hot, mark.cm:has(+ .cm-thread:hover) { background: var(--cm-hl-on); }
 mark.cm-point { background: none; padding: 0; }
-mark.cm-point::before { content: ""; display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.12em; border-radius: 50%; background: var(--cm-c); vertical-align: 0.55em; }
+mark.cm-point::before { content: ""; display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.12em; border-radius: 50%; background: var(--cm-c); vertical-align: 0.55em; transition: opacity 0.12s, box-shadow 0.12s; }
 mark.cm-point:hover, mark.cm-point.cm-hot, mark.cm-point:has(+ .cm-thread:hover) { background: none; }
 mark.cm-point:hover::before, mark.cm-point.cm-hot::before, mark.cm-point:has(+ .cm-thread:hover)::before { box-shadow: 0 0 0 3px var(--cm-hl-on); }
 
-/* One colour per author (data-a, from the name); comments without an author are neutral. */
+/* One colour per author (data-a, from the name); comments without an author are neutral. A highlight
+   and its card take the colour of the thread's first author; one without an author keeps the amber. */
 :where(.cm-thread, .cm-c, mark.cm-point) { --cm-c: var(--muted); }
 [data-a="0"] { --cm-c: var(--c-note); } [data-a="1"] { --cm-c: var(--c-warning); } [data-a="2"] { --cm-c: var(--c-important); }
 [data-a="3"] { --cm-c: var(--c-tip); } [data-a="4"] { --cm-c: var(--c-caution); }
+mark.cm[data-a], .env.cm-on[data-a] > :is(p, summary):first-child > .env-head {
+  --cm-hl: color-mix(in srgb, var(--cm-c) 17%, transparent); --cm-hl-on: color-mix(in srgb, var(--cm-c) 36%, transparent);
+}
+.math-display.cm-on[data-a] { --cm-hl: color-mix(in srgb, var(--cm-c) 18%, transparent); --cm-hl-on: color-mix(in srgb, var(--cm-c) 26%, transparent); }
 
 .cm-thread {
   display: var(--cm-inline, none); float: right; clear: right; width: var(--cm-w);
   margin: 0 calc(-1 * (var(--cm-w) + var(--cm-gap) + var(--cm-x, 0px))) 0.5rem 0; padding: 0.5rem 0.7rem 0.55rem;
-  border: 1px solid var(--rule); border-left: 3px solid var(--cm-c); border-radius: 8px; background: var(--bg); box-shadow: var(--cm-shadow);
+  border-left: 3px solid var(--cm-c); border-radius: 2px 8px 8px 2px; background: color-mix(in srgb, var(--cm-c) 8%, var(--bg));
   font: 400 0.8125rem/1.45 var(--font-ui); color: var(--fg); text-align: left; text-indent: 0; letter-spacing: normal; text-transform: none; white-space: normal;
-  transition: box-shadow 0.15s, border-color 0.15s;
+  position: relative; transition: box-shadow 0.15s, transform 0.18s, opacity 0.18s, translate 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.cm-thread:hover, .cm-thread.cm-hot, mark.cm:hover + .cm-thread { box-shadow: var(--cm-shadow-on); border-color: color-mix(in srgb, var(--cm-c) 45%, var(--rule)); border-left-color: var(--cm-c); }
+.cm-thread:hover, .cm-thread.cm-hot, mark.cm:hover + .cm-thread { box-shadow: var(--cm-shadow-on); }
+/* Clicking a highlight slides the cards in the margin together until its card is level with it
+   (--cm-slide on the page's root, from comments-hover.js; translate, as Focus has the transform). */
+.cm-thread:not(.cm-below > .cm-thread) { translate: 0 var(--cm-slide, 0px); }
+/* Focus: while a thread is lit, its card in the margin steps toward the text and the other threads
+   fade. A strip where the card was keeps the pointer on it, so a card pointed at does not flicker. */
+.cm-thread.cm-hot:not(.cm-below > .cm-thread) { transform: translateX(-12px); }
+.cm-thread.cm-hot:not(.cm-below > .cm-thread)::after { content: ""; position: absolute; top: 0; bottom: 0; right: -12px; width: 12px; }
+main:has(.cm-hot) .cm-thread:not(.cm-hot) { opacity: 0.35; }
+main:has(.cm-hot) mark.cm:not(.cm-hot), main:has(.cm-hot) .math-display.cm-on:not(.cm-hot),
+main:has(.cm-hot) .env.cm-on:not(.cm-hot) > :is(p, summary):first-child > .env-head { background: none; }
+main:has(.cm-hot) mark.cm-point:not(.cm-hot)::before { opacity: 0.3; }
 .cm-c { display: block; }
 .cm-c + .cm-c { margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
 .cm-by { display: block; margin-bottom: 1px; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.01em; color: var(--cm-c); }
@@ -50,22 +65,22 @@ td .cm-thread, th .cm-thread { display: none; }
 .cm-anchor:has(+ .env) > .cm-thread { margin-top: 1.4rem; }
 .math-display.cm-on { background: color-mix(in srgb, var(--cm-hl) 55%, transparent); border-radius: 7px; margin-inline: -0.55rem; padding: 0.3rem 0.55rem; transition: background 0.12s; }
 .env.cm-on > :is(p, summary):first-child > .env-head { background: var(--cm-hl); border-radius: 2px; padding: 0.08em 0.15em; margin-left: -0.15em; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.12s; }
+/* Blocks: .cm-hot as for highlights; the neighbour selectors below reach the margin copy only. */
+.math-display.cm-on.cm-hot, .env.cm-on.cm-hot > :is(p, summary):first-child > .env-head,
 .math-display.cm-on:hover, .cm-anchor:has(.cm-thread:hover) + .math-display.cm-on, .math-display.cm-on:has(+ .cm-below-block .cm-thread:hover),
 .env.cm-on > :is(p, summary):first-child > .env-head:hover, .cm-anchor:has(.cm-thread:hover) + .env.cm-on > :is(p, summary):first-child > .env-head,
 .env.cm-on:has(.cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head, .env.cm-on:has(+ .cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head { background: var(--cm-hl-on); }
-.cm-anchor:has(+ .math-display.cm-on:hover) > .cm-thread, .cm-anchor:has(+ .env.cm-on > :is(p, summary):first-child > .env-head:hover) > .cm-thread {
-  box-shadow: var(--cm-shadow-on); border-color: color-mix(in srgb, var(--cm-c) 45%, var(--rule)); border-left-color: var(--cm-c);
-}
+.cm-anchor:has(+ .math-display.cm-on:hover) > .cm-thread, .cm-anchor:has(+ .env.cm-on > :is(p, summary):first-child > .env-head:hover) > .cm-thread { box-shadow: var(--cm-shadow-on); }
 /* A figure or table is highlighted by its label. A figure's anchor sits between the image and the
    caption, a table's before the table, whose caption is on top: the card is level with the label. */
 figure > .cm-anchor > .cm-thread { margin-top: 0.45rem; }
 .cm-anchor:has(+ figure.table) > .cm-thread { margin-top: 0; }
+figure.cm-on[data-a] .fig-label { --cm-hl: color-mix(in srgb, var(--cm-c) 17%, transparent); --cm-hl-on: color-mix(in srgb, var(--cm-c) 36%, transparent); }
 figure.cm-on .fig-label { background: var(--cm-hl); border-radius: 2px; padding: 0.08em 0.15em; margin-left: -0.15em; transition: background 0.12s; }
-figure.cm-on .fig-label:hover, figure.cm-on:has(> .cm-anchor .cm-thread:hover) .fig-label, .cm-anchor:has(.cm-thread:hover) + figure.cm-on .fig-label,
+figure.cm-on.cm-hot .fig-label, figure.cm-on .fig-label:hover, figure.cm-on:has(> .cm-anchor .cm-thread:hover) .fig-label, .cm-anchor:has(.cm-thread:hover) + figure.cm-on .fig-label,
 figure.cm-on:has(+ .cm-below-block .cm-thread:hover) .fig-label { background: var(--cm-hl-on); }
-figure.cm-on:has(.fig-label:hover) > .cm-anchor > .cm-thread, .cm-anchor:has(+ figure.cm-on .fig-label:hover) > .cm-thread {
-  box-shadow: var(--cm-shadow-on); border-color: color-mix(in srgb, var(--cm-c) 45%, var(--rule)); border-left-color: var(--cm-c);
-}
+main:has(.cm-hot) figure.cm-on:not(.cm-hot) .fig-label { background: none; }
+figure.cm-on:has(.fig-label:hover) > .cm-anchor > .cm-thread, .cm-anchor:has(+ figure.cm-on .fig-label:hover) > .cm-thread { box-shadow: var(--cm-shadow-on); }
 .mdplus-tip .cm-anchor { display: none; }
 .mdplus-tip figure.cm-on .fig-label { background: none; padding: 0; margin: 0; }
 .mdplus-tip .math-display.cm-on { background: none; margin-inline: 0; padding: 0.15rem 0; }
@@ -88,4 +103,4 @@ blockquote { --cm-x: 1rem; }
   .math-display.cm-on { background: none; box-shadow: inset 2px 0 0 var(--muted); }
   .env.cm-on .env-head, figure.cm-on .fig-label { background: none; border-bottom: 1px solid var(--muted); }
 }
-@media (prefers-reduced-motion: reduce) { mark.cm, .cm-thread, .math-display.cm-on, .env-head, .fig-label { transition: none; } }
+@media (prefers-reduced-motion: reduce) { mark.cm, mark.cm-point::before, .cm-thread, .math-display.cm-on, .env-head, .fig-label { transition: none; } .cm-thread.cm-hot { transform: none !important; } }

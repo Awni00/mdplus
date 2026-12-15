@@ -52,8 +52,7 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: 
   const titleText = (s.title ?? (ctx.titleTokens ?? []).map((t: any) => t.content).join("")) || path.basename(ctx.file || "untitled", ".md");
   const toc = tocNav(ctx, md, env);
   const sections = s.numbering.sections ? " numbered" : "";
-  // Threads on a whole block (comments.ts) have no highlight mark, only an anchor.
-  const marks = body.includes('<mark class="cm') || body.includes('<div class="cm-anchor">'), threads = marks && body.includes('<span class="cm-thread"');
+  const threads = body.includes('<span class="cm-thread"'), marks = threads || body.includes('<mark class="cm');   // (a thread on a whole block has no <mark>)
   const root = `<div id="mdplus-root" class="layout${toc ? " with-toc" : ""}${sections}${threads ? " has-cm" : ""}">\n${header}${toc}<main>\n${body}</main>\n</div>`;
 
   const theme = s.theme.css.map((f) => {

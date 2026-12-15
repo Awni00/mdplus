@@ -167,3 +167,16 @@ test("comments: a highlight and both copies of its card share the thread's numbe
   assert.match(html, /\.cm-hot/, "the hover script");
   assert.doesNotMatch(render("No comments.\n", "", {}).html, /cm-hot/, "only on pages with threads");
 });
+
+test("comments: a display or ::: block lists the numbers of its threads, for the hover link", () => {
+  const src = "A {==word==}{>>@a: one<<}.\n\n$$\na=b\n$$ {>>@b: two<<} {>>@c: three<<}\n\n::: theorem {>>@a: four<<}\nText.\n:::\n";
+  const { html } = render(src, "", {});
+  assert.match(html, /<div class="math-display cm-on" data-t="1 2" data-a="\d">/);
+  assert.match(html, /<div class="env env-theorem cm-on" data-t="3" data-a="\d">/);
+  for (const n of ["1", "2", "3"]) assert.equal(html.match(new RegExp(`<span class="cm-thread" data-a="\\d" data-t="${n}"`, "g"))?.length, 2, `cards ${n}`);
+  // A page whose only threads are on blocks still gets the margin, the styles and the hover script.
+  const only = render("$$\na=b\n$$ {>>@b: two<<}\n", "", {}).html;
+  assert.match(only, /class="layout has-cm"/);
+  assert.match(only, /\.cm-thread \{/);
+  assert.match(only, /\.cm-hot/);
+});

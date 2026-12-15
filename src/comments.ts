@@ -165,7 +165,7 @@ function commentRule(state: any, silent: boolean): boolean {
     const by = comments.map(([a, b]) => AUTHOR.exec(src.slice(a, b)));
     const open = state.push("mdplus_cm_open", "mark", 1);
     open.attrSet("class", mark ? "cm" : "cm cm-point");
-    if (!mark && by[0]) open.attrSet("data-a", String(hue(by[0][1])));
+    if (by[0]) open.attrSet("data-a", String(hue(by[0][1])));   // the highlight takes its thread's author colour
     if (mark) inner(mark[0], mark[1]);
     state.push("mdplus_cm_close", "mark", -1);
     if (comments.length) {
@@ -212,7 +212,7 @@ function below(state: any) {
         let m = i;   // a table cell's text has no line of its own: its row has
         while (m > 0 && !tokens[m].map) m--;
         const line = (tokens[m].map?.[0] ?? 0) + tokens[i].content.slice(0, pos).split("\n").length;
-        ctx?.threads.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, token: kids![k], mark } as any);
+        ctx?.threads.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, token: kids![k], mark: onBlock >= 0 ? null : mark, block: onBlock >= 0 ? tokens[onBlock] : null } as any);
       }
       if (on) copy.push(kids![k]);
       if (kids![k].type === "mdplus_cm_thread_close") on = false;
@@ -226,9 +226,16 @@ function below(state: any) {
   }
   if (!ctx) return;
   ctx.threads.sort((a, b) => a.line - b.line);   // blocks are visited last to first
-  // Each thread carries its number, as does its highlight: the page links a highlight to whichever
+  // Each thread carries its number, as does its highlight (a block lists the numbers of all its
+  // threads, and takes the author colour of its first): the page links a highlight to whichever
   // copy of its card shows (comments-hover.js), and serve edits a thread by its number.
-  ctx.threads.forEach((t: any, n) => { t.token.attrSet("data-t", String(n)); t.mark?.attrSet("data-t", String(n)); delete t.token; delete t.mark; });
+  ctx.threads.forEach((t: any, n) => {
+    t.token.attrSet("data-t", String(n));
+    t.mark?.attrSet("data-t", String(n));
+    t.block?.attrSet("data-t", t.block.attrGet("data-t") ? `${t.block.attrGet("data-t")} ${n}` : String(n));
+    if (t.block && !t.block.attrGet("data-a") && t.token.attrGet("data-a")) t.block.attrSet("data-a", t.token.attrGet("data-a"));   // its first thread's colour
+    delete t.token; delete t.mark; delete t.block;
+  });
   // serve: text blocks carry their source lines, for edits from the page.
   // Displays and ::: blocks get theirs too, for a comment on the whole block (data-lb on a ::: block,
   // which holds text blocks of its own: the panel's scroll sync reads data-l and wants no nesting).
