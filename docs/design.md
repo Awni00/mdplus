@@ -117,7 +117,15 @@ Plain GitHub Markdown stays valid. Additions:
     one, so the layout needs no script. Pointing at a highlight lights up its card and the other
     way round: the highlight and both cards carry the thread's number (`data-t`), and a small
     script (only on pages with threads) lights them together, since a highlight's neighbour
-    selectors reach only the margin copy.
+    selectors reach only the margin copy. A display or `:::` block lists the numbers of all its
+    threads, and is pointed at as a whole (a `:::` block by its head).
+  - Each author has a colour (from the name). A highlight and its card are tinted with the
+    colour of the thread's first author; a highlight with no author stays amber. While a thread
+    is lit, its card in the margin steps toward the text and the other threads fade.
+  - Clicking a highlight (or a display, or a `:::` block's head) pins its thread: it stays lit
+    until Esc or a click elsewhere, and the cards in the margin slide together until its card is
+    level with it, so a card pushed down by its neighbours can be read and answered. A new drawing
+    of the page keeps the pin while its thread is there. Narrow pages have no margin and no slide.
   - **On a whole block.** A display takes threads after its closing `$$`, a `:::` block on its
     opening line, in any order with the label; each `{>>...<<}` run is a thread:
     ```markdown

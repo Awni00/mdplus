@@ -281,7 +281,7 @@ export function structurePlugin(md: MarkdownIt) {
     if (m.kind === "references") return `<section class="references">${env?.mdplus?.referencesHtml?.() ?? ""}`;
     // id, then the source lines (serve, VS Code panel); cm-on: the block has comment threads (comments.ts).
     const t = tokens[idx], id = t.attrGet("id"), lines = t.attrGet("data-lb"), on = t.attrGet("class") === "cm-on" ? " cm-on" : "";
-    const attrs = `${id ? ` id="${esc(id)}"` : ""}${lines ? ` data-lb="${esc(lines)}"` : ""}`;
+    const attrs = `${id ? ` id="${esc(id)}"` : ""}${lines ? ` data-lb="${esc(lines)}"` : ""}${t.attrGet("data-t") ? ` data-t="${t.attrGet("data-t")}"` : ""}${t.attrGet("data-a") ? ` data-a="${t.attrGet("data-a")}"` : ""}`;
     if (m.fold) return `<details class="env env-proof${on}"${m.fold === "open" ? " open" : ""}${attrs}>\n`;
     return `<div class="env env-${m.kind}${on}"${attrs}>\n`;
   };

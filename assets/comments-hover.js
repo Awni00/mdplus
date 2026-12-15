@@ -2,20 +2,81 @@
 // thread is in the page twice (a card in the margin, and one below its block for narrow pages) and
 // the stylesheet shows one, which a highlight's neighbour selectors cannot reach; so the highlight
 // and both cards carry the thread's number (data-t), and all of them get .cm-hot together.
+// A display or ::: block with threads lists all their numbers; a ::: block is pointed at by its head.
 // Copies in the ToC and in tooltips are left alone.
+//
+// Clicking a highlight pins its thread: it stays lit until Esc or a click elsewhere, and the cards in
+// the margin slide together until its card is level with it, so a card pushed down by its neighbours
+// can be read and answered. The slide is one value on the page's root (--cm-slide), which a new
+// drawing of the page keeps, so its cards are drawn already in place; the pin stays if its thread is
+// still there. A block with several threads pins them all. Narrow pages have no margin: there a
+// click does nothing.
 (function () {
-  var cur = null, on = [];
-  function light(t) {
-    if (t === cur && (!on.length || on[0].isConnected)) return;   // (serve swaps the page in place)
-    cur = t;
+  var cur = null, on = [], pinned = null, key = "";
+  function mine(e) { return !e.closest(".toc, .mdplus-tip"); }
+  function light(ts) {
+    if (ts === cur && (!on.length || on[0].isConnected)) return;   // (serve swaps the page in place)
+    cur = ts;
     on.forEach(function (e) { e.classList.remove("cm-hot"); });
-    on = t === null ? [] : [].filter.call(document.querySelectorAll('mark.cm[data-t="' + t + '"], .cm-thread[data-t="' + t + '"]'),
-      function (e) { return !e.closest(".toc, .mdplus-tip"); });
+    on = [];
+    if (ts) ts.split(" ").forEach(function (t) {
+      var q = '="' + t + '"], ';
+      on = on.concat([].filter.call(document.querySelectorAll("mark.cm[data-t" + q + ".cm-thread[data-t" + q +
+        '.math-display[data-t~="' + t + '"], .env[data-t~="' + t + '"]'), mine));
+    });
     on.forEach(function (e) { e.classList.add("cm-hot"); });
   }
-  document.addEventListener("mouseover", function (e) {
-    var x = e.target.closest && e.target.closest("mark.cm[data-t], .cm-thread[data-t]");
-    light(x && !x.closest(".toc, .mdplus-tip") ? x.getAttribute("data-t") : null);
+  function at(n) {
+    var x = n.closest && n.closest("mark.cm[data-t], .cm-thread[data-t], .math-display[data-t], .env-head");
+    if (x && x.classList.contains("env-head")) {
+      var b = x.parentElement && x.parentElement.parentElement;
+      x = b && b.matches(".env[data-t]") && x.parentElement.matches(":is(p, summary):first-child") ? b : null;
+    }
+    return x && mine(x) ? x.getAttribute("data-t") : null;
+  }
+  document.addEventListener("mouseover", function (e) { light(at(e.target) || pinned); });
+  document.documentElement.addEventListener("mouseleave", function () { light(pinned); });
+
+  // What a thread's card is level with: its highlight, its display, or its ::: block's head.
+  function anchorOf(t) {
+    var a = [].find.call(document.querySelectorAll('main mark.cm[data-t="' + t + '"], main .math-display[data-t~="' + t + '"], main .env[data-t~="' + t + '"]'), mine);
+    return a && a.matches(".env") ? a.querySelector(":scope > :is(p, summary):first-child > .env-head") : a;
+  }
+  function cardOf(t) {
+    return [].find.call(document.querySelectorAll('main .cm-thread[data-t="' + t + '"]'), function (c) { return c.offsetParent !== null && !c.closest(".cm-below"); });
+  }
+  function first(ts) { return ts === null ? null : ts.split(" ")[0]; }
+  function slide() {
+    var root = document.getElementById("mdplus-root") || document.querySelector("main"), t = first(pinned), c = t === null ? null : cardOf(t), a = c && anchorOf(t);
+    if (!root) return;
+    if (!a) { root.style.removeProperty("--cm-slide"); return; }
+    var y = 0;
+    for (var e = c; e; e = e.offsetParent) y += e.offsetTop;   // where the card is without the slide (offsets leave out translate)
+    root.style.setProperty("--cm-slide", Math.round(a.getBoundingClientRect().top + scrollY - y) + "px");
+  }
+  function pin(ts) {
+    if (ts !== null && (!cardOf(first(ts)) || !anchorOf(first(ts)))) ts = null;
+    pinned = ts;
+    key = ts === null ? "" : anchorOf(first(ts)).textContent;
+    slide();
+    light(ts);
+  }
+  document.addEventListener("click", function (e) {
+    if (e.detail > 1 || !e.target.closest) return;   // the second click of a double click
+    if (e.target.closest(".cm-thread, #cm-pop, #cm-pill, #cm-blk, a, button, summary, input, textarea")) return;
+    if (String(getSelection())) return;              // the end of a selection, which may become a comment
+    var t = at(e.target);
+    if (t !== pinned) pin(t);
+    else if (t !== null) pin(null);                  // a second click on the same highlight lets go
   });
-  document.documentElement.addEventListener("mouseleave", function () { light(null); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && pinned !== null && !(e.target.closest && e.target.closest("#cm-pop"))) pin(null);
+  });
+  addEventListener("resize", slide);
+  addEventListener("mdplus:update", function () {
+    cur = null; on = [];
+    if (pinned === null) return;
+    var a = anchorOf(first(pinned));
+    pin(a && a.textContent === key ? pinned : null);
+  });
 })();
