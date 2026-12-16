@@ -26,9 +26,13 @@ export type TipKind = "citations" | "theorems" | "equations" | "figures" | "tabl
 export interface Label { id: string; type: string; name: string; num: string | null; title?: string }
 export interface TocEntry { level: number; id: string; num: string | null; token: any }
 
-/** One comment thread in the source: its line, the highlighted source text ("" at a point), the
- *  thread's source up to the end of that line (to find it again), and the comments. */
-export interface Thread { line: number; anchor: string; head: string; comments: { by: string; text: string }[] }
+/** One comment thread in the source: its line, the highlighted source text ("" at a point; a
+ *  suggestion's old text, else its new text), the thread's source up to the end of that line (to
+ *  find it again), and the comments. A thread on a suggested edit has its kind and source texts. */
+export interface Thread {
+  line: number; anchor: string; head: string; comments: { by: string; text: string }[];
+  sg?: { kind: "ins" | "del" | "sub"; old: string; new: string };
+}
 
 export interface BibEntry { key: string; type: string; fields: Record<string, string>; authors: string[][] }
 

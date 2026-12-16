@@ -1,5 +1,7 @@
 // Comments in CriticMarkup: {==highlighted text==}{>>@author: comment<<}{>>@other: reply<<}, or
-// {>>comment<<} alone at a point. Adjacent comments form one thread. The thread is emitted twice:
+// {>>comment<<} alone at a point. Adjacent comments form one thread. Suggested edits are the other
+// CriticMarkup marks, {++new++}, {--old--} and {~~old~>new~~}, shown as tracked changes (old struck,
+// new underlined); a thread after one is its discussion, as after a highlight. The thread is emitted twice:
 // inline after the highlight (a card floated into the right margin on wide pages) and after the
 // enclosing block (a card below it on narrow pages and in the VS Code preview); the stylesheet
 // shows one of the two, so the layout needs no script.
@@ -12,14 +14,35 @@ export const AUTHOR = /^@([\w.-]+):[ \t]*/;
 /** Authors get one of five colours, by name, so a name has the same colour in every note. */
 const hue = (by: string) => [...by].reduce((n, c) => n + c.charCodeAt(0), 0) % 5;
 
-/** The highlight and comments that start at `start`: the ranges of their contents, and the end. */
-export function scanThread(src: string, start: number, max: number): { mark: [number, number] | null; comments: [number, number][]; end: number } | null {
+/** What a mark is: a highlight {==text==}, or a suggested edit: an insertion {++new++}, a deletion
+ *  {--old--} or a substitution {~~old~>new~~}. */
+export type MarkKind = "hl" | "ins" | "del" | "sub";
+const CLOSE: Record<string, [MarkKind, string]> = { "==": ["hl", "==}"], "++": ["ins", "++}"], "--": ["del", "--}"], "~~": ["sub", "~~}"] };
+
+export interface Scan {
+  mark: [number, number] | null;      // the mark's contents (for a substitution, old~>new)
+  kind: MarkKind | null;
+  old: [number, number] | null;       // a suggestion's text to go (deletion, substitution)
+  neu: [number, number] | null;       // and to come (insertion, substitution)
+  comments: [number, number][];
+  end: number;
+}
+
+/** The mark and comments that start at `start`: the ranges of their contents, and the end. */
+export function scanThread(src: string, start: number, max: number): Scan | null {
   if (src.charCodeAt(start) !== 0x7b /* { */) return null;
-  let pos = start, mark: [number, number] | null = null;
-  if (src.startsWith("==", start + 1)) {
-    const end = src.indexOf("==}", start + 3);
+  let pos = start, mark: [number, number] | null = null, kind: MarkKind | null = null, old: [number, number] | null = null, neu: [number, number] | null = null;
+  const open = CLOSE[src.slice(start + 1, start + 3)];
+  if (open) {
+    const end = src.indexOf(open[1], start + 3);
     if (end === -1 || end + 3 > max) return null;
-    mark = [start + 3, end]; pos = end + 3;
+    mark = [start + 3, end]; kind = open[0]; pos = end + 3;
+    if (kind === "sub") {
+      const arrow = src.indexOf("~>", start + 3);
+      if (arrow === -1 || arrow >= end) return null;   // {~~text~~} is no suggestion
+      old = [start + 3, arrow]; neu = [arrow + 2, end];
+    } else if (kind === "del") old = mark;
+    else if (kind === "ins") neu = mark;
   } else if (!src.startsWith(">>", start + 1)) return null;
   const comments: [number, number][] = [];
   while (src.startsWith("{>>", pos)) {
@@ -27,8 +50,11 @@ export function scanThread(src: string, start: number, max: number): { mark: [nu
     if (end === -1 || end + 3 > max) break;
     comments.push([pos + 3, end]); pos = end + 3;
   }
-  return mark || comments.length ? { mark, comments, end: pos } : null;
+  return mark || comments.length ? { mark, kind, old, neu, comments, end: pos } : null;
 }
+
+/** The verb a suggestion's card shows after its first author. */
+export const VERB: Record<string, string> = { ins: "suggests inserting", del: "suggests deleting", sub: "suggests a replacement" };
 
 // ---------- threads on a whole block ----------
 // A display takes threads after its closing $$, a ::: block on its opening line, a figure after its
@@ -55,7 +81,7 @@ export function blockSuffix(s: string): { label?: string; threads: string[] } | 
 /** A ::: line's parameters without the threads at their end (a label among them stays). */
 export function splitThreads(info: string): { info: string; threads: string[] } {
   for (let k = info.indexOf("{>>"); k !== -1; k = info.indexOf("{>>", k + 1)) {
-    if (/(==|<<)\}$/.test(info.slice(0, k))) continue;   // the comment of a highlight, or a reply
+    if (/(==|\+\+|--|~~|<<)\}$/.test(info.slice(0, k))) continue;   // the comment of a highlight or suggestion, or a reply
     const s = blockSuffix(info.slice(k));
     if (s?.threads.length) return { info: info.slice(0, k).trimEnd() + (s.label ? ` {#${s.label}}` : ""), threads: s.threads };
   }
@@ -156,30 +182,44 @@ function commentRule(state: any, silent: boolean): boolean {
   const src: string = state.src, start: number = state.pos, max: number = state.posMax;
   const found = scanThread(src, start, max);
   if (!found) return false;
-  const { mark, comments, end: pos } = found;
+  const { mark, kind, old, neu, comments, end: pos } = found;
+  const inner = (a: number, b: number) => { state.pos = a; state.posMax = b; state.md.inline.tokenize(state); };
   if (!silent && (state.env?.mdplus as Ctx | undefined)?.settings.comments === "hide") {
-    // comments: hide gives a clean page: the highlighted text stays, as plain text.
-    if (mark) { state.pos = mark[0]; state.posMax = mark[1]; state.md.inline.tokenize(state); }
+    // comments: hide gives a clean page: the highlighted text stays, as plain text, and suggestions
+    // show the text as written (as if rejected): a deletion's or substitution's old text, no insertion.
+    const keep = kind === "hl" ? mark : old;
+    if (keep) inner(keep[0], keep[1]);
   } else if (!silent) {
-    const inner = (a: number, b: number) => { state.pos = a; state.posMax = b; state.md.inline.tokenize(state); };
     const by = comments.map(([a, b]) => AUTHOR.exec(src.slice(a, b)));
+    const sg = kind && kind !== "hl";
     const open = state.push("mdplus_cm_open", "mark", 1);
-    open.attrSet("class", mark ? "cm" : "cm cm-point");
+    open.attrSet("class", mark ? (sg ? "cm sg" : "cm") : "cm cm-point");
+    if (sg) open.attrSet("data-k", kind!);
     if (by[0]) open.attrSet("data-a", String(hue(by[0][1])));   // the highlight takes its thread's author colour
-    if (mark) inner(mark[0], mark[1]);
+    if (kind === "hl") inner(mark![0], mark![1]);
+    // A suggestion: the old text struck, the new text underlined.
+    for (const [part, tag, cls] of [[old, "del", "sg-old"], [neu, "ins", "sg-new"]] as const) {
+      if (!part) continue;
+      state.push(`mdplus_cm_${tag}_open`, tag, 1).attrSet("class", cls);
+      inner(part[0], part[1]);
+      state.push(`mdplus_cm_${tag}_close`, tag, -1);
+    }
     state.push("mdplus_cm_close", "mark", -1);
     if (comments.length) {
       const thread = state.push("mdplus_cm_thread_open", "span", 1);
-      thread.attrSet("class", "cm-thread");
+      thread.attrSet("class", sg ? "cm-thread sg-thread" : "cm-thread");
       if (by[0]) thread.attrSet("data-a", String(hue(by[0][1])));
+      const text = (r: [number, number] | null) => (r ? src.slice(r[0], r[1]) : "");
       thread.meta = {
-        mark: open, pos: start, anchor: mark ? src.slice(mark[0], mark[1]) : "", head: src.slice(start, pos).split("\n")[0],
+        mark: open, pos: start, anchor: kind === "hl" ? text(mark) : sg ? text(old) || text(neu) : "", head: src.slice(start, pos).split("\n")[0],
+        sg: sg ? { kind, old: text(old), new: text(neu) } : undefined,
         comments: comments.map(([a, b], i) => ({ by: by[i]?.[1] ?? "", text: src.slice(a + (by[i]?.[0].length ?? 0), b).trim().replace(/\s+/g, " ") })),
       };
       comments.forEach(([a, b], i) => {
         const c = state.push("mdplus_cm_c_open", "span", 1);
         c.attrSet("class", "cm-c");
         if (by[i]) { c.attrSet("data-a", String(hue(by[i]![1]))); c.meta = { by: by[i]![1] }; }
+        if (sg && i === 0) c.meta = { ...c.meta, verb: VERB[kind!] };   // "awni suggests a replacement"
         // serve: the comment's source, for Edit on the page (the card shows it rendered).
         if ((state.env?.mdplus as Ctx | undefined)?.sourceMap) c.attrSet("data-src", thread.meta.comments[i].text);
         inner(a + (by[i]?.[0].length ?? 0), b);
@@ -208,11 +248,11 @@ function below(state: any) {
     for (let k = 0, on = false; k < kids!.length; k++) {
       if (kids![k].type === "mdplus_cm_thread_open") {
         on = true;
-        const { pos, anchor, head, comments, mark } = kids![k].meta;
+        const { pos, anchor, head, comments, mark, sg } = kids![k].meta;
         let m = i;   // a table cell's text has no line of its own: its row has
         while (m > 0 && !tokens[m].map) m--;
         const line = (tokens[m].map?.[0] ?? 0) + tokens[i].content.slice(0, pos).split("\n").length;
-        ctx?.threads.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, token: kids![k], mark: onBlock >= 0 ? null : mark, block: onBlock >= 0 ? tokens[onBlock] : null } as any);
+        ctx?.threads.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, ...(sg ? { sg } : {}), token: kids![k], mark: onBlock >= 0 ? null : mark, block: onBlock >= 0 ? tokens[onBlock] : null } as any);
       }
       if (on) copy.push(kids![k]);
       if (kids![k].type === "mdplus_cm_thread_close") on = false;
@@ -263,8 +303,10 @@ export function commentsPlugin(md: MarkdownIt) {
   r.mdplus_cm_anchor_open = () => `<div class="cm-anchor">`;
   r.mdplus_cm_anchor_close = () => `</div>\n`;
   r.mdplus_cm_c_open = (tokens, idx, o, _env, self) => {
-    const by = tokens[idx].meta?.by;
-    return self.renderToken(tokens, idx, o) + (by ? `<b class="cm-by">${esc(by)}</b>` : "");
+    const { by, verb } = tokens[idx].meta ?? {};
+    // A suggestion's first comment names what it suggests after its author (alone, without one).
+    const v = verb ? `<span class="sg-verb">${by ? verb : verb[0].toUpperCase() + verb.slice(1)}</span>` : "";
+    return self.renderToken(tokens, idx, o) + (by || v ? `<b class="cm-by">${by ? esc(by) : ""}${by && v ? " " : ""}${v}</b>` : "");
   };
   r.mdplus_cm_below = (tokens, idx, o, env, self) =>
     `<div class="cm-below${tokens[idx].meta?.cell ? " cm-below-cell" : ""}${tokens[idx].meta?.block ? " cm-below-block" : ""}">${self.renderInline(tokens[idx].children ?? [], o, env)}</div>\n`;

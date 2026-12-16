@@ -95,6 +95,50 @@ test("comments: hide leaves the highlighted text and no trace of the comments", 
   assert.match(b.stdout, /<figure class="table" id="tab:r">\n<figcaption><span class="fig-label">Table 1\.<\/span> Results on the test set<\/figcaption>/);
 });
 
+test("comments: suggestions say what they change", () => {
+  const r = cli("comments", "test/golden/suggestions.md");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, [
+    'test/golden/suggestions.md:3: replace "is guaranteed to converge" → "converges"',
+    "  @claude: Shorter.",
+    'test/golden/suggestions.md:3: replace "$\\eta < 2/L$" → "$\\eta \\le 1/L$"',
+    "  @awni: The descent lemma needs $\\eta \\le 1/L$.",
+    "  @claude: Agreed.",
+    'test/golden/suggestions.md:5: delete "really "',
+    "  @claude",
+    'test/golden/suggestions.md:5: insert ", not only asymptotically"',
+    "  @claude: Make it explicit.",
+    'test/golden/suggestions.md:7: delete "unsigned"',
+    "  no author",
+    'test/golden/suggestions.md:9: replace "an *item*" → "a **point**"',
+    "  @awni: Stronger.",
+    'test/golden/suggestions.md:13: delete "cell"',
+    "  @awni: Empty it.",
+    "",
+  ].join("\n"));
+  assert.match(r.stderr, /7 threads \(7 suggestions\), 8 comments/);
+});
+
+test("comments: hide shows suggestions as written (as if rejected)", () => {
+  const r = cli("render", "test/golden/suggestions.md", "--set", "comments=hide", "-o", "-");
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /<(mark|del|ins)\b|converges<|not only asymptotically|final|a <strong>point/);
+  assert.match(r.stdout, /<h2 id="a-draft-heading">A draft heading<\/h2>/);
+  assert.match(r.stdout, /Gradient descent is guaranteed to converge for any step size/);
+  assert.match(r.stdout, /The bound really holds for every/);
+  assert.match(r.stdout, /A suggestion , one unsigned, and/);
+});
+
+test("render: a page whose only threads are on suggestions gets the comment layout and hover script", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-")), note = path.join(dir, "n.md");
+  fs.writeFileSync(note, "Text {~~old~>new~~}{>>@claude: Why not?<<} here.\n");
+  const r = cli("render", note, "-o", "-");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /class="layout[^"]* has-cm"/);
+  assert.match(r.stdout, /mark\.sg del/);           // comments.css
+  assert.match(r.stdout, /Clicking a highlight pins/);   // comments-hover.js
+});
+
 test("render: a page whose only threads are on whole blocks gets the comment styles and layout", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-")), note = path.join(dir, "n.md");
   fs.writeFileSync(note, "Text.\n\n$$ x $$ {>>@awni: Why?<<}\n");

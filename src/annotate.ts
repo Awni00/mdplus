@@ -91,8 +91,9 @@ function add(src: string, e: Extract<Edit, { op: "add" }>, c: string): { src: st
     const want = (e.frac ?? 0) * block.length;
     const hit = hits.sort((x, y) => Math.abs(x[0] - want) - Math.abs(y[0] - want))[0];
     if (hit) {
-      const marks = (s: string) => s.split("{==").length - s.split("==}").length + s.split("{>>").length - s.split("<<}").length;
-      if (marks(block.slice(0, hit[0])) > 0 || /\{==|==\}|\{>>|<<\}/.test(block.slice(hit[0], hit[1]))) fail("the selection overlaps an existing comment: reply to that thread instead");
+      // Inside or across a highlight, a suggestion or a comment: open marks before it, or a marker in it.
+      const marks = (s: string) => (s.match(/\{(==|\+\+|--|~~|>>)/g) ?? []).length - (s.match(/(==|\+\+|--|~~|<<)\}/g) ?? []).length;
+      if (marks(block.slice(0, hit[0])) > 0 || /\{(==|\+\+|--|~~|>>)|(==|\+\+|--|~~|<<)\}/.test(block.slice(hit[0], hit[1]))) fail("the selection overlaps an existing comment: reply to that thread instead");
       // Take in emphasis or code markers around the selection when that keeps the markup whole.
       let s = hit[0], t = hit[1];
       while (s > 0 && "*_~`".includes(block[s - 1])) s--;
@@ -144,6 +145,7 @@ export function applyEdit(src: string, threads: Thread[], e: Edit, author: strin
     if (t.comments.length > 1) return { src: src.slice(0, a - 3) + src.slice(b + 3), exact: true };
   }
   if (e.op === "resolve" || e.op === "delete") {
+    if (t.kind && t.kind !== "hl") fail("a suggestion is accepted or rejected, not resolved");   // (Accept and Reject: next)
     // A thread without a highlight between a space and a space or the line end takes that space with it.
     const tidy = !t.mark && src[t.start - 1] === " " && /^( |\n|$)/.test(src.slice(t.end, t.end + 1)) ? 1 : 0;
     return { src: src.slice(0, t.start - tidy) + (t.mark ? src.slice(t.mark[0], t.mark[1]) : "") + src.slice(t.end), exact: true };

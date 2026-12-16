@@ -126,8 +126,17 @@ function figuresAndTasks(state: any) {
 
 // ---------- numbering ----------
 
-const plain = (inline: any): string =>
-  (inline?.children ?? []).map((c: any) => (c.type === "text" || c.type === "code_inline" ? c.content : c.type.startsWith("mdplus_math") ? c.content : c.children ? plain(c) : "")).join("");
+/** A heading's text for its id: as written, without comments or a suggestion's new text (the text
+ *  `comments: hide` shows), so an id does not change with a comment. */
+function plain(inline: any): string {
+  let out = "", skip = 0;
+  for (const c of inline?.children ?? []) {
+    if (/^mdplus_cm_(thread|ins)_open$/.test(c.type)) skip++;
+    else if (/^mdplus_cm_(thread|ins)_close$/.test(c.type)) skip--;
+    else if (!skip) out += c.type === "text" || c.type === "code_inline" || c.type.startsWith("mdplus_math") ? c.content : c.children ? plain(c) : "";
+  }
+  return out;
+}
 const slug = (s: string) => s.toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-") || "section";
 
 function numbering(state: any) {

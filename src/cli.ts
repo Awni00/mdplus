@@ -90,18 +90,23 @@ async function main(argv: string[]): Promise<number> {
   }
   if (cmd === "comments") {
     if (!files.length) throw new Error("comments needs files or folders");
-    let threads = 0, comments = 0;
+    let threads = 0, comments = 0, suggestions = 0;
+    // Quoted as in the source (not JSON: "$\\eta$" would not be found there).
+    const q = (s: string) => `"${s.replace(/\s+/g, " ")}"`;
     for (const f of files.flatMap(mdFiles)) {
       const file = path.resolve(f);
       // Listed even where the settings hide them from the page.
       const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, set: [...(opts.set ?? []), "comments=show"], images: "check", fragment: true });
       for (const t of r.threads) {
-        console.log(`${rel(file)}:${t.line}: ${t.anchor ? JSON.stringify(t.anchor.replace(/\s+/g, " ")) : "(point)"}`);
-        for (const c of t.comments) console.log(`  ${c.by ? `@${c.by}: ` : ""}${c.text}`);
-        threads++; comments += t.comments.length;
+        // A suggestion says what it changes: replace "old" → "new", delete "old", insert "new".
+        const what = t.sg ? (t.sg.kind === "sub" ? `replace ${q(t.sg.old)} → ${q(t.sg.new)}` : t.sg.kind === "del" ? `delete ${q(t.sg.old)}` : `insert ${q(t.sg.new)}`)
+          : t.anchor ? JSON.stringify(t.anchor.replace(/\s+/g, " ")) : "(point)";
+        console.log(`${rel(file)}:${t.line}: ${what}`);
+        for (const c of t.comments) console.log(`  ${c.by ? `@${c.by}${c.text ? ": " : ""}` : ""}${c.text}`);   // an empty signed comment: just the name
+        threads++; comments += t.comments.length; if (t.sg) suggestions++;
       }
     }
-    console.error(`${threads} thread${threads === 1 ? "" : "s"}, ${comments} comment${comments === 1 ? "" : "s"}`);
+    console.error(`${threads} thread${threads === 1 ? "" : "s"}${suggestions ? ` (${suggestions} suggestion${suggestions === 1 ? "" : "s"})` : ""}, ${comments} comment${comments === 1 ? "" : "s"}`);
     return 0;
   }
   if (cmd === "config") {

@@ -43,10 +43,13 @@
     ".cm-acts{position:absolute;left:0.7rem;right:0.7rem;bottom:0.45rem;display:flex;gap:2px;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--rule) 70%,transparent)}",
     ".cm-acts .cm-btn:first-child{margin-left:-4px}",
     // A comment's Edit and Delete: at the right of its name row, while it is pointed at.
-    ".cm-thread[data-t] .cm-by{display:flex;align-items:center;gap:6px}",
+    ".cm-thread[data-t] .cm-by{display:flex;align-items:center;gap:6px;position:relative}",
     // (A comment without a name row has them at the right of its first line, which its text goes around.)
     ".cm-cacts{display:inline-flex;gap:1px;opacity:0;transition:opacity .12s}",
     ".cm-by>.cm-cacts{margin:-2px 0 -2px auto}",
+    // (On a suggestion's card, over the row's right end on the card's colour, so they take no room
+    // from "suggests a replacement" in a narrow card.)
+    ".sg-thread .cm-by>.cm-cacts{position:absolute;right:0;top:50%;translate:0 -50%;margin:0;padding-left:4px;background:var(--cm-card,var(--bg));box-shadow:-10px 0 8px -4px var(--cm-card,var(--bg))}",
     ".cm-c>.cm-cacts{float:right;margin:0 -4px 0 6px}",
     ".cm-c:hover>.cm-cacts,.cm-c:hover>.cm-by>.cm-cacts,.cm-cacts:focus-within,.cm-c.cm-busy .cm-cacts{opacity:1}",
     // Both: small labelled buttons.
@@ -54,6 +57,8 @@
     ".cm-cacts .cm-btn{height:18px;padding:0 5px 0 4px}",
     ".cm-acts .cm-btn svg,.cm-cacts .cm-btn svg{width:12px;height:12px}",
     ".cm-acts .cm-btn[data-act=resolve]:hover,.cm-acts .cm-btn.sure{color:var(--cmu-ok);background:color-mix(in srgb,var(--cmu-ok) 12%,var(--bg))}",
+    // A suggestion is not resolved but accepted or rejected (Accept and Reject: next phase).
+    ".sg-thread .cm-acts .cm-btn[data-act=resolve]{display:none}",
     ".cm-cacts .cm-btn[data-act=delete]:hover,.cm-cacts .cm-btn.sure{color:var(--c-caution);background:color-mix(in srgb,var(--c-caution) 12%,var(--bg))}",
     "#cm-toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;max-width:min(34rem,92vw);padding:8px 13px;border-radius:10px;background:var(--fg);color:var(--bg);font:12.5px/1.45 var(--font-ui);box-shadow:var(--cmu-shadow);animation:cm-pop .16s ease-out}",
     "::highlight(mdplus-sel){background:var(--cm-hl-on,#f5d76eb8)}",

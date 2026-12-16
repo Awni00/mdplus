@@ -16,6 +16,26 @@ mark.cm-point::before { content: ""; display: inline-block; width: 0.45em; heigh
 mark.cm-point:hover, mark.cm-point.cm-hot, mark.cm-point:has(+ .cm-thread:hover) { background: none; }
 mark.cm-point:hover::before, mark.cm-point.cm-hot::before, mark.cm-point:has(+ .cm-thread:hover)::before { box-shadow: 0 0 0 3px var(--cm-hl-on); }
 
+/* Suggested edits as tracked changes: the old text struck in red, the new text underlined in green,
+   both inline. The <mark> (which pointing and pinning use, as for a highlight) draws nothing itself.
+   KaTeX boxes are inline-blocks, which text-decoration does not reach: their lines are drawn. */
+mark.cm.sg { background: none; padding: 0; }
+mark.sg :is(del, ins) { border-radius: 2px; text-decoration-skip-ink: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.12s; }
+mark.sg del { color: var(--c-caution); text-decoration: line-through 1.5px; background: color-mix(in srgb, var(--c-caution) 9%, transparent); }
+mark.sg ins { color: var(--c-tip); text-decoration: underline 1.5px; text-underline-offset: 3px; background: color-mix(in srgb, var(--c-tip) 11%, transparent); }
+mark.sg del + ins { margin-left: 0.3em; }
+mark.sg :is(del, ins) .katex { color: inherit; }
+mark.sg del .katex { background: linear-gradient(currentColor, currentColor) 0 58% / 100% 1.5px no-repeat; }
+mark.sg ins .katex { box-shadow: inset 0 -1.5px currentColor; }
+mark.sg:hover del, mark.sg.cm-hot del, mark.sg:has(+ .cm-thread:hover) del { background: color-mix(in srgb, var(--c-caution) 22%, transparent); }
+mark.sg:hover ins, mark.sg.cm-hot ins, mark.sg:has(+ .cm-thread:hover) ins { background: color-mix(in srgb, var(--c-tip) 26%, transparent); }
+main:has(.cm-hot) mark.sg:not(.cm-hot) :is(del, ins) { background: none; }
+.sg-verb { font-weight: 500; letter-spacing: 0.02em; color: var(--muted); }
+/* Copies elsewhere (ToC entries, tooltips) show the text as written. */
+:is(.toc, .mdplus-tip) mark.sg ins { display: none; }
+:is(.toc, .mdplus-tip) mark.sg del { color: inherit; text-decoration: none; background: none; }
+:is(.toc, .mdplus-tip) mark.sg del .katex { background: none; }
+
 /* One colour per author (data-a, from the name); comments without an author are neutral. A highlight
    and its card take the colour of the thread's first author; one without an author keeps the amber. */
 :where(.cm-thread, .cm-c, mark.cm-point) { --cm-c: var(--muted); }
@@ -29,7 +49,7 @@ mark.cm[data-a], .env.cm-on[data-a] > :is(p, summary):first-child > .env-head {
 .cm-thread {
   display: var(--cm-inline, none); float: right; clear: right; width: var(--cm-w);
   margin: 0 calc(-1 * (var(--cm-w) + var(--cm-gap) + var(--cm-x, 0px))) 0.5rem 0; padding: 0.5rem 0.7rem 0.55rem;
-  border-left: 3px solid var(--cm-c); border-radius: 2px 8px 8px 2px; background: color-mix(in srgb, var(--cm-c) 8%, var(--bg));
+  border-left: 3px solid var(--cm-c); border-radius: 2px 8px 8px 2px; --cm-card: color-mix(in srgb, var(--cm-c) 8%, var(--bg)); background: var(--cm-card);
   font: 400 0.8125rem/1.45 var(--font-ui); color: var(--fg); text-align: left; text-indent: 0; letter-spacing: normal; text-transform: none; white-space: normal;
   position: relative; transition: box-shadow 0.15s, transform 0.18s, opacity 0.18s, translate 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
@@ -100,6 +120,7 @@ blockquote { --cm-x: 1rem; }
 }
 @media print {
   mark.cm { background: none; border-bottom: 1px solid var(--muted); } .cm-thread { box-shadow: none; break-inside: avoid; }
+  mark.cm.sg { border-bottom: 0; } mark.sg :is(del, ins) { background: none; }
   .math-display.cm-on { background: none; box-shadow: inset 2px 0 0 var(--muted); }
   .env.cm-on .env-head, figure.cm-on .fig-label { background: none; border-bottom: 1px solid var(--muted); }
 }
