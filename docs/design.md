@@ -125,7 +125,9 @@ Plain GitHub Markdown stays valid. Additions:
   - Clicking a highlight (or a display, or a `:::` block's head) pins its thread: it stays lit
     until Esc or a click elsewhere, and the cards in the margin slide together until its card is
     level with it, so a card pushed down by its neighbours can be read and answered. A new drawing
-    of the page keeps the pin while its thread is there. Narrow pages have no margin and no slide.
+    of the page keeps the pin while its thread is there. Clicking a card in the margin pins its
+    thread the other way round: the card stays under the pointer and the page scrolls with the
+    slide, so the highlight comes level with the card. Narrow pages have no margin and no slide.
   - **On a whole block.** A display takes threads after its closing `$$`, a `:::` block on its
     opening line, a figure after its image, a table at the end of its caption line, in any order
     with the label; each `{>>...<<}` run is a thread:
