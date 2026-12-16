@@ -152,6 +152,13 @@ test("render: forward references and macro defs in front matter", () => {
   assert.match(r.html, /<a class="ref" href="#thm:x" data-tip>Theorem 1<\/a>/);
 });
 
+test("render: typography makes quotes, dashes and ... only; (c), (r), 1..n and +- stay as typed", () => {
+  const { html } = render('Options (a), (b), (c), (r), (tm); 1..n; a +- b; wait,, what?????\n\n"Q" x -- y x---y a...b `a -- b...`\n\nText {==here==}{>>@me: Options (a), (b), (c).<<}\n', "", {});
+  assert.match(html, /<p>Options \(a\), \(b\), \(c\), \(r\), \(tm\); 1\.\.n; a \+- b; wait,, what\?\?\?\?\?<\/p>/);
+  assert.match(html, /<p>“Q” x – y x—y a…b <code>a -- b\.\.\.<\/code><\/p>/);
+  assert.match(html, /<b class="cm-by">me<\/b>Options \(a\), \(b\), \(c\)\.</);
+});
+
 test("proofs: + and - fold; proofs.fold sets the default; other kinds warn; bad values are errors", () => {
   const note = "::: proof\nP.\n:::\n";
   assert.match(render(note, "").html, /<div class="env env-proof">/);

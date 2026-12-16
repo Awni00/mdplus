@@ -82,10 +82,33 @@ export function mdplusPlugin(md: MarkdownIt, opts: { resolve?: (env: any, src: s
   };
 }
 
+// Typographic replacements, narrower than markdown-it's (close to Pandoc's `smart`): `---` and
+// `--` become dashes (markdown-it's guards: not `--flag` after a space) and `...` an ellipsis.
+// markdown-it's own rule also makes (c) ©, (r) ®, (tm) ™, +- ±, `1..n` `1…n`, and shortens `,,`
+// and runs of ? and !, which breaks inline lists like "(a), (b), (c)".
+function dashesAndEllipses(state: any) {
+  for (const block of state.tokens) {
+    if (block.type !== "inline") continue;
+    let autolink = 0;
+    for (const t of block.children ?? []) {
+      if (t.type === "link_open" && t.info === "auto") autolink++;
+      else if (t.type === "link_close" && t.info === "auto") autolink--;
+      else if (t.type === "text" && !autolink && /--|\.\.\./.test(t.content))
+        t.content = t.content
+          .replace(/\.\.\./g, "…")
+          .replace(/(^|[^-])---(?=[^-]|$)/gm, "$1—")
+          .replace(/(^|\s)--(?=\s|$)/gm, "$1–")
+          .replace(/(^|[^-\s])--(?=[^-\s]|$)/gm, "$1–");
+    }
+  }
+}
+
 let instance: MarkdownIt | null = null;
 export function markdown(): MarkdownIt {
   if (!instance) {
     instance = new MarkdownIt({ html: true, linkify: true, typographer: true, highlight });
+    // Here, not in mdplusPlugin: VS Code's built-in preview keeps its own settings.
+    instance.core.ruler.at("replacements", dashesAndEllipses);
     instance.use(mdplusPlugin);
   }
   return instance;

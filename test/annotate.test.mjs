@@ -21,6 +21,13 @@ test("annotate: text across a line break, typographic quotes and dashes", () => 
   assert.equal(add(src, [0, 2], [{ t: "“no” – twice, and" }]).src, '{=="no" -- twice,\nand==}{>>@awni: Why?<<} left.\n'.replace("{==", "He said {=="));
 });
 
+test("annotate: (c), 1..n and ... are found where they stand", () => {
+  assert.deepEqual(add("Options (a), (b), (c) here.\n", [0, 1], [{ t: "(b), (c)" }]),
+    { src: "Options (a), {==(b), (c)==}{>>@awni: Why?<<} here.\n", exact: true });
+  assert.deepEqual(add("Sum over 1..n, wait... ok\n", [0, 1], [{ t: "1..n, wait… ok" }]),
+    { src: "Sum over {==1..n, wait... ok==}{>>@awni: Why?<<}\n", exact: true });
+});
+
 test("annotate: math is matched by its TeX; emphasis markers are taken in", () => {
   const src = "A bound that holds for every $n \\ge 1$, with *no* assumption.\n";
   assert.equal(add(src, [0, 1], [{ t: "holds for every " }, { m: "n \\ge 1" }]).src,

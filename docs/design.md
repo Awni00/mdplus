@@ -149,6 +149,12 @@ Plain GitHub Markdown stays valid. Additions:
   - `comments: hide` (a setting like any other, e.g. `--set comments=hide`) renders a clean
     page for sharing: the comments are dropped and the highlighted text stays.
 - **Front matter (YAML):** `title`, `subtitle`, `date`, `author`, plus any config key as an override.
+- **Typography:** straight quotes become curly, `--` and `---` become dashes and `...` an
+  ellipsis, outside code and math (close to Pandoc's `smart`). Everything else stays as typed:
+  markdown-it's typographer would also make `(c)` ©, `(r)` ®, `(tm)` ™, `+-` ±, `1..n` `1…n`,
+  and shorten `,,` and runs of `?` and `!`, which breaks inline lists like "(a), (b), (c)" and
+  leaves page comments unable to find such text in the source. VS Code's built-in preview keeps
+  its own `markdown.preview.typographer` setting (off by default).
 
 ## Comments from the page
 
