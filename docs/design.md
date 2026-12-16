@@ -156,6 +156,13 @@ On a page shown by `mdplus serve`, selecting text offers a "Comment" button; a c
 "Reply" and "Resolve", and each comment in it "Edit" and "Delete". Each action is one edit of
 the note's source, after which the page updates like after any other save.
 
+- **Buttons.** Small labelled buttons, all in one style. "Reply" and "Resolve" sit in a footer
+  under the thread's last comment, always shown, next to where a reply appears; the card keeps
+  room for the footer in its padding, so cards are laid out (and a pinned one slid) at their full
+  height before the script adds the buttons. "Edit" and "Delete" are at the right of a comment's
+  name row while it is pointed at (a comment without a name has them at the right of its first
+  line). An earlier bar floating over the card's top edge covered the name row's buttons.
+
 - **Finding the place.** markdown-it records the source lines of a block, not positions inside
   it. The served page therefore carries each text block's lines (`data-l`), and a selection is
   sent as those lines plus its content in pieces: text as shown, math by its TeX, anything

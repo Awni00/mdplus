@@ -173,7 +173,7 @@ a bound that {==holds for every $n$==}{>>@you: Say "non-asymptotic"?<<}{>>@claud
   - on a page shown by `mdplus serve`, or in the VS Code preview panel: select text and press
     **Comment**, or point at a display, a figure, or a block's head or a table's caption for its **Comment**
     button; a card has
-    **Reply** and **Resolve**, and each comment **Edit** (your own) and **Delete**;
+    **Reply** and **Resolve** at its foot, and each comment **Edit** (your own) and **Delete** when pointed at;
   - in the VS Code editor: **mdplus: Add comment** (`Cmd+Alt+M` / `Ctrl+Alt+M`);
   - by typing it.
 - **Listed** by `mdplus comments note.md`, with file and line, which is how an agent finds what

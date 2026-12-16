@@ -36,21 +36,30 @@
     "#cm-pop .hint{margin-right:auto;display:inline-flex;gap:3px;align-items:center;font-size:11px;color:var(--muted)}",
     "#cm-pop kbd{font:500 10.5px/1 var(--font-ui);color:var(--muted);background:var(--cmu-field);border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:2px 4px}",
     "#cm-pop .err{margin:0 0 8px;color:var(--c-caution);font-size:12px}",
-    ".cm-thread[data-t]{position:relative}",
-    ".cm-acts{position:absolute;top:-13px;right:8px;display:flex;gap:1px;padding:2px;background:var(--bg);border:1px solid var(--rule);border-radius:8px;box-shadow:var(--cmu-shadow);opacity:0;transform:translateY(3px);pointer-events:none;transition:opacity .12s,transform .12s}",
-    ".cm-thread:hover>.cm-acts,.cm-acts:focus-within,.cm-thread.cm-busy>.cm-acts{opacity:1;transform:none;pointer-events:auto}",
-    ".cm-acts .cm-btn{height:22px;padding:0 7px 0 5px;font-size:11.5px}",
-    ".cm-acts .cm-btn[data-act=resolve]:hover,.cm-acts .cm-btn.sure{color:var(--cmu-ok);background:color-mix(in srgb,var(--cmu-ok) 12%,var(--bg))}",
-    ".cm-cacts{display:inline-flex;gap:1px;margin-left:5px;vertical-align:-3px;opacity:0;transition:opacity .12s}",
+    // A thread's Reply and Resolve: a footer, always there. The card keeps room for it in its padding,
+    // so its height is right before the footer is added (a new drawing of the page lays out the cards,
+    // and slides a pinned one, before this script adds the footers again).
+    ".cm-thread[data-t]{position:relative;padding-bottom:calc(0.45rem + 31px)}",
+    ".cm-acts{position:absolute;left:0.7rem;right:0.7rem;bottom:0.45rem;display:flex;gap:2px;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--rule) 70%,transparent)}",
+    ".cm-acts .cm-btn:first-child{margin-left:-4px}",
+    // A comment's Edit and Delete: at the right of its name row, while it is pointed at.
+    ".cm-thread[data-t] .cm-by{display:flex;align-items:center;gap:6px}",
+    // (A comment without a name row has them at the right of its first line, which its text goes around.)
+    ".cm-cacts{display:inline-flex;gap:1px;opacity:0;transition:opacity .12s}",
+    ".cm-by>.cm-cacts{margin:-2px 0 -2px auto}",
+    ".cm-c>.cm-cacts{float:right;margin:0 -4px 0 6px}",
     ".cm-c:hover>.cm-cacts,.cm-c:hover>.cm-by>.cm-cacts,.cm-cacts:focus-within,.cm-c.cm-busy .cm-cacts{opacity:1}",
-    ".cm-cacts .cm-btn{height:18px;min-width:18px;padding:0 3px;border-radius:5px;font-size:11px;font-weight:500;letter-spacing:0;color:var(--muted)}",
-    ".cm-cacts .cm-btn svg{width:12px;height:12px}",
+    // Both: small labelled buttons.
+    ".cm-acts .cm-btn,.cm-cacts .cm-btn{height:20px;padding:0 6px 0 4px;gap:4px;border-radius:5px;font:500 11px/1 var(--font-ui);letter-spacing:0;color:var(--muted)}",
+    ".cm-cacts .cm-btn{height:18px;padding:0 5px 0 4px}",
+    ".cm-acts .cm-btn svg,.cm-cacts .cm-btn svg{width:12px;height:12px}",
+    ".cm-acts .cm-btn[data-act=resolve]:hover,.cm-acts .cm-btn.sure{color:var(--cmu-ok);background:color-mix(in srgb,var(--cmu-ok) 12%,var(--bg))}",
     ".cm-cacts .cm-btn[data-act=delete]:hover,.cm-cacts .cm-btn.sure{color:var(--c-caution);background:color-mix(in srgb,var(--c-caution) 12%,var(--bg))}",
     "#cm-toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;max-width:min(34rem,92vw);padding:8px 13px;border-radius:10px;background:var(--fg);color:var(--bg);font:12.5px/1.45 var(--font-ui);box-shadow:var(--cmu-shadow);animation:cm-pop .16s ease-out}",
     "::highlight(mdplus-sel){background:var(--cm-hl-on,#f5d76eb8)}",
     "@keyframes cm-pop{from{opacity:0;translate:0 4px}}",
     "@media (prefers-reduced-motion:reduce){#cm-pill,#cm-blk,#cm-pop,#cm-toast{animation:none}.cm-btn,.cm-acts,.cm-cacts{transition:none}}",
-    "@media print{#cm-pill,#cm-blk,#cm-pop,#cm-toast,.cm-acts,.cm-cacts{display:none!important}}",
+    "@media print{#cm-pill,#cm-blk,#cm-pop,#cm-toast,.cm-acts,.cm-cacts{display:none!important}.cm-thread[data-t]{padding-bottom:0.55rem}}",
   ].join("\n");
   var style = document.createElement("style");
   style.textContent = css;
@@ -303,22 +312,28 @@
   });
   addEventListener("mdplus:update", hideBlockBtn);
 
-  // Reply and Resolve on a card, Edit and Delete on each comment; the buttons are added when the
-  // card or comment is first pointed at. Edit is offered on your own comments and unsigned ones.
+  // Reply and Resolve in each card's footer, Edit and Delete on each comment (shown while it is
+  // pointed at), added to every card now and after each new drawing of the page. Edit is offered on
+  // your own comments and unsigned ones.
   var me = String(E.author || "").replace(/[^\w.-]/g, "") || "me";
-  document.addEventListener("mouseover", function (e) {
-    var t = e.target.closest && e.target.closest(".cm-thread[data-t]");
-    if (!t) return;
-    if (!t.querySelector(":scope > .cm-acts")) t.appendChild(el("span", { class: "cm-acts" },
-      '<button class="cm-btn ghost" type="button" data-act="reply">' + I_REPLY + "Reply</button>" +
-      '<button class="cm-btn ghost" type="button" data-act="resolve" title="Removes the thread from the note; the highlighted text stays">' + I_CHECK + '<span class="cm-sure">Resolve</span></button>'));
-    var c = e.target.closest(".cm-c");
-    if (!c || c.parentElement !== t || c.querySelector(".cm-cacts")) return;
-    var by = nameOf(c), mine = !by || by === me;
-    (c.querySelector(":scope > .cm-by") || c).appendChild(el("span", { class: "cm-cacts" },
-      (mine ? '<button class="cm-btn ghost" type="button" data-act="edit" title="Edit" aria-label="Edit comment">' + I_EDIT + "</button>" : "") +
-      '<button class="cm-btn ghost" type="button" data-act="delete" title="Delete this comment" aria-label="Delete comment">' + I_TRASH + "</button>"));
-  });
+  function buttons() {
+    [].forEach.call(document.querySelectorAll("main .cm-thread[data-t]"), function (t) {
+      if (t.querySelector(":scope > .cm-acts")) return;
+      commentsOf(t).forEach(function (c) {
+        var by = nameOf(c), mine = !by || by === me;
+        var acts = el("span", { class: "cm-cacts" },
+          (mine ? '<button class="cm-btn ghost" type="button" data-act="edit" title="Edit this comment">' + I_EDIT + "Edit</button>" : "") +
+          '<button class="cm-btn ghost" type="button" data-act="delete" title="Delete this comment">' + I_TRASH + '<span class="cm-sure">Delete</span></button>');
+        var row = c.querySelector(":scope > .cm-by");
+        if (row) row.appendChild(acts); else c.insertBefore(acts, c.firstChild);
+      });
+      t.appendChild(el("span", { class: "cm-acts" },
+        '<button class="cm-btn ghost" type="button" data-act="reply">' + I_REPLY + "Reply</button>" +
+        '<button class="cm-btn ghost" type="button" data-act="resolve" title="Removes the thread from the note; the highlighted text stays">' + I_CHECK + '<span class="cm-sure">Resolve</span></button>'));
+    });
+  }
+  buttons();
+  addEventListener("mdplus:update", buttons);
   // A second click confirms what deletes from the note; the button says so for 3 seconds.
   function sure(b, text) {
     if (b.classList.contains("sure")) return true;

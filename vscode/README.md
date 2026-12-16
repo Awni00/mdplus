@@ -51,8 +51,8 @@ no selection it inserts a comment at the cursor. The name comes from the `mdplus
 setting, or your user name.
 
 In the mdplus preview panel you can also comment on the page itself, as on a page shown by
-`mdplus serve`: select text and press **Comment**; point at a card for **Reply** and
-**Resolve**, and at a comment for **Edit** (your own) and **Delete**. Each is an ordinary edit of the document, which you can undo and which is
+`mdplus serve`: select text and press **Comment**; **Reply** and **Resolve** are at the foot of
+each card, and **Edit** (your own) and **Delete** show when you point at a comment. Each is an ordinary edit of the document, which you can undo and which is
 written when you save.
 
 ## Conflicts with other preview extensions
