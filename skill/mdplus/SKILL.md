@@ -17,6 +17,7 @@ description: Write Markdown notes, plans and reports with math (project LaTeX ma
 - Citations (needs `bibliography:`): `@key` → "Author et al. (2025)", `[@key, p. 3]`, `[see @a; @b]`, `[-@key]` (year only). The list goes at the end, or where `::: references` is.
 - Callouts (Obsidian/GitHub): `> [!note] Title`, `> [!warning]-` (collapsed), `> [!tip]+` (open). Built in: note, tip, important, warning, caution; others come from the config.
 - Comments (CriticMarkup), shown as cards in the margin: `{==highlighted text==}{>>@name: comment<<}`, or `{>>@name: comment<<}` alone at a point. Reply by appending another `{>>@name: ...<<}` directly after the last one; Markdown and math work inside. The highlight stays within one paragraph. A thread on a whole display goes after its closing `$$` (`$$ {#eq:a} {>>@name: ...<<}`), on a whole `:::` block at the end of its opening line, on a whole figure after its image (`![Caption](a.png){#fig:a} {>>@name: ...<<}`), on a whole table at the end of its caption line; never put CriticMarkup inside math.
+- Suggested edits (CriticMarkup), shown as tracked changes (old struck, new underlined) with a card: `{~~old~>new~~}`, `{--old--}`, `{++new++}`, each followed by its signed thread `{>>@name: reason<<}` (`{>>@name:<<}` when there is no reason). Within one paragraph; a formula is replaced whole (`{~~$a$~>$b$~~}`); not inside another mark or in a display.
 - Front matter: `title`, `subtitle`, `author`, `date`, and any setting below. Without a `title`, a leading `# Heading` is the title.
 - Footnotes `[^1]`, task lists `- [ ]`, tables, `<details>`, fenced code with a language.
 
@@ -26,7 +27,7 @@ description: Write Markdown notes, plans and reports with math (project LaTeX ma
 mdplus check note.md               # KaTeX errors, unknown macros, missing images, undefined refs/citations; exit 1 on errors
 mdplus render note.md -o out.html  # one self-contained page (default: note.html next to the note)
 mdplus serve note.md               # live preview, updates in place on save; prints the URL; the user can comment on the page
-mdplus comments note.md            # comment threads with their source lines (files or folders)
+mdplus comments note.md            # comment threads and suggestions with their source lines (files or folders)
 mdplus config note.md              # settings that apply and where each comes from
 ```
 
@@ -58,15 +59,19 @@ scopes: [{ paths: ['.tasks/**'], toc: false }]
    - live: run `mdplus serve note.md` in the background and open the printed URL in the browser pane (`preview_start` with `url`); edits then appear in place.
 4. Never write the HTML into the user's project unless asked.
 
-## Comments: discussing a note with the user
+## Comments and suggestions: discussing a note with the user
 
-Comments are how you and the user talk about a specific place in a note. They live in the source, so read and write them there.
+Comments are how you and the user talk about a specific place in a note; suggestions propose a change to it. Both live in the source, so read and write them there.
 
-- The user comments in the source, on the `mdplus serve` page or in the VS Code preview panel (select text → Comment; Reply and Resolve at the foot of a card; Edit and Delete on a comment), which all write the same syntax into the note. Re-read the note before editing it: the page may have changed it.
-- Read: `mdplus comments note.md` prints each thread as `file:line: "highlighted text"` followed by its comments. Run it when you open a note the user has reviewed.
+- The user comments in the source, on the `mdplus serve` page or in the VS Code preview panel (select text → Comment or Suggest; Reply and Resolve at the foot of a card, Accept and Reject on a suggestion's; Edit and Delete on a comment), which all write the same syntax into the note. Re-read the note before editing it: the page may have changed it.
+- Read: `mdplus comments note.md` prints each thread as `file:line: "highlighted text"`, or for a suggestion `replace "old" → "new"`, `delete "old"` or `insert "new"`, followed by its comments. Run it when you open a note the user has reviewed.
 - Reply: append `{>>@claude: ...<<}` directly after the last comment of the thread, with no space between. Sign every comment `@claude:`.
 - Ask or flag: wrap the exact words in `{==...==}` and add your comment after it; use a comment alone at a point when no words fit. On an equation, a theorem-like block, a figure or a table, put the thread at the end of the closing `$$` line, the opening `:::` line, the image line or the caption line, separated by a space (`mdplus comments` names the block, e.g. `"(1) $$f(x) = …$$"`, `"Theorem 2 (Title)"` or `"Figure 3 (Caption)"`). Keep comments short; longer discussion belongs in the chat or the note itself.
 - Act: when a comment asks for a change, make the change in the text and reply in the thread saying what you did. Do not delete the user's comments or resolve threads unless they ask: resolving means deleting the `{>>...<<}` comments and unwrapping `{==text==}` back to `text`.
+- Suggest instead of editing when the change is the user's to decide: their wording or claims, a note they are reviewing, or when they ask for suggestions. Write `{~~old~>new~~}{>>@claude: why<<}` in place (a deletion `{--old--}`, an insertion `{++new++}`), with `{>>@claude:<<}` when the reason is obvious. Edit directly when asked to make the change, and in your own drafts.
+- Keep a suggestion small and exact: one change per mark, a phrase or a sentence, with the words it does not change left outside (`is {~~guaranteed~>sure~~} to converge`, not the whole clause). Several independent changes are several suggestions, each with its own thread.
+- Never accept or reject your own suggestions: the user does, with the card's Accept and Reject. When the user asks you to act on suggestions: accepting replaces the mark and its whole thread with the new text, rejecting with the old. Reply in a suggestion's thread like in any other.
+- Not inside a highlight or another suggestion, no CriticMarkup in the new text, no blank line in it, nothing inside math. `mdplus check` warns on a mark that is not closed in its paragraph and on `{~~…~~}` without `~>`.
 
 ## Math notes and task documents
 

@@ -49,7 +49,7 @@ Further rules:
 
 | | Contents |
 |---|---|
-| **v1 (single documents)** | GitHub Markdown; callouts (Obsidian syntax); math with LaTeX macros from `.sty` files; front-matter title block; ToC; section numbering; theorem-like blocks with labels and cross-references (`sec`, `thm`, `eq`, `fig`, ...); figures and tables with captions; citations from `.bib` (two styles); hover tips for references and citations; footnotes; comments (CriticMarkup); code highlighting; themes (light/dark toggle, print CSS); commands `render`, `serve`, `check`, `comments`, `config`; VS Code extension; an agent skill |
+| **v1 (single documents)** | GitHub Markdown; callouts (Obsidian syntax); math with LaTeX macros from `.sty` files; front-matter title block; ToC; section numbering; theorem-like blocks with labels and cross-references (`sec`, `thm`, `eq`, `fig`, ...); figures and tables with captions; citations from `.bib` (two styles); hover tips for references and citations; footnotes; comments and suggested edits (CriticMarkup); code highlighting; themes (light/dark toggle, print CSS); commands `render`, `serve`, `check`, `comments`, `config`; VS Code extension; an agent skill |
 | **Possible later** | Interactive figures and simple built-in charts; data includes; wide and margin figures; tabsets; mermaid; a multi-page site from a folder; wiki links and backlinks |
 | **Non-goals** | Code execution; LaTeX, Word or PDF output (beyond printing the page); slides |
 
@@ -148,6 +148,29 @@ Plain GitHub Markdown stays valid. Additions:
   - Each author gets one of five colours, chosen from the name.
   - `comments: hide` (a setting like any other, e.g. `--set comments=hide`) renders a clean
     page for sharing: the comments are dropped and the highlighted text stays.
+- **Suggested edits:** the other CriticMarkup marks, so an agent or a reviewer can propose a
+  change that the author takes or leaves, instead of making it.
+  ```markdown
+  gradient descent {~~is guaranteed to converge~>converges~~}{>>@claude: Shorter.<<}
+  the bound {--really --}{>>@claude:<<}holds{++ for every $n$++}{>>@awni: Make it explicit.<<}
+  ```
+  - `{~~old~>new~~}` replaces, `{--old--}` deletes, `{++new++}` inserts (`{~~old~>~~}` and
+    `{~~~>new~~}` count as a deletion and an insertion). A thread after one is its discussion, as
+    after a highlight; its first comment says who suggested it, empty (`{>>@name:<<}`) when no
+    reason is given, so every suggestion has an author and can be replied to.
+  - Shown as tracked changes: old text struck in red, new text underlined in green, in fixed
+    colours (the author's colour is on the card). Formulas get hand-drawn lines, since
+    text-decoration does not reach KaTeX's boxes. There is no diff in the card: the mark and the
+    card are linked by pointing and pinning, and the card says "name suggests a replacement",
+    "deleting" or "inserting". A suggestion without a thread has a card too ("Suggests
+    inserting"), so hand-written or imported CriticMarkup can be reviewed.
+  - The marks are claimed by the inline rule before strikethrough (`~~`) and the dash typography
+    (`{--`) can touch them. A mark inside a comment's text or inside another mark is drawn
+    without a card of its own.
+  - `comments: hide` shows the text as written, as if every suggestion were rejected.
+    `mdplus comments` prints `replace "old" → "new"`, `delete "old"` or `insert "new"` (source
+    text), then the thread. `mdplus check` warns on a `{++`, `{--` or `{~~` not closed in its
+    paragraph (a suggestion cannot cross a blank line) and on `{~~…~~}` without `~>`.
 - **Front matter (YAML):** `title`, `subtitle`, `date`, `author`, plus any config key as an override.
 - **Typography:** straight quotes become curly, `--` and `---` become dashes and `...` an
   ellipsis, outside code and math (close to Pandoc's `smart`). Everything else stays as typed:
@@ -158,8 +181,9 @@ Plain GitHub Markdown stays valid. Additions:
 
 ## Comments from the page
 
-On a page shown by `mdplus serve`, selecting text offers a "Comment" button; a card offers
-"Reply" and "Resolve", and each comment in it "Edit" and "Delete". Each action is one edit of
+On a page shown by `mdplus serve`, selecting text offers "Comment" and "Suggest"; a card offers
+"Reply" and "Resolve" ("Accept", "Reject" and "Reply" on a suggestion), and each comment in it
+"Edit" and "Delete". Each action is one edit of
 the note's source, after which the page updates like after any other save.
 
 - **Buttons.** Small labelled buttons, all in one style. "Reply" and "Resolve" sit in a footer
@@ -201,6 +225,25 @@ the note's source, after which the page updates like after any other save.
     from, so it never overwrites a change made meanwhile.
   - Requests need a random token that only the served page holds, so other web pages cannot
     post edits to the local server.
+- **Suggest.** The selection's pill has two halves, "Comment" and "Suggest". Suggest asks the
+  host for the selection's source (one request that writes nothing) and opens a composer with
+  it, in a monospace field to edit, and an optional reason. A partly selected formula is taken
+  whole. The server finds the selection again, checks it is still the text the composer started
+  from, and writes the narrowest mark: the words shared at both ends of the old and new text
+  stay outside (`is {~~guaranteed~>sure~~} to converge`), cutting whole tokens (a formula, a code
+  span or a link is one) and none at all when a half would cut through emphasis or code; an
+  empty replacement is a deletion, added words an insertion. It refuses new text with
+  CriticMarkup, a blank line, a line that would start a block, a line break in a heading, or an
+  odd backtick or `$` (which would pair with one elsewhere in the paragraph and swallow the mark);
+  Suggest is off for a selection across blocks or in a display.
+- **Accept and Reject** replace a suggestion and its whole thread with the new text or the old,
+  in one click (no second click: the change shows in the text at once, and git keeps the
+  history); a space left doubled, or before punctuation, goes too. A suggestion's card has
+  Accept, Reject and Reply in place of Reply and Resolve. Edit on your own suggestion reopens the
+  composer with its new text and reason, and writes the mark anew (it may narrow, or change
+  kind). Deleting its first comment clears the reason and keeps the name.
+- **In the editor**, "mdplus: Suggest change" wraps the selection as `{~~sel~>sel~~}{>>@you: <<}`
+  with the new half selected, or inserts `{++…++}` at the cursor.
 - **Author.** The name on comments is the user name, or `serve --author <name>`.
 - **Cost.** The script and its styles are part of `serve` only; a rendered file carries neither.
 

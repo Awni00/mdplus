@@ -138,6 +138,8 @@ By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
   the entry or the block.
 - **Callouts** in Obsidian/GitHub style, with custom kinds from the config.
 - **Comments** in CriticMarkup: `{==text==}{>>@you: a comment<<}` (see [Comments](#comments)).
+- **Suggested edits** in CriticMarkup: `{~~old~>new~~}`, `{--old--}`, `{++new++}`, shown as tracked
+  changes that you accept or reject on the page.
 - **Also:** figures and tables with captions, footnotes, task lists, a table of contents, and
   code highlighting.
 

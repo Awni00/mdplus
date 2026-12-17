@@ -47,12 +47,14 @@ To put the panel on VS Code's own preview shortcut, add this to `keybindings.jso
 Comments (`{==text==}{>>@name: comment<<}`) show in the built-in preview as a highlight with
 the thread on a card below the paragraph. **mdplus: Add comment** (`Cmd+Alt+M` / `Ctrl+Alt+M`,
 also in the editor's context menu) wraps the selection and puts the cursor in the comment; with
-no selection it inserts a comment at the cursor. The name comes from the `mdplus.author`
-setting, or your user name.
+no selection it inserts a comment at the cursor. **mdplus: Suggest change** (context menu) wraps
+the selection as a suggested edit, `{~~old~>new~~}{>>@name: <<}`, with the new half selected to type
+over; with no selection it inserts `{++…++}`. The name comes from the `mdplus.author` setting, or
+your user name.
 
 In the mdplus preview panel you can also comment on the page itself, as on a page shown by
-`mdplus serve`: select text and press **Comment**; **Reply** and **Resolve** are at the foot of
-each card, and **Edit** (your own) and **Delete** show when you point at a comment. Each is an ordinary edit of the document, which you can undo and which is
+`mdplus serve`: select text and press **Comment** or **Suggest**; **Reply** and **Resolve** are at
+the foot of each card (**Accept**, **Reject** and **Reply** on a suggestion), and **Edit** (your own) and **Delete** show when you point at a comment. Each is an ordinary edit of the document, which you can undo and which is
 written when you save.
 
 ## Conflicts with other preview extensions
