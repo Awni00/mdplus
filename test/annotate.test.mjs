@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { applyEdit, narrowest, render } from "../dist/index.js";
+import { applyEdit, render } from "../dist/index.js";
 
 const threadsOf = (src) => render(src, "", {}).threads;
 const add = (src, l, pieces, text = "Why?", frac = 0) => applyEdit(src, [], { op: "add", l, pieces, frac, text }, "awni");
@@ -117,6 +117,9 @@ const SUGGEST = [
   ["An *a b* item.\n", [{ t: "a b" }], "*a c*", "An {~~*a b*~>*a c*~~}{>>@awni:<<} item.\n"],
   ["## A draft heading {#sec:x}\n", [{ t: "draft" }], "final", "## A {~~draft~>final~~}{>>@awni:<<} heading {#sec:x}\n"],
   ["- In a list, an item continues.\n", [{ t: "an item" }], "a point", "- In a list, {~~an item~>a point~~}{>>@awni:<<} continues.\n"],
+  // A code span and a link are one word each: never cut.
+  ["Run `mdplus check note.md` now.\n", [{ t: "Run " }, { t: "mdplus check note.md" }], "Run `mdplus check a.md`", "Run {~~`mdplus check note.md`~>`mdplus check a.md`~~}{>>@awni:<<} now.\n"],
+  ["See [the guide](a.md) here.\n", [{ t: "See " }, { t: "the guide" }, { t: " here" }], "See [a guide](a.md) here", "See {~~[the guide](a.md)~>[a guide](a.md)~~}{>>@awni:<<} here.\n"],
   ["Two lines\nof text.\n", [{ t: "lines of" }], "lines\nand more of", "Two lines\n{++and more ++}{>>@awni:<<}of text.\n"],
 ];
 
@@ -166,17 +169,6 @@ test("annotate: revise writes a suggestion anew and keeps its thread", () => {
   assert.throws(() => rv(0, "is guaranteed to converge"), /unchanged/);
   const ft = threadsOf(fix);
   assert.equal(rv(0, "converges", "Shorter.", fix, ft), fix.replace("{>>unsigned<<}", "{>>Shorter.<<}"));
-});
-
-test("annotate: the composer's copy of narrowest is the server's", () => {
-  const js = fs.readFileSync(new URL("../assets/comments.js", import.meta.url), "utf8");
-  const code = /\/\/ <narrowest>([\s\S]*?)\/\/ <\/narrowest>/.exec(js);
-  assert.ok(code, "comments.js marks its copy with // <narrowest> … // </narrowest>");
-  const page = new Function(code[1] + "\nreturn narrowest;")();
-  const pairs = SUGGEST.map(([src, , text]) => [src.trim(), text]).concat([
-    ["a b c", "a x c"], ["*a b*", "*a c*"], ["`x y` z", "`x w` z"], ["[a link](u) here", "[a link](v) here"], ["$a + b$ c", "$a + c$ c"], ["one", "one two"], ["x", ""], ["", "y"],
-  ]);
-  for (const [a, b] of pairs) assert.deepEqual(page(a, b), narrowest(a, b), JSON.stringify([a, b]));
 });
 
 test("serve: the page posts comments with its token; stale pages and other callers are refused", async (t) => {

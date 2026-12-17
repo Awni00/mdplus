@@ -138,7 +138,6 @@ function addToBlock(src: string, e: Extract<Edit, { op: "add" }>, c: string): { 
 
 // ---------- suggested edits ----------
 
-// narrowest: kept in step with its copy in assets/comments.js (the composer's preview) by a test.
 /** The change from `a` to `b` without the words they share at both ends: `pre` + (old → neu) + `post`.
  *  Words are cut whole (a formula, a code span or a link is one word), and when a half would cut
  *  through emphasis or code, the whole texts are the change. */

@@ -40,18 +40,13 @@
     "#cm-pop .hint{margin-right:auto;display:inline-flex;gap:3px;align-items:center;font-size:11px;color:var(--muted)}",
     "#cm-pop kbd{font:500 10.5px/1 var(--font-ui);color:var(--muted);background:var(--cmu-field);border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:2px 4px}",
     "#cm-pop .err{margin:0 0 8px;color:var(--c-caution);font-size:12px}",
-    // The Suggest composer: the replacement (source), what the change will look like, the reason.
+    // The Suggest composer: the replacement (source) and the reason.
     "#cm-pop.sg-pop{width:min(24rem,calc(100vw - 24px))}",
     ".sg-pop .sg-lab{display:flex;align-items:baseline;gap:8px;margin:0 0 4px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--muted)}",
     ".sg-pop .sg-hint{margin-left:auto;font-weight:400;letter-spacing:0;color:color-mix(in srgb,var(--muted) 80%,transparent)}",
     "#cm-pop .sg-src{font:12.5px/1.5 var(--font-mono);min-height:2.2em}",
     "#cm-pop .sg-src::placeholder{font-family:var(--font-ui);font-style:italic;color:var(--c-caution);opacity:.7}",
     "#cm-pop .sg-why{min-height:2.2em}",
-    ".sg-prev{margin:-2px 0 8px}",
-    ".sg-line{display:block;padding:5px 8px;border-radius:7px;border:1px dashed var(--rule);font:12.5px/1.5 var(--font-mono);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}",
-    ".sg-line .ctx{color:var(--muted)}",
-    ".sg-line del{color:var(--c-caution);text-decoration:line-through 1.5px;background:color-mix(in srgb,var(--c-caution) 9%,transparent);border-radius:2px}",
-    ".sg-line ins{color:var(--c-tip);text-decoration:underline 1.5px;text-underline-offset:3px;background:color-mix(in srgb,var(--c-tip) 11%,transparent);border-radius:2px}",
     // A thread's Reply and Resolve: a footer, always there. The card keeps room for it in its padding,
     // so its height is right before the footer is added (a new drawing of the page lays out the cards,
     // and slides a pinned one, before this script adds the footers again).
@@ -119,29 +114,6 @@
     toastT = setTimeout(function () { t.remove(); }, 5000);
   }
 
-  // The change a suggestion makes, for the composer's preview: the server's rule (src/annotate.ts),
-  // copied; a test keeps the two the same.
-  // <narrowest>
-  function balanced(s) {
-    var t = s.replace(/`[^`]*`/g, "").replace(/\$\$?[^$]*\$\$?/g, "").replace(/\\./g, "").replace(/(?<=\w)_(?=\w)/g, "");
-    if (t.indexOf("`") >= 0 || t.indexOf("$") >= 0) return false;
-    var depth = 0, open = [], runs = t.match(/\*+|_+|~+/g) || [], i;
-    for (i = 0; i < t.length; i++) { if (t[i] === "[") depth++; else if (t[i] === "]" && --depth < 0) return false; }
-    for (i = 0; i < runs.length; i++) { if (open[open.length - 1] === runs[i]) open.pop(); else open.push(runs[i]); }
-    return depth === 0 && !open.length;
-  }
-  function narrowest(a, b) {
-    var tok = function (s) { return s.match(/\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\])+\$|\\\([\s\S]*?\\\)|`[^`]*`|!?\[[^\]]*\]\([^)]*\)|\s+|[^\s$`]+|[\s\S]/g) || []; };
-    var x = tok(a), y = tok(b), i = 0, j = 0;
-    while (i < x.length && i < y.length && x[i] === y[i]) i++;
-    while (j < x.length - i && j < y.length - i && x[x.length - 1 - j] === y[y.length - 1 - j]) j++;
-    var old = x.slice(i, x.length - j).join(""), neu = y.slice(i, y.length - j).join("");
-    if (!balanced(old) || !balanced(neu)) return { pre: "", old: a, neu: b, post: "" };
-    return { pre: x.slice(0, i).join(""), old: old, neu: neu, post: x.slice(x.length - j).join("") };
-  }
-  // </narrowest>
-  var escH = function (s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
-
   // The selection as the server needs it: the source lines of its block, and the selected
   // content in pieces (text as shown, math by its TeX, anything else as a gap).
   var BLOCK = "p,h1,h2,h3,h4,h5,h6,li,td,th,pre,figcaption,.math-display,.cm-below";
@@ -193,8 +165,8 @@
 
   // One composer, floating under what it comments on, so a page update does not take it away.
   // o = { aria, placeholder, label, value, target }; send(text, done) posts the edit. With
-  // o.suggest = { old, ins } it is the Suggest composer: the replacement (o.value, in source), a
-  // preview of the change, and a reason (o.why); send(text, why, done). It can be sent once the
+  // o.suggest = { old, ins } it is the Suggest composer: the replacement (o.value, in source) and
+  // a reason (o.why); send(text, why, done). It can be sent once the
   // replacement differs from the old text (a reason alone is no suggestion). The target
   // ({ find() }) finds what the composer is for again when the page is drawn anew while it is open
   // (the note changed: an agent replied, the editor was typed in), so the text can still be saved.
@@ -211,7 +183,7 @@
     var sg = o.suggest;
     pop = el("div", { id: "cm-pop", class: sg ? "sg-pop" : "", role: "dialog", "aria-label": o.aria },
       (sg ? '<div class="sg-lab">Replace with<span class="sg-hint"></span></div><textarea class="sg-src" rows="1" placeholder="(delete)" spellcheck="false"></textarea>' +
-        '<div class="sg-prev"><span class="sg-lab">Will appear as</span><span class="sg-line"></span></div><textarea class="sg-why" rows="1" placeholder="Why? (optional)"></textarea>'
+        '<textarea class="sg-why" rows="1" placeholder="Why? (optional)"></textarea>'
         : '<textarea rows="2"></textarea>') + '<p class="err" hidden></p>' +
       '<div class="row"><span class="hint" title="⌘↵ or Ctrl+↵ saves, Esc cancels"><kbd>⌘</kbd><kbd>↵</kbd></span>' +
       '<button class="cm-btn ghost" data-do="cancel">Cancel</button><button class="cm-btn primary" data-do="save" disabled></button></div>');
@@ -227,14 +199,10 @@
     var pristine = function () { return ta.value.trim() === init && (!why || why.value.trim() === initWhy); };
     var ready = function () {
       if (!sg) { save.disabled = sending || !ta.value.trim() || ta.value.trim() === init; return; }
-      var v = ta.value.trim(), cut = function (t, end) { return t.length > 30 ? (end ? t.slice(0, 30) + "…" : "…" + t.slice(-30)) : t; };
+      var v = ta.value.trim();
       save.disabled = sending || v === sg.old.trim() || pristine() || (sg.ins && !v);
       if (o.label === "Suggest") save.textContent = v ? "Suggest" : "Suggest deletion";
       pop.querySelector(".sg-hint").textContent = v ? "Markdown and $…$ math" : sg.ins ? "an insertion needs text" : "empty: delete the text";
-      var n = narrowest(sg.old, v), line = pop.querySelector(".sg-line");
-      line.innerHTML = v === sg.old.trim() ? '<span class="ctx">(unchanged)</span>' :
-        (n.pre ? '<span class="ctx">' + escH(cut(n.pre)) + "</span>" : "") + (n.old ? "<del>" + escH(n.old) + "</del>" : "") + (n.old && n.neu ? " " : "") +
-        (n.neu ? "<ins>" + escH(n.neu) + "</ins>" : "") + (n.post ? '<span class="ctx">' + escH(cut(n.post, 1)) + "</span>" : "");
     };
     function submit() {
       if (save.disabled) return;
