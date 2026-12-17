@@ -181,10 +181,25 @@ function blockName(t: any): string {
   return `${m.kind ? m.kind[0].toUpperCase() + m.kind.slice(1) : "Block"}${m.num ? ` ${m.num}` : ""}${m.title ? ` (${m.title})` : ""}`;
 }
 
+/** Why a suggestion mark starting here is not one, if it is not: for `mdplus check`. */
+function badMark(src: string, start: number, max: number): string | null {
+  const open = src[start] === "{" && CLOSE[src.slice(start + 1, start + 3)];
+  if (!open || open[0] === "hl") return null;
+  const end = src.indexOf(open[1], start + 3);
+  if (end === -1 || end + 3 > max) return `{${src.slice(start + 1, start + 3)} is not closed by ${open[1]} in its paragraph (a suggestion cannot cross a blank line)`;
+  if (open[0] === "sub" && !src.slice(start + 3, end).includes("~>")) return "{~~…~~} without ~> is no suggestion: write {~~old~>new~~} (it shows as struck-through text)";
+  return null;
+}
+
 function commentRule(state: any, silent: boolean): boolean {
   const src: string = state.src, start: number = state.pos, max: number = state.posMax;
   const found = scanThread(src, start, max);
-  if (!found) return false;
+  if (!found) {
+    // Noted with the inline text it is in; below() turns it into a warning on its line.
+    const why = silent ? null : badMark(src, start, max), env = state.env;
+    if (why && env?.mdplus) (env.mdplusBad ??= []).push({ src, pos: start, why });
+    return false;
+  }
   const { mark, kind, old, neu, comments, end: pos } = found;
   // Inside a comment's text or a mark's, a mark is only drawn: it has no card of its own.
   const nested = state.mdplusNest > 0;
@@ -275,6 +290,19 @@ function below(state: any) {
     tokens.splice(j + 1, 0, t);
   }
   if (!ctx) return;
+  // Suggestion marks that are not ones (commentRule noted them with their text): warnings.
+  const bad: { src: string; pos: number; why: string }[] = state.env.mdplusBad ?? [], seen = new Set<string>();
+  if (bad.length) for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "inline") continue;
+    let m = i;
+    while (m > 0 && !tokens[m].map) m--;
+    for (const b of bad) {
+      if (b.src !== tokens[i].content || seen.has(`${i}:${b.pos}`)) continue;   // (the rule may see a place twice)
+      seen.add(`${i}:${b.pos}`);
+      ctx.diags.push({ level: "warning", message: b.why, line: (tokens[m].map?.[0] ?? 0) + tokens[i].content.slice(0, b.pos).split("\n").length });
+    }
+  }
+  delete state.env.mdplusBad;
   ctx.threads.sort((a, b) => a.line - b.line);   // blocks are visited last to first
   // Each thread carries its number, as does its highlight (a block lists the numbers of all its
   // threads, and takes the author colour of its first): the page links a highlight to whichever

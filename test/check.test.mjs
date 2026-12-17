@@ -95,6 +95,18 @@ test("comments: hide leaves the highlighted text and no trace of the comments", 
   assert.match(b.stdout, /<figure class="table" id="tab:r">\n<figcaption><span class="fig-label">Table 1\.<\/span> Results on the test set<\/figcaption>/);
 });
 
+test("check: suggestion marks that are not ones are warnings", () => {
+  const r = cli("check", "test/fixtures/marks/marks.md");
+  assert.equal(r.status, 0, "warnings only");
+  assert.equal(r.stdout + r.stderr, [
+    "test/fixtures/marks/marks.md:3: warning: {++ is not closed by ++} in its paragraph (a suggestion cannot cross a blank line)",
+    "test/fixtures/marks/marks.md:6: warning: {~~…~~} without ~> is no suggestion: write {~~old~>new~~} (it shows as struck-through text)",
+    "test/fixtures/marks/marks.md:6: warning: {-- is not closed by --} in its paragraph (a suggestion cannot cross a blank line)",
+    "1 file checked: 0 errors, 3 warnings",
+    "",
+  ].join("\n"));
+});
+
 test("comments: suggestions say what they change", () => {
   const r = cli("comments", "test/golden/suggestions.md");
   assert.equal(r.status, 0, r.stderr);

@@ -38,6 +38,11 @@
         "category": "mdplus"
       },
       {
+        "command": "mdplus.suggestChange",
+        "title": "Suggest change",
+        "category": "mdplus"
+      },
+      {
         "command": "mdplus.openPreview",
         "title": "Open preview to the side",
         "category": "mdplus",
@@ -127,6 +132,11 @@
       "editor/context": [
         {
           "command": "mdplus.addComment",
+          "when": "editorLangId == markdown",
+          "group": "1_modification"
+        },
+        {
+          "command": "mdplus.suggestChange",
           "when": "editorLangId == markdown",
           "group": "1_modification"
         }

@@ -64,8 +64,32 @@ function addComment() {
   return editor.insertSnippet(new vscode.SnippetString(`{>>@${who}: $0<<}`), editor.selection.end);
 }
 
+// "mdplus: Suggest change": wraps the selection as {~~selection~>selection~~}{>>@author: <<} with the
+// new half selected for typing over (Tab goes on to the reason); with nothing selected, it inserts
+// {++…++}{>>@author: <<} at the cursor. A suggestion stays within one paragraph and out of displays,
+// ::: lines and other marks; there it says so and changes nothing.
+function suggestChange() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) return;
+  const text = editor.document.getText(editor.selection), who = author();
+  const no = (why: string) => { vscode.window.showInformationMessage(`mdplus: ${why}`); };
+  if (blockThreadLine(editor.document.getText(), editor.selection.start.line, true) >= 0) return no("a display or a ::: line takes comments, not suggestions: use Add comment.");
+  if (/\n[ \t]*\n/.test(text)) return no("a suggestion stays within one paragraph.");
+  // Inside a mark or comment: more opened than closed in its paragraph before the selection.
+  const lines = editor.document.getText().split("\n"), { line, character } = editor.selection.start;
+  let a = line;
+  while (a > 0 && lines[a - 1]?.trim()) a--;
+  const before = [...lines.slice(a, line), (lines[line] ?? "").slice(0, character ?? 0)].join("\n");
+  const inside = (before.match(/\{(==|\+\+|--|~~|>>)/g) ?? []).length > (before.match(/(==|\+\+|--|~~|<<)\}/g) ?? []).length;
+  if (inside || /\{(==|\+\+|--|~~|>>)|(==|\+\+|--|~~|<<)\}|~>/.test(text)) return no("the selection overlaps a comment or a suggestion: reply to that thread instead.");
+  const snip = (s: string) => s.replace(/[\\$}]/g, "\\$&");
+  if (!text) return editor.insertSnippet(new vscode.SnippetString(`{++$1++}{>>@${who}: $2<<}`), editor.selection.end);
+  return editor.insertSnippet(new vscode.SnippetString(`{~~${snip(text)}~>\${1:${snip(text)}}~~}{>>@${who}: $2<<}`));
+}
+
 export function activate(context?: vscode.ExtensionContext) {
   context?.subscriptions.push(vscode.commands.registerCommand("mdplus.addComment", addComment),
+    vscode.commands.registerCommand("mdplus.suggestChange", suggestChange),
     vscode.commands.registerCommand("mdplus.openPreview", () => openPreview(author)),
     vscode.commands.registerCommand("mdplus.zoomIn", () => zoom("in")),
     vscode.commands.registerCommand("mdplus.zoomOut", () => zoom("out")),

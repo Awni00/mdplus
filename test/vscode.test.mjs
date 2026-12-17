@@ -15,7 +15,7 @@ import MarkdownIt from "markdown-it";
 const open = [];
 const commands = new Map(), customEditors = new Map(), settings = {};
 let editor, panel;
-const listeners = { change: [], ranges: [], selection: [], config: [] }, applied = [], revealed = [], revealedIn = [];
+const listeners = { change: [], ranges: [], selection: [], config: [] }, applied = [], revealed = [], revealedIn = [], informed = [];
 const on = (list) => (fn) => { list.push(fn); return { dispose() { list.splice(list.indexOf(fn), 1); } }; };
 const vscode = {
   workspace: {
@@ -36,7 +36,7 @@ const vscode = {
   window: {
     get activeTextEditor() { return editor; }, visibleTextEditors: [], activeColorTheme: { kind: 2 },
     onDidChangeTextEditorVisibleRanges: on(listeners.ranges), onDidChangeTextEditorSelection: on(listeners.selection),
-    setStatusBarMessage() {}, showTextDocument: (uri, o) => { revealed.push(o.selection.args[0]); revealedIn.push(o.viewColumn); },
+    setStatusBarMessage() {}, showInformationMessage: (m) => { informed.push(m); }, showTextDocument: (uri, o) => { revealed.push(o.selection.args[0]); revealedIn.push(o.viewColumn); },
     createWebviewPanel: (_type, title, _show, options) => (panel = makePanel(title, options)),
     registerCustomEditorProvider: (type, provider, options) => { customEditors.set(type, { provider, options }); return { dispose() {} }; },
   },
@@ -200,6 +200,29 @@ test("vscode: Add comment wraps the selection, or inserts a comment at the curso
   editor = undefined;
 });
 
+test("vscode: Suggest change wraps the selection with the new half to type over, or inserts at the cursor", () => {
+  ext.activate({ subscriptions: [] });
+  const run = (text, line = 0, selected = text, character = 0) => {
+    const calls = [];
+    informed.length = 0;
+    editor = {
+      selection: { start: { line, character }, end: "END" }, insertSnippet: (s, at) => calls.push([s.value, at]),
+      document: { getText: (sel) => (sel ? selected : text), lineAt: (n) => ({ range: { end: `END OF LINE ${n}` } }) },
+    };
+    commands.get("mdplus.suggestChange")();
+    return calls[0] ?? informed[0];
+  };
+  settings.author = "awni";
+  assert.deepEqual(run("costs $5 {now}"), ["{~~costs \\$5 {now\\}~>${1:costs \\$5 {now\\}}~~}{>>@awni: $2<<}", undefined]);
+  assert.deepEqual(run("Text here.", 0, ""), ["{++$1++}{>>@awni: $2<<}", "END"]);
+  assert.match(run("one\n\ntwo"), /stays within one paragraph/);
+  assert.match(run("a {==b==}{>>@c: d<<}"), /overlaps a comment or a suggestion/);
+  assert.match(run("A {++new\ntext++} here.", 1, "text"), /overlaps a comment or a suggestion/, "inside a mark");
+  assert.deepEqual(run("A {++new++} and text.", 0, "text", 16)[1], undefined, "after a closed mark");
+  assert.match(run("Text.\n\n$$\nx^2\n$$\n", 3, "x^2"), /takes comments, not suggestions/);
+  editor = undefined;
+});
+
 // The preview panel, opened on a stub document; its edits are applied the way VS Code would.
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const revOf = (text) => createHash("sha1").update(text).digest("hex").slice(0, 12);
@@ -298,6 +321,15 @@ test("panel: add, reply and resolve from the page become edits of the document; 
   assert.deepEqual(r.done, { type: "done", id: 5, result: { ok: true, exact: true } });
   await r.apply();
   assert.equal(doc.text, "A first sentence here.\n");
+
+  // Suggest: the selection's source (no edit of the document), then the suggestion.
+  const sel = { l: [0, 1], pieces: [{ t: "first" }], frac: 0 };
+  r = await send(6, { op: "source", rev: revOf(doc.text), ...sel });
+  assert.deepEqual([r.change, r.done.result], [undefined, { ok: true, text: "first" }]);
+  r = await send(7, { op: "suggest", rev: revOf(doc.text), ...sel, old: "first", text: "second", why: "" });
+  assert.deepEqual([r.done.result, r.change.text], [{ ok: true, exact: true }, "{~~first~>second~~}{>>@tester:<<}"]);
+  await r.apply();
+  assert.equal(doc.text, "A {~~first~>second~~}{>>@tester:<<} sentence here.\n");
   assert.match((await send(6, { op: "reply", rev: revOf(doc.text), thread: 3, text: "x" })).done.result.error, /no such thread/);
   settings.author = "";
 });
