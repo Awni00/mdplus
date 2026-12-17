@@ -102,8 +102,11 @@ async function main(argv: string[]): Promise<number> {
         const what = t.sg ? (t.sg.kind === "sub" ? `replace ${q(t.sg.old)} → ${q(t.sg.new)}` : t.sg.kind === "del" ? `delete ${q(t.sg.old)}` : `insert ${q(t.sg.new)}`)
           : t.anchor ? JSON.stringify(t.anchor.replace(/\s+/g, " ")) : "(point)";
         console.log(`${rel(file)}:${t.line}: ${what}`);
-        for (const c of t.comments) console.log(`  ${c.by ? `@${c.by}${c.text ? ": " : ""}` : ""}${c.text}`);   // an empty signed comment: just the name
-        threads++; comments += t.comments.length; if (t.sg) suggestions++;
+        // An empty signed comment shows just the name; an empty unsigned one (a reply to an unsigned
+        // suggestion starts with it), nothing.
+        const cs = t.comments.filter((c) => c.by || c.text);
+        for (const c of cs) console.log(`  ${c.by ? `@${c.by}${c.text ? ": " : ""}` : ""}${c.text}`);
+        threads++; comments += cs.length; if (t.sg) suggestions++;
       }
     }
     console.error(`${threads} thread${threads === 1 ? "" : "s"}${suggestions ? ` (${suggestions} suggestion${suggestions === 1 ? "" : "s"})` : ""}, ${comments} comment${comments === 1 ? "" : "s"}`);

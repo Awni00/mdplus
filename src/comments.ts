@@ -41,6 +41,9 @@ export function scanThread(src: string, start: number, max: number): Scan | null
       const arrow = src.indexOf("~>", start + 3);
       if (arrow === -1 || arrow >= end) return null;   // {~~text~~} is no suggestion
       old = [start + 3, arrow]; neu = [arrow + 2, end];
+      // An empty half: {~~x~>~~} deletes, {~~~>y~~} inserts.
+      if (!src.slice(neu[0], neu[1]).trim()) { kind = "del"; neu = null; }
+      else if (!src.slice(old[0], old[1]).trim()) { kind = "ins"; old = null; }
     } else if (kind === "del") old = mark;
     else if (kind === "ins") neu = mark;
   } else if (!src.startsWith(">>", start + 1)) return null;
@@ -205,7 +208,9 @@ function commentRule(state: any, silent: boolean): boolean {
       state.push(`mdplus_cm_${tag}_close`, tag, -1);
     }
     state.push("mdplus_cm_close", "mark", -1);
-    if (comments.length) {
+    // A suggestion has a card even without comments (unsigned, as in hand-written CriticMarkup):
+    // its header alone, so it can be accepted, rejected or replied to.
+    if (comments.length || sg) {
       const thread = state.push("mdplus_cm_thread_open", "span", 1);
       thread.attrSet("class", sg ? "cm-thread sg-thread" : "cm-thread");
       if (by[0]) thread.attrSet("data-a", String(hue(by[0][1])));
@@ -215,6 +220,7 @@ function commentRule(state: any, silent: boolean): boolean {
         sg: sg ? { kind, old: text(old), new: text(neu) } : undefined,
         comments: comments.map(([a, b], i) => ({ by: by[i]?.[1] ?? "", text: src.slice(a + (by[i]?.[0].length ?? 0), b).trim().replace(/\s+/g, " ") })),
       };
+      if (!comments.length) state.push("mdplus_cm_head", "", 0).meta = { verb: VERB[kind!] };
       comments.forEach(([a, b], i) => {
         const c = state.push("mdplus_cm_c_open", "span", 1);
         c.attrSet("class", "cm-c");
@@ -308,6 +314,7 @@ export function commentsPlugin(md: MarkdownIt) {
     const v = verb ? `<span class="sg-verb">${by ? verb : verb[0].toUpperCase() + verb.slice(1)}</span>` : "";
     return self.renderToken(tokens, idx, o) + (by || v ? `<b class="cm-by">${by ? esc(by) : ""}${by && v ? " " : ""}${v}</b>` : "");
   };
+  r.mdplus_cm_head = (tokens, idx) => { const v: string = tokens[idx].meta.verb; return `<b class="cm-by"><span class="sg-verb">${v[0].toUpperCase() + v.slice(1)}</span></b>`; };
   r.mdplus_cm_below = (tokens, idx, o, env, self) =>
     `<div class="cm-below${tokens[idx].meta?.cell ? " cm-below-cell" : ""}${tokens[idx].meta?.block ? " cm-below-block" : ""}">${self.renderInline(tokens[idx].children ?? [], o, env)}</div>\n`;
 }

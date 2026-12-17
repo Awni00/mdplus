@@ -99,6 +99,7 @@ test("comments: suggestions say what they change", () => {
   const r = cli("comments", "test/golden/suggestions.md");
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, [
+    'test/golden/suggestions.md:1: replace "draft" → "final"',
     'test/golden/suggestions.md:3: replace "is guaranteed to converge" → "converges"',
     "  @claude: Shorter.",
     'test/golden/suggestions.md:3: replace "$\\eta < 2/L$" → "$\\eta \\le 1/L$"',
@@ -108,15 +109,20 @@ test("comments: suggestions say what they change", () => {
     "  @claude",
     'test/golden/suggestions.md:5: insert ", not only asymptotically"',
     "  @claude: Make it explicit.",
+    'test/golden/suggestions.md:7: insert "without a thread"',
     'test/golden/suggestions.md:7: delete "unsigned"',
     "  no author",
     'test/golden/suggestions.md:9: replace "an *item*" → "a **point**"',
     "  @awni: Stronger.",
     'test/golden/suggestions.md:13: delete "cell"',
     "  @awni: Empty it.",
+    'test/golden/suggestions.md:15: delete "gone"',
+    "  @claude: Deletes.",
+    'test/golden/suggestions.md:15: insert "added"',
+    "  @claude: Inserts.",
     "",
   ].join("\n"));
-  assert.match(r.stderr, /7 threads \(7 suggestions\), 8 comments/);
+  assert.match(r.stderr, /11 threads \(11 suggestions\), 10 comments/);
 });
 
 test("comments: hide shows suggestions as written (as if rejected)", () => {

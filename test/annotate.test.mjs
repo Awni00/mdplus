@@ -1,4 +1,4 @@
-// Comments made from the serve page: the source edits (add, reply, edit, delete, resolve), and the endpoint
+// Comments made from the serve page: the source edits (add, reply, edit, delete, resolve, accept, reject), and the endpoint
 // with its token and its check that the page is not stale.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -66,6 +66,44 @@ test("annotate: reply and resolve find the thread again, also among look-alikes"
   assert.throws(() => applyEdit(src, th, { op: "resolve", thread: 7 }, "x"), /no such thread/);
 });
 
+test("annotate: accept and reject a suggestion, which takes its whole thread along", () => {
+  const src = "Descent {~~is guaranteed to converge~>converges~~}{>>@claude: Shorter.<<}{>>@awni: Yes.<<} for $\\eta$ {~~$< 2/L$~>$\\le 1/L$~~}{>>@awni:<<}.\n\n" +
+    "The bound {--really --}{>>@claude:<<}holds, {--surely--}{>>@claude: Hedge.<<} here and {--there--}{>>@claude: Drop.<<}. It {++always ++}{>>@claude:<<}does.\n";
+  const th = threadsOf(src), ap = (op, n) => applyEdit(src, th, { op, thread: n }, "x").src;
+  assert.equal(th.length, 6);
+  assert.equal(ap("accept", 0), src.replace("{~~is guaranteed to converge~>converges~~}{>>@claude: Shorter.<<}{>>@awni: Yes.<<}", "converges"));
+  assert.equal(ap("reject", 0), src.replace("{~~is guaranteed to converge~>converges~~}{>>@claude: Shorter.<<}{>>@awni: Yes.<<}", "is guaranteed to converge"));
+  assert.equal(ap("accept", 1), src.replace("{~~$< 2/L$~>$\\le 1/L$~~}{>>@awni:<<}", "$\\le 1/L$"));
+  assert.equal(ap("accept", 2), src.replace("{--really --}{>>@claude:<<}", ""));
+  assert.equal(ap("reject", 2), src.replace("{--really --}{>>@claude:<<}", "really "));
+  // Nothing left between two spaces, or before punctuation: one space goes too.
+  assert.equal(ap("accept", 3), src.replace(" {--surely--}{>>@claude: Hedge.<<}", ""));
+  assert.equal(ap("accept", 4), src.replace(" {--there--}{>>@claude: Drop.<<}", ""));
+  assert.equal(ap("accept", 5), src.replace("{++always ++}{>>@claude:<<}", "always "));
+  assert.equal(ap("reject", 5), src.replace("{++always ++}{>>@claude:<<}", ""));
+  // A suggestion is not resolved; deleting its first comment clears the text and keeps the name.
+  assert.throws(() => ap("resolve", 0), /accepted or rejected/);
+  const del = (n, k) => applyEdit(src, th, { op: "delete", thread: n, comment: k }, "x").src;
+  assert.equal(del(0, 0), src.replace("{>>@claude: Shorter.<<}", "{>>@claude:<<}"));
+  assert.equal(del(0, 1), src.replace("{>>@awni: Yes.<<}", ""));
+  assert.equal(del(3, 0), src.replace("{>>@claude: Hedge.<<}", "{>>@claude:<<}"));
+  assert.throws(() => del(1, 0), /already empty/);
+  // Editing an empty signed comment puts the space back after the name.
+  assert.equal(applyEdit(src, th, { op: "edit", thread: 1, comment: 0, text: "Lemma 2." }, "awni").src, src.replace("{>>@awni:<<}", "{>>@awni: Lemma 2.<<}"));
+  // A suggestion without comments has a thread too: accepted, rejected, and replied to without
+  // signing it (an empty unsigned comment first).
+  const bare = "It {++always ++}does {--not --}hold.\n", bt = threadsOf(bare);
+  assert.equal(bt.length, 2);
+  assert.equal(applyEdit(bare, bt, { op: "accept", thread: 0 }, "x").src, "It always does {--not --}hold.\n");
+  assert.equal(applyEdit(bare, bt, { op: "reject", thread: 1 }, "x").src, "It {++always ++}does not hold.\n");
+  const re = applyEdit(bare, bt, { op: "reply", thread: 1, text: "Why?" }, "awni").src;
+  assert.equal(re, "It {++always ++}does {--not --}{>><<}{>>@awni: Why?<<}hold.\n");
+  assert.deepEqual(threadsOf(re)[1].comments, [{ by: "", text: "" }, { by: "awni", text: "Why?" }]);
+  // A comment is not accepted.
+  const hl = "A {==word==}{>>@a: one<<}.\n";
+  assert.throws(() => applyEdit(hl, threadsOf(hl), { op: "accept", thread: 0 }, "x"), /not on a suggestion/);
+});
+
 test("serve: the page posts comments with its token; stale pages and other callers are refused", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-serve-"));
   const note = path.join(dir, "note.md");
@@ -102,6 +140,15 @@ test("serve: the page posts comments with its token; stale pages and other calle
   assert.equal(fs.readFileSync(note, "utf8"), "A {==first sentence==}{>>@tester: Yes, done.<<} here.\n");
   assert.equal((await post({ op: "resolve", thread: 0, rev: edit.rev }, edit.token)).status, 200);
   assert.equal(fs.readFileSync(note, "utf8"), "A first sentence here.\n");
+  // Suggestions: accepted and rejected through the same endpoint.
+  fs.writeFileSync(note, "A {~~first~>second~~}{>>@claude:<<} and {++third ++}{>>@claude: More.<<}sentence.\n");
+  for (let k = 0; k < 50 && !(await load()).html.includes("sg-thread"); k++) await new Promise((r) => setTimeout(r, 50));
+  ({ html, edit } = await load());
+  assert.match(html, /<span class="cm-thread sg-thread" data-a="\d" data-t="1">/);
+  assert.equal((await post({ op: "accept", thread: 0, rev: edit.rev }, edit.token)).status, 200);
+  ({ edit } = await load());
+  assert.equal((await post({ op: "reject", thread: 0, rev: edit.rev }, edit.token)).status, 200);
+  assert.equal(fs.readFileSync(note, "utf8"), "A second and sentence.\n");
   assert.deepEqual(fs.readdirSync(dir), ["note.md"], "serve wrote only the note");
 });
 

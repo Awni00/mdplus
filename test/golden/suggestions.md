@@ -11,3 +11,5 @@ A suggestion {++without a thread++}, one {--unsigned--}{>>no author<<}, and {~~n
 | a | b |
 |---|---|
 | {--cell--}{>>@awni: Empty it.<<} | 2 |
+
+An empty half: {~~gone~>~~}{>>@claude: Deletes.<<} and {~~~>added~~}{>>@claude: Inserts.<<}.

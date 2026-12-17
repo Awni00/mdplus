@@ -1,6 +1,6 @@
 // Edits to a note's source for comments made from the serve page: add a comment on a selection,
-// reply to a thread, edit or delete one comment, resolve a thread. Pure text in, text out; serve
-// does the reading and writing.
+// reply to a thread, edit or delete one comment, resolve a thread, accept or reject a suggested
+// edit. Pure text in, text out; serve does the reading and writing.
 //
 // markdown-it knows the source lines of a block but not positions inside it, so a selection
 // arrives as its block's lines plus the selected content in pieces (text, math, other), and is
@@ -19,7 +19,9 @@ export type Edit =
   | { op: "reply"; thread: number; text: string }
   | { op: "edit"; thread: number; comment: number; text: string }
   | { op: "delete"; thread: number; comment: number }
-  | { op: "resolve"; thread: number };
+  | { op: "resolve"; thread: number }
+  | { op: "accept"; thread: number }
+  | { op: "reject"; thread: number };
 
 const fail = (message: string): never => { throw new Error(message); };
 const lineStart = (src: string, line: number) => { let at = 0; for (let i = 0; i < line; i++) { at = src.indexOf("\n", at) + 1; if (!at) return src.length; } return at; };
@@ -38,7 +40,7 @@ function locate(src: string, threads: Thread[], n: number) {
   let at = -1;
   for (let k = 0; k <= earlier; k++) { at = line.indexOf(t.head, at + 1); if (at === -1) fail("cannot find the thread in the source"); }
   const found = scanThread(src, a + at, src.length);
-  if (!found?.comments.length) fail("cannot find the thread in the source");
+  if (!found || !(found.comments.length || (found.kind && found.kind !== "hl"))) fail("cannot find the thread in the source");
   return { start: a + at, ...found! };
 }
 
@@ -133,19 +135,33 @@ export function changeOf(a: string, b: string): { start: number; end: number; te
 export function applyEdit(src: string, threads: Thread[], e: Edit, author: string): { src: string; exact: boolean } {
   if (e.op === "add") return e.block ? addToBlock(src, e, comment(author, e.text)) : add(src, e, comment(author, e.text));
   const t = locate(src, threads, e.thread);
-  if (e.op === "reply") return { src: src.slice(0, t.end) + comment(author, e.text) + src.slice(t.end), exact: true };
+  // A reply to a suggestion without comments: an empty unsigned comment first, which keeps it
+  // unsigned (the first comment says who suggested it).
+  if (e.op === "reply") return { src: src.slice(0, t.end) + (t.comments.length ? "" : "{>><<}") + comment(author, e.text) + src.slice(t.end), exact: true };
   if (e.op === "edit" || e.op === "delete") {
     const [a, b] = t.comments[e.comment] ?? fail("no such comment");
-    if (e.op === "edit") {
-      // The author stays as written; only the text after it changes.
-      const by = AUTHOR.exec(src.slice(a, b))?.[0].length ?? 0;
-      return { src: src.slice(0, a + by) + body(e.text) + src.slice(b), exact: true };
+    // The author stays as written; only the text after it changes (an empty `@name:` gets its space).
+    const by = AUTHOR.exec(src.slice(a, b))?.[0] ?? "";
+    if (e.op === "edit") return { src: src.slice(0, a + by.length) + (by && !/\s$/.test(by) ? " " : "") + body(e.text) + src.slice(b), exact: true };
+    // A suggestion's first comment says who suggested it: deleting it clears its text, keeps the name.
+    if (t.kind && t.kind !== "hl" && e.comment === 0) {
+      if (!src.slice(a + by.length, b).trim()) fail("the comment is already empty");
+      return { src: src.slice(0, a + by.length).trimEnd() + src.slice(b), exact: true };
     }
     // Deleting the only comment of a thread is resolving it.
     if (t.comments.length > 1) return { src: src.slice(0, a - 3) + src.slice(b + 3), exact: true };
   }
+  const sg = t.kind && t.kind !== "hl";
+  if (e.op === "accept" || e.op === "reject") {
+    // The suggestion and its whole thread give way to the new text (accept) or the old (reject).
+    if (!sg) fail("this thread is not on a suggestion");
+    const keep = e.op === "accept" ? t.neu : t.old, text = keep ? src.slice(keep[0], keep[1]) : "";
+    // Nothing left between two spaces, or between a space and punctuation: one space goes too.
+    const tidy = !text && src[t.start - 1] === " " && /^([ \n.,;:!?)]|$)/.test(src.slice(t.end, t.end + 1)) ? 1 : 0;
+    return { src: src.slice(0, t.start - tidy) + text + src.slice(t.end), exact: true };
+  }
   if (e.op === "resolve" || e.op === "delete") {
-    if (t.kind && t.kind !== "hl") fail("a suggestion is accepted or rejected, not resolved");   // (Accept and Reject: next)
+    if (sg) fail("a suggestion is accepted or rejected, not resolved");
     // A thread without a highlight between a space and a space or the line end takes that space with it.
     const tidy = !t.mark && src[t.start - 1] === " " && /^( |\n|$)/.test(src.slice(t.end, t.end + 1)) ? 1 : 0;
     return { src: src.slice(0, t.start - tidy) + (t.mark ? src.slice(t.mark[0], t.mark[1]) : "") + src.slice(t.end), exact: true };

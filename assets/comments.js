@@ -57,8 +57,10 @@
     ".cm-cacts .cm-btn{height:18px;padding:0 5px 0 4px}",
     ".cm-acts .cm-btn svg,.cm-cacts .cm-btn svg{width:12px;height:12px}",
     ".cm-acts .cm-btn[data-act=resolve]:hover,.cm-acts .cm-btn.sure{color:var(--cmu-ok);background:color-mix(in srgb,var(--cmu-ok) 12%,var(--bg))}",
-    // A suggestion is not resolved but accepted or rejected (Accept and Reject: next phase).
-    ".sg-thread .cm-acts .cm-btn[data-act=resolve]{display:none}",
+    // A suggestion's footer: Accept (the one button in the text colour), Reject, Reply.
+    ".cm-acts .cm-btn[data-act=accept]{color:var(--fg);font-weight:600}",
+    ".cm-acts .cm-btn[data-act=accept]:hover{color:var(--cmu-ok);background:color-mix(in srgb,var(--cmu-ok) 12%,var(--bg))}",
+    ".cm-acts .cm-btn[data-act=reject]:hover{color:var(--c-caution);background:color-mix(in srgb,var(--c-caution) 12%,var(--bg))}",
     ".cm-cacts .cm-btn[data-act=delete]:hover,.cm-cacts .cm-btn.sure{color:var(--c-caution);background:color-mix(in srgb,var(--c-caution) 12%,var(--bg))}",
     "#cm-toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;max-width:min(34rem,92vw);padding:8px 13px;border-radius:10px;background:var(--fg);color:var(--bg);font:12.5px/1.45 var(--font-ui);box-shadow:var(--cmu-shadow);animation:cm-pop .16s ease-out}",
     "::highlight(mdplus-sel){background:var(--cm-hl-on,#f5d76eb8)}",
@@ -74,6 +76,7 @@
   var I_MSG = svg('<path d="M2.5 4.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H7.5L4.5 13.5V11a2 2 0 0 1-2-2z"/><path d="M8 5v3.5M6.25 6.75h3.5"/>');
   var I_REPLY = svg('<path d="M6.5 4 3 7.5 6.5 11"/><path d="M3 7.5h6a4 4 0 0 1 4 4v.5"/>');
   var I_CHECK = svg('<path d="m3.5 8.5 3 3 6-7"/>');
+  var I_X = svg('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>');
   var I_EDIT = svg('<path d="M10.5 3.5l2 2L6 12l-2.75.75L4 10z"/><path d="M9.25 4.75l2 2"/>');
   var I_TRASH = svg('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>');
   var el = function (tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (html) e.innerHTML = html; return e; };
@@ -206,9 +209,15 @@
   // Targets that survive a new drawing of the page. A thread is known by its comments (author and
   // source): the one whose comments begin with those, nearest its old number (replies may have
   // been added meanwhile). A block is known by its text without threads, nearest its old lines.
-  var nameOf = function (c) { var b = c.querySelector(":scope > .cm-by"); return b ? b.firstChild.textContent : ""; };
+  // The author: the name row's leading text (a suggestion's row goes on with its verb; an unsigned
+  // suggestion's row has only the verb).
+  var nameOf = function (c) { var b = c.querySelector(":scope > .cm-by"), n = b && b.firstChild; return n && n.nodeType === 3 ? n.textContent.trim() : ""; };
   var commentsOf = function (t) { return [].slice.call(t.querySelectorAll(":scope > .cm-c")); };
-  var keysOf = function (t) { return commentsOf(t).map(function (c) { return nameOf(c) + "\n" + c.getAttribute("data-src"); }); };
+  // A suggestion without comments is known by its text.
+  var keysOf = function (t) {
+    var cs = commentsOf(t), m = !cs.length && document.querySelector('main mark.cm[data-t="' + t.getAttribute("data-t") + '"]');
+    return m ? ["\n" + m.textContent] : cs.map(function (c) { return nameOf(c) + "\n" + c.getAttribute("data-src"); });
+  };
   function threadTarget(t) {
     var keys = keysOf(t), me = { n: +t.getAttribute("data-t") };
     me.find = function () {
@@ -317,24 +326,31 @@
   });
   addEventListener("mdplus:update", hideBlockBtn);
 
-  // Reply and Resolve in each card's footer, Edit and Delete on each comment (shown while it is
-  // pointed at), added to every card now and after each new drawing of the page. Edit is offered on
-  // your own comments and unsigned ones.
+  // Reply and Resolve in each card's footer (Accept, Reject and Reply on a suggestion's), Edit and
+  // Delete on each comment (shown while it is pointed at), added to every card now and after each new
+  // drawing of the page. Edit is offered on your own comments and unsigned ones. On a suggestion's
+  // first comment, Delete clears its text and keeps the name (who suggested it), so it is offered
+  // only while there is text.
   var me = String(E.author || "").replace(/[^\w.-]/g, "") || "me";
   function buttons() {
     [].forEach.call(document.querySelectorAll("main .cm-thread[data-t]"), function (t) {
       if (t.querySelector(":scope > .cm-acts")) return;
-      commentsOf(t).forEach(function (c) {
+      var sg = t.classList.contains("sg-thread"), cs = commentsOf(t);
+      cs.forEach(function (c) {
         var by = nameOf(c), mine = !by || by === me;
-        var acts = el("span", { class: "cm-cacts" },
-          (mine ? '<button class="cm-btn ghost" type="button" data-act="edit" title="Edit this comment">' + I_EDIT + "Edit</button>" : "") +
-          '<button class="cm-btn ghost" type="button" data-act="delete" title="Delete this comment">' + I_TRASH + '<span class="cm-sure">Delete</span></button>');
+        var html = (mine ? '<button class="cm-btn ghost" type="button" data-act="edit" title="Edit this comment">' + I_EDIT + "Edit</button>" : "") +
+          (sg && c === cs[0] && !c.getAttribute("data-src") ? "" : '<button class="cm-btn ghost" type="button" data-act="delete" title="Delete this comment' + (sg && c === cs[0] ? " (the suggestion stays)" : "") + '">' + I_TRASH + '<span class="cm-sure">Delete</span></button>');
+        if (!html) return;
+        var acts = el("span", { class: "cm-cacts" }, html);
         var row = c.querySelector(":scope > .cm-by");
         if (row) row.appendChild(acts); else c.insertBefore(acts, c.firstChild);
       });
-      t.appendChild(el("span", { class: "cm-acts" },
-        '<button class="cm-btn ghost" type="button" data-act="reply">' + I_REPLY + "Reply</button>" +
-        '<button class="cm-btn ghost" type="button" data-act="resolve" title="Removes the thread from the note; the highlighted text stays">' + I_CHECK + '<span class="cm-sure">Resolve</span></button>'));
+      t.appendChild(el("span", { class: "cm-acts" }, sg
+        ? '<button class="cm-btn ghost" type="button" data-act="accept" title="Puts the suggested text in the note and removes the thread">' + I_CHECK + "Accept</button>" +
+          '<button class="cm-btn ghost" type="button" data-act="reject" title="Keeps the text as written and removes the thread">' + I_X + "Reject</button>" +
+          '<button class="cm-btn ghost" type="button" data-act="reply">' + I_REPLY + "Reply</button>"
+        : '<button class="cm-btn ghost" type="button" data-act="reply">' + I_REPLY + "Reply</button>" +
+          '<button class="cm-btn ghost" type="button" data-act="resolve" title="Removes the thread from the note; the highlighted text stays">' + I_CHECK + '<span class="cm-sure">Resolve</span></button>'));
     });
   }
   buttons();
@@ -366,8 +382,12 @@
         post({ op: "edit", rev: E.rev, thread: on.n, comment: k, text: text }, done);
       });
       t.classList.add("cm-busy"); c.classList.add("cm-busy");
+    } else if (act === "accept" || act === "reject") {   // one click: the change shows in the text at once
+      if (b.disabled) return;
+      b.disabled = true;   // (a second click would find the note already changed)
+      post({ op: act, rev: E.rev, thread: n }, function (r) { if (!r.ok) { b.disabled = false; toast(r.error || "The suggestion was not " + act + "ed."); } });
     } else if (act === "delete") {
-      if (sure(b, commentsOf(t).length > 1 ? "Delete?" : "Delete thread?"))
+      if (sure(b, commentsOf(t).length > 1 || t.classList.contains("sg-thread") ? "Delete?" : "Delete thread?"))
         post({ op: "delete", rev: E.rev, thread: n, comment: k }, function (r) { if (!r.ok) toast(r.error || "The comment was not deleted."); });
     } else if (sure(b, "Delete thread?")) {       // Resolve asks once more: it deletes from the note
       post({ op: "resolve", rev: E.rev, thread: n }, function (r) { if (!r.ok) toast(r.error || "The thread was not resolved."); });

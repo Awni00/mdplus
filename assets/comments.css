@@ -19,7 +19,7 @@ mark.cm-point:hover::before, mark.cm-point.cm-hot::before, mark.cm-point:has(+ .
 /* Suggested edits as tracked changes: the old text struck in red, the new text underlined in green,
    both inline. The <mark> (which pointing and pinning use, as for a highlight) draws nothing itself.
    KaTeX boxes are inline-blocks, which text-decoration does not reach: their lines are drawn. */
-mark.cm.sg { background: none; padding: 0; }
+mark.cm.sg, mark.cm.sg:hover, mark.cm.sg.cm-hot, mark.cm.sg:has(+ .cm-thread:hover) { background: none; padding: 0; }
 mark.sg :is(del, ins) { border-radius: 2px; text-decoration-skip-ink: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.12s; }
 mark.sg del { color: var(--c-caution); text-decoration: line-through 1.5px; background: color-mix(in srgb, var(--c-caution) 9%, transparent); }
 mark.sg ins { color: var(--c-tip); text-decoration: underline 1.5px; text-underline-offset: 3px; background: color-mix(in srgb, var(--c-tip) 11%, transparent); }
