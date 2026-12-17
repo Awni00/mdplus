@@ -51,11 +51,12 @@ mark.cm[data-a], .env.cm-on[data-a] > :is(p, summary):first-child > .env-head {
   margin: 0 calc(-1 * (var(--cm-w) + var(--cm-gap) + var(--cm-x, 0px))) 0.5rem 0; padding: 0.5rem 0.7rem 0.55rem;
   border-left: 3px solid var(--cm-c); border-radius: 2px 8px 8px 2px; --cm-card: color-mix(in srgb, var(--cm-c) 8%, var(--bg)); background: var(--cm-card);
   font: 400 0.8125rem/1.45 var(--font-ui); color: var(--fg); text-align: left; text-indent: 0; letter-spacing: normal; text-transform: none; white-space: normal;
-  position: relative; transition: box-shadow 0.15s, transform 0.18s, opacity 0.18s, translate 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+  position: relative; transition: box-shadow 0.15s, transform 0.18s, opacity 0.18s, translate var(--cm-slide-t, 0.3s) cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .cm-thread:hover, .cm-thread.cm-hot, mark.cm:hover + .cm-thread { box-shadow: var(--cm-shadow-on); }
 /* Clicking a highlight slides the cards in the margin together until its card is level with it
-   (--cm-slide on the page's root, from comments-hover.js; translate, as Focus has the transform). */
+   (--cm-slide on the page's root, from comments-hover.js; translate, as Focus has the transform).
+   Clicking a card slides them as the page scrolls, in one animation of the script's own. */
 .cm-thread:not(.cm-below > .cm-thread) { translate: 0 var(--cm-slide, 0px); }
 /* Focus: while a thread is lit, its card in the margin steps toward the text and the other threads
    fade. A strip where the card was keeps the pointer on it, so a card pointed at does not flicker. */
