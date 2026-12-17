@@ -25,4 +25,4 @@ The bound in @eq:chebyshev holds for every $n$, but it decays {~~very slowly~>on
 
 ## Your turn
 
-This paragraph has no suggestions yet. Once proposing from the page is built, select a phrase here, press Suggest, and type the replacement: the page writes the suggestion into the note, and you can accept or reject it like the ones above. A sentence that is far too long and that could easily be made a good deal shorter is a natural place to try it out.
+This paragraph has no suggestions yet. Select a phrase here, press Suggest, and type the replacement: the page writes the suggestion into the note, and you can edit, accept or reject it like the ones above. A sentence that is far too long and that could easily be made a good deal shorter is a natural place to try it out.

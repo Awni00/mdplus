@@ -1,5 +1,5 @@
 // Add, reply to, edit, delete and resolve comments from the page (mdplus serve, and the VS Code
-// extension). Each action is sent to the host, which edits the note; the page then updates like
+// extension); suggest an edit on a selection, edit, accept or reject one. Each action is sent to the host, which edits the note; the page then updates like
 // after any other change. The host sets window.__mdplusEdit = { token, rev, author, send? } and
 // puts source lines on text blocks (data-l), numbers on threads (data-t) and each comment's source
 // on it (data-src). Nothing here runs in a rendered file: the script and its styles are added by
@@ -20,9 +20,13 @@
     ".cm-btn.ghost{border-color:transparent;background:none;color:var(--muted);font-weight:500}",
     ".cm-btn.ghost:hover{background:var(--cmu-field);color:var(--fg);border-color:transparent}",
     ".cm-btn svg{width:14px;height:14px;flex:none}",
-    "#cm-pill{position:absolute;z-index:30;height:30px;padding:0 12px 0 9px;border-radius:999px;box-shadow:var(--cmu-shadow);animation:cm-pop .13s ease-out}",
+    // The selection's pill: two halves, Comment and Suggest.
+    "#cm-pill{position:absolute;z-index:30;display:inline-flex;height:30px;background:var(--bg);border:1px solid var(--rule);border-radius:999px;box-shadow:var(--cmu-shadow);overflow:hidden;animation:cm-pop .13s ease-out}",
+    "#cm-pill .cm-btn{height:28px;border:0;border-radius:0;padding:0 11px 0 9px;background:none}",
+    "#cm-pill .cm-btn+.cm-btn{border-left:1px solid var(--rule);padding-left:10px}",
+    "#cm-pill .cm-btn:hover{background:var(--cmu-field)}",
+    "#cm-pill .cm-btn[aria-disabled=true]{opacity:.45;cursor:default;background:none;transform:none}",
     "#cm-pill svg{color:var(--accent);width:15px;height:15px}",
-    "#cm-pill:hover{border-color:var(--accent);background:var(--bg)}",
     "#cm-blk{position:absolute;z-index:29;height:26px;padding:0 10px 0 8px;border-radius:999px;box-shadow:var(--cmu-shadow);animation:cm-pop .13s ease-out}",
     "#cm-blk svg{color:var(--accent)}",
     "#cm-blk:hover{border-color:var(--accent);background:var(--bg)}",
@@ -36,6 +40,18 @@
     "#cm-pop .hint{margin-right:auto;display:inline-flex;gap:3px;align-items:center;font-size:11px;color:var(--muted)}",
     "#cm-pop kbd{font:500 10.5px/1 var(--font-ui);color:var(--muted);background:var(--cmu-field);border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:2px 4px}",
     "#cm-pop .err{margin:0 0 8px;color:var(--c-caution);font-size:12px}",
+    // The Suggest composer: the replacement (source), what the change will look like, the reason.
+    "#cm-pop.sg-pop{width:min(24rem,calc(100vw - 24px))}",
+    ".sg-pop .sg-lab{display:flex;align-items:baseline;gap:8px;margin:0 0 4px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--muted)}",
+    ".sg-pop .sg-hint{margin-left:auto;font-weight:400;letter-spacing:0;color:color-mix(in srgb,var(--muted) 80%,transparent)}",
+    "#cm-pop .sg-src{font:12.5px/1.5 var(--font-mono);min-height:2.2em}",
+    "#cm-pop .sg-src::placeholder{font-family:var(--font-ui);font-style:italic;color:var(--c-caution);opacity:.7}",
+    "#cm-pop .sg-why{min-height:2.2em}",
+    ".sg-prev{margin:-2px 0 8px}",
+    ".sg-line{display:block;padding:5px 8px;border-radius:7px;border:1px dashed var(--rule);font:12.5px/1.5 var(--font-mono);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere}",
+    ".sg-line .ctx{color:var(--muted)}",
+    ".sg-line del{color:var(--c-caution);text-decoration:line-through 1.5px;background:color-mix(in srgb,var(--c-caution) 9%,transparent);border-radius:2px}",
+    ".sg-line ins{color:var(--c-tip);text-decoration:underline 1.5px;text-underline-offset:3px;background:color-mix(in srgb,var(--c-tip) 11%,transparent);border-radius:2px}",
     // A thread's Reply and Resolve: a footer, always there. The card keeps room for it in its padding,
     // so its height is right before the footer is added (a new drawing of the page lays out the cards,
     // and slides a pinned one, before this script adds the footers again).
@@ -78,6 +94,7 @@
   var I_CHECK = svg('<path d="m3.5 8.5 3 3 6-7"/>');
   var I_X = svg('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>');
   var I_EDIT = svg('<path d="M10.5 3.5l2 2L6 12l-2.75.75L4 10z"/><path d="M9.25 4.75l2 2"/>');
+  var I_SUG = svg('<path d="M10.5 3.5l2 2L6 12l-2.75.75L4 10z"/><path d="M9.25 4.75l2 2"/><path d="M9 13.5h4.5"/>');
   var I_TRASH = svg('<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/>');
   var el = function (tag, attrs, html) { var e = document.createElement(tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (html) e.innerHTML = html; return e; };
 
@@ -91,13 +108,39 @@
       .then(done, function () { done({ error: "Cannot reach mdplus serve. Is it still running?" }); });
   }
 
+  // The host's messages ("the text is unchanged") as sentences.
+  var sentence = function (t) { t = String(t || ""); return t && t[0].toUpperCase() + t.slice(1) + (/[.!?…]$/.test(t) ? "" : "."); };
   var toastT;
   function toast(text) {
+    text = sentence(text);
     var t = document.getElementById("cm-toast") || document.body.appendChild(el("div", { id: "cm-toast", role: "status" }));
     t.textContent = text;
     clearTimeout(toastT);
     toastT = setTimeout(function () { t.remove(); }, 5000);
   }
+
+  // The change a suggestion makes, for the composer's preview: the server's rule (src/annotate.ts),
+  // copied; a test keeps the two the same.
+  // <narrowest>
+  function balanced(s) {
+    var t = s.replace(/`[^`]*`/g, "").replace(/\$\$?[^$]*\$\$?/g, "").replace(/\\./g, "").replace(/(?<=\w)_(?=\w)/g, "");
+    if (t.indexOf("`") >= 0 || t.indexOf("$") >= 0) return false;
+    var depth = 0, open = [], runs = t.match(/\*+|_+|~+/g) || [], i;
+    for (i = 0; i < t.length; i++) { if (t[i] === "[") depth++; else if (t[i] === "]" && --depth < 0) return false; }
+    for (i = 0; i < runs.length; i++) { if (open[open.length - 1] === runs[i]) open.pop(); else open.push(runs[i]); }
+    return depth === 0 && !open.length;
+  }
+  function narrowest(a, b) {
+    var tok = function (s) { return s.match(/\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\])+\$|\\\([\s\S]*?\\\)|`[^`]*`|!?\[[^\]]*\]\([^)]*\)|\s+|[^\s$`]+|[\s\S]/g) || []; };
+    var x = tok(a), y = tok(b), i = 0, j = 0;
+    while (i < x.length && i < y.length && x[i] === y[i]) i++;
+    while (j < x.length - i && j < y.length - i && x[x.length - 1 - j] === y[y.length - 1 - j]) j++;
+    var old = x.slice(i, x.length - j).join(""), neu = y.slice(i, y.length - j).join("");
+    if (!balanced(old) || !balanced(neu)) return { pre: "", old: a, neu: b, post: "" };
+    return { pre: x.slice(0, i).join(""), old: old, neu: neu, post: x.slice(x.length - j).join("") };
+  }
+  // </narrowest>
+  var escH = function (s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
 
   // The selection as the server needs it: the source lines of its block, and the selected
   // content in pieces (text as shown, math by its TeX, anything else as a gap).
@@ -149,7 +192,10 @@
   }
 
   // One composer, floating under what it comments on, so a page update does not take it away.
-  // o = { aria, placeholder, label, value, target }; send(text, done) posts the edit. The target
+  // o = { aria, placeholder, label, value, target }; send(text, done) posts the edit. With
+  // o.suggest = { old, ins } it is the Suggest composer: the replacement (o.value, in source), a
+  // preview of the change, and a reason (o.why); send(text, why, done). It can be sent once the
+  // replacement differs from the old text (a reason alone is no suggestion). The target
   // ({ find() }) finds what the composer is for again when the page is drawn anew while it is open
   // (the note changed: an agent replied, the editor was typed in), so the text can still be saved.
   var pop = null, popOf = null;
@@ -162,37 +208,57 @@
   }
   function compose(rect, o, send) {
     closePop();
-    pop = el("div", { id: "cm-pop", role: "dialog", "aria-label": o.aria },
-      '<textarea rows="2"></textarea><p class="err" hidden></p>' +
+    var sg = o.suggest;
+    pop = el("div", { id: "cm-pop", class: sg ? "sg-pop" : "", role: "dialog", "aria-label": o.aria },
+      (sg ? '<div class="sg-lab">Replace with<span class="sg-hint"></span></div><textarea class="sg-src" rows="1" placeholder="(delete)" spellcheck="false"></textarea>' +
+        '<div class="sg-prev"><span class="sg-lab">Will appear as</span><span class="sg-line"></span></div><textarea class="sg-why" rows="1" placeholder="Why? (optional)"></textarea>'
+        : '<textarea rows="2"></textarea>') + '<p class="err" hidden></p>' +
       '<div class="row"><span class="hint" title="⌘↵ or Ctrl+↵ saves, Esc cancels"><kbd>⌘</kbd><kbd>↵</kbd></span>' +
       '<button class="cm-btn ghost" data-do="cancel">Cancel</button><button class="cm-btn primary" data-do="save" disabled></button></div>');
     document.body.appendChild(pop);
     var w = pop.offsetWidth, left = Math.max(12, Math.min(rect.left, innerWidth - w - 12));
     pop.style.left = left + scrollX + "px";
     pop.style.top = rect.bottom + scrollY + 8 + "px";
-    var ta = pop.querySelector("textarea"), save = pop.querySelector("[data-do=save]"), err = pop.querySelector(".err");
-    var init = (o.value || "").trim(), sending = false, moved = false, lost = false;
-    ta.placeholder = o.placeholder; ta.value = o.value || ""; save.textContent = o.label;
-    var say = function (text) { err.textContent = text; err.hidden = !text; };
-    var ready = function () { save.disabled = sending || !ta.value.trim() || ta.value.trim() === init; };
+    var ta = pop.querySelector("textarea"), why = sg && pop.querySelector(".sg-why"), save = pop.querySelector("[data-do=save]"), err = pop.querySelector(".err");
+    var init = (o.value || "").trim(), initWhy = (o.why || "").trim(), sending = false, moved = false, lost = false;
+    if (!sg) ta.placeholder = o.placeholder;
+    ta.value = o.value || ""; if (why) why.value = o.why || ""; save.textContent = o.label;
+    var say = function (text) { err.textContent = sentence(text); err.hidden = !text; };
+    var pristine = function () { return ta.value.trim() === init && (!why || why.value.trim() === initWhy); };
+    var ready = function () {
+      if (!sg) { save.disabled = sending || !ta.value.trim() || ta.value.trim() === init; return; }
+      var v = ta.value.trim(), cut = function (t, end) { return t.length > 30 ? (end ? t.slice(0, 30) + "…" : "…" + t.slice(-30)) : t; };
+      save.disabled = sending || v === sg.old.trim() || pristine() || (sg.ins && !v);
+      if (o.label === "Suggest") save.textContent = v ? "Suggest" : "Suggest deletion";
+      pop.querySelector(".sg-hint").textContent = v ? "Markdown and $…$ math" : sg.ins ? "an insertion needs text" : "empty: delete the text";
+      var n = narrowest(sg.old, v), line = pop.querySelector(".sg-line");
+      line.innerHTML = v === sg.old.trim() ? '<span class="ctx">(unchanged)</span>' :
+        (n.pre ? '<span class="ctx">' + escH(cut(n.pre)) + "</span>" : "") + (n.old ? "<del>" + escH(n.old) + "</del>" : "") + (n.old && n.neu ? " " : "") +
+        (n.neu ? "<ins>" + escH(n.neu) + "</ins>" : "") + (n.post ? '<span class="ctx">' + escH(cut(n.post, 1)) + "</span>" : "");
+    };
     function submit() {
       if (save.disabled) return;
       if (lost) return say(LOST);
       sending = true; moved = false; ready();
-      send(ta.value, function (r) {
+      var then = function (r) {
         sending = false;
         if (r.ok) { closePop(); if (r.exact === false) toast("The selection spans markup, so the comment was attached to the end of its block."); return; }
-        say(r.error || "The comment was not saved."); ready();
+        say(r.error || (sg ? "The suggestion was not saved." : "The comment was not saved.")); ready();
         if (moved) refind();      // the page was drawn anew meanwhile
-      });
+      };
+      if (sg) send(ta.value, why.value, then); else send(ta.value, then);
     }
     function refind() { lost = !!o.target && !o.target.find(); say(lost ? LOST : ""); }
-    popOf = { pristine: function () { return ta.value.trim() === init; }, update: function () { if (sending) moved = true; else refind(); } };
-    ta.addEventListener("input", ready);
-    ta.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); }
-      if (e.key === "Escape") closePop();
+    popOf = { pristine: pristine, update: function () { if (sending) moved = true; else refind(); } };
+    [ta, why].forEach(function (f) {
+      if (!f) return;
+      f.addEventListener("input", ready);
+      f.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); }
+        if (e.key === "Escape") closePop();
+      });
     });
+    ready();
     save.addEventListener("click", submit);
     pop.querySelector("[data-do=cancel]").addEventListener("click", closePop);
     ta.focus({ preventScroll: true });
@@ -251,39 +317,60 @@
     return me;
   }
 
-  // "Comment" pill at the end of a selection.
+  // The pill at the end of a selection: Comment, and Suggest (an edit of the selected text, within
+  // one paragraph and not in a display).
   var pill = null, picked = null;
+  // The selection's last line box (not an empty one at a line start), in the viewport as it is now.
+  function lastRect(range) {
+    var rs = range.getClientRects();
+    for (var i = rs.length - 1; i >= 0; i--) if (rs[i].width > 1) return rs[i];
+    return null;
+  }
   function hidePill() { if (pill) { pill.remove(); pill = null; } }
   function onSelect() {
     var s = getSelection();
     if (!s.rangeCount || s.isCollapsed || (pop && pop.contains(s.anchorNode))) { hidePill(); return; }
     var range = s.getRangeAt(0), d = describe(range);
     if (!d) { hidePill(); return; }
-    var rs = range.getClientRects(), r = null;
-    for (var i = rs.length - 1; i >= 0 && !r; i--) if (rs[i].width > 1) r = rs[i];   // not an empty rectangle at a line start
+    var r = lastRect(range);
     if (!r) { hidePill(); return; }
-    picked = { d: d, range: range.cloneRange(), rect: r };
+    picked = { d: d, range: range.cloneRange() };
     if (!pill) {
-      pill = el("button", { id: "cm-pill", class: "cm-btn", type: "button" }, I_MSG + "Comment");
+      pill = el("div", { id: "cm-pill" }, '<button class="cm-btn" type="button" data-do="comment">' + I_MSG + 'Comment</button><button class="cm-btn" type="button" data-do="suggest">' + I_SUG + "Suggest</button>");
       pill.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      pill.addEventListener("click", function () {
+      pill.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-do]");
+        if (!b || b.getAttribute("aria-disabled") === "true") return;
         var p = picked;
         hidePill();
         if (p.d.block) { var blk = blockAt(p.range.startContainer.parentElement); if (blk) blk.mark.classList.add("cm-pending"); }
         else if (window.CSS && CSS.highlights && window.Highlight) CSS.highlights.set("mdplus-sel", new Highlight(p.range));
         getSelection().removeAllRanges();
         var at = blockTarget(blockOf(p.range.startContainer));
-        compose(p.rect, NEW(at), function (text, done) { post({ op: "add", rev: E.rev, l: at.l, pieces: p.d.pieces, frac: p.d.frac, block: p.d.block, text: text }, done); });
+        if (b.getAttribute("data-do") === "suggest") return suggestOn(p, at);
+        compose(lastRect(p.range) || p.range.getBoundingClientRect(), NEW(at), function (text, done) { post({ op: "add", rev: E.rev, l: at.l, pieces: p.d.pieces, frac: p.d.frac, block: p.d.block, text: text }, done); });
       });
       document.body.appendChild(pill);
     }
-    pill.style.left = Math.max(8, Math.min(r.right - 50, innerWidth - 120)) + scrollX + "px";
+    var no = d.block ? "A display takes comments, not suggestions" : !d.pieces ? "A suggestion stays within one paragraph" : "", sb = pill.querySelector("[data-do=suggest]");
+    sb.setAttribute("aria-disabled", no ? "true" : "false");
+    sb.title = no || "Suggest a change to the selected text";
+    pill.style.left = Math.max(8, Math.min(r.right - pill.offsetWidth / 2, innerWidth - pill.offsetWidth - 8)) + scrollX + "px";
     pill.style.top = Math.max(8, r.top - 38) + scrollY + "px";
   }
   document.addEventListener("mouseup", function (e) { if (!e.target.closest || !e.target.closest("#cm-pill,#cm-pop")) setTimeout(onSelect, 0); });
   document.addEventListener("keyup", function (e) { if (e.shiftKey || e.key === "Shift") onSelect(); });
   document.addEventListener("mousedown", function (e) { if (pop && !e.target.closest("#cm-pop,.cm-acts,.cm-cacts") && popOf.pristine()) closePop(); });
   var NEW = function (target) { return { aria: "New comment", placeholder: "Add a comment…", label: "Comment", target: target }; };
+  // Suggest: the selection's source first (one request, nothing written), then the composer.
+  function suggestOn(p, at) {
+    post({ op: "source", rev: E.rev, l: at.l, pieces: p.d.pieces, frac: p.d.frac }, function (r) {
+      if (!r.ok) { if (window.CSS && CSS.highlights) CSS.highlights.delete("mdplus-sel"); toast(r.error || "The selection cannot be found in the note."); return; }
+      compose(lastRect(p.range) || p.range.getBoundingClientRect(), { aria: "Suggest a change", label: "Suggest", value: r.text, suggest: { old: r.text }, target: at }, function (text, why, done) {
+        post({ op: "suggest", rev: E.rev, l: at.l, pieces: p.d.pieces, frac: p.d.frac, old: r.text, text: text, why: why }, done);
+      });
+    });
+  }
 
   // "Comment" button on a whole block: at the top right of a display or a figure, or of a ::: block
   // or a table while its head or caption is pointed at. It starts a new thread on the block, with no selection needed.
@@ -338,7 +425,7 @@
       var sg = t.classList.contains("sg-thread"), cs = commentsOf(t);
       cs.forEach(function (c) {
         var by = nameOf(c), mine = !by || by === me;
-        var html = (mine ? '<button class="cm-btn ghost" type="button" data-act="edit" title="Edit this comment">' + I_EDIT + "Edit</button>" : "") +
+        var html = (mine ? '<button class="cm-btn ghost" type="button" data-act="edit" title="Edit this ' + (sg && c === cs[0] ? "suggestion" : "comment") + '">' + I_EDIT + "Edit</button>" : "") +
           (sg && c === cs[0] && !c.getAttribute("data-src") ? "" : '<button class="cm-btn ghost" type="button" data-act="delete" title="Delete this comment' + (sg && c === cs[0] ? " (the suggestion stays)" : "") + '">' + I_TRASH + '<span class="cm-sure">Delete</span></button>');
         if (!html) return;
         var acts = el("span", { class: "cm-cacts" }, html);
@@ -375,6 +462,13 @@
         post({ op: "reply", rev: E.rev, thread: at.n, text: text }, done);
       });
       t.classList.add("cm-busy");
+    } else if (act === "edit" && k === 0 && t.hasAttribute("data-new")) {   // your suggestion: its new text and reason
+      var it = threadTarget(t), old = t.getAttribute("data-old");
+      r = c.getBoundingClientRect();
+      compose({ left: r.left, bottom: r.bottom }, { aria: "Edit suggestion", label: "Save", value: t.getAttribute("data-new"), why: c.getAttribute("data-src") || "", suggest: { old: old, ins: !old }, target: it }, function (text, why, done) {
+        post({ op: "revise", rev: E.rev, thread: it.n, text: text, why: why }, done);
+      });
+      t.classList.add("cm-busy"); c.classList.add("cm-busy");
     } else if (act === "edit") {
       var on = threadTarget(t);
       r = c.getBoundingClientRect();

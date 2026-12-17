@@ -13,3 +13,5 @@ A suggestion {++without a thread++}, one {--unsigned--}{>>no author<<}, and {~~n
 | {--cell--}{>>@awni: Empty it.<<} | 2 |
 
 An empty half: {~~gone~>~~}{>>@claude: Deletes.<<} and {~~~>added~~}{>>@claude: Inserts.<<}.
+
+A mark in a comment {==is drawn==}{>>@claude: I would write {~~a~>b~~} or {++c++} here.<<} and has no card.

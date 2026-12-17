@@ -1,6 +1,7 @@
 // Edits to a note's source for comments made from the serve page: add a comment on a selection,
-// reply to a thread, edit or delete one comment, resolve a thread, accept or reject a suggested
-// edit. Pure text in, text out; serve does the reading and writing.
+// reply to a thread, edit or delete one comment, resolve a thread; suggest an edit on a selection,
+// revise, accept or reject one. Pure text in, text out; serve does the reading and writing.
+// ("source" writes nothing: it gives a selection's source, which the Suggest composer starts from.)
 //
 // markdown-it knows the source lines of a block but not positions inside it, so a selection
 // arrives as its block's lines plus the selected content in pieces (text, math, other), and is
@@ -21,7 +22,11 @@ export type Edit =
   | { op: "delete"; thread: number; comment: number }
   | { op: "resolve"; thread: number }
   | { op: "accept"; thread: number }
-  | { op: "reject"; thread: number };
+  | { op: "reject"; thread: number }
+  | { op: "source"; l: [number, number]; pieces: Piece[] | null; frac?: number }
+  | { op: "suggest"; l: [number, number]; pieces: Piece[] | null; frac?: number; old?: string; text: string; why?: string }
+  | { op: "revise"; thread: number; text: string; why?: string };
+export type Result = { src: string; exact: boolean; text?: string };
 
 const fail = (message: string): never => { throw new Error(message); };
 const lineStart = (src: string, line: number) => { let at = 0; for (let i = 0; i < line; i++) { at = src.indexOf("\n", at) + 1; if (!at) return src.length; } return at; };
@@ -80,7 +85,9 @@ function balanced(s: string): boolean {
 /** Whether a position after this prefix is inside a code span or math. */
 const inside = (prefix: string) => { const t = prefix.replace(/\\./g, ""); return t.split("`").length % 2 === 0 || t.split("$").length % 2 === 0; };
 
-function add(src: string, e: Extract<Edit, { op: "add" }>, c: string): { src: string; exact: boolean } {
+/** Where a selection is in the source: its block (from `a`), and the span of the block to wrap
+ *  (null when it cannot be found exactly). Fails when it overlaps a mark or a comment. */
+function span(src: string, e: { l: [number, number]; pieces: Piece[] | null; frac?: number }): { a: number; block: string; hit: [number, number] | null } {
   const [l0, l1] = e.l ?? [];
   if (!Number.isInteger(l0) || !Number.isInteger(l1) || l0 < 0 || l1 <= l0) fail("bad block lines");
   const a = lineStart(src, l0), block = src.slice(a, lineStart(src, l1)).replace(/\s+$/, "");
@@ -103,10 +110,16 @@ function add(src: string, e: Extract<Edit, { op: "add" }>, c: string): { src: st
       for (const [x, y] of [[s, t], hit, [s, hit[1]], [hit[0], t]]) {
         const sel = block.slice(x, y);
         if (!balanced(sel) || inside(block.slice(0, x)) || (block[y - 1] === "]" && block[y] === "(")) continue;
-        return { src: `${src.slice(0, a + x)}{==${sel}==}${c}${src.slice(a + y)}`, exact: true };
+        return { a, block, hit: [x, y] };
       }
     }
   }
+  return { a, block, hit: null };
+}
+
+function add(src: string, e: Extract<Edit, { op: "add" }>, c: string): Result {
+  const { a, block, hit } = span(src, e);
+  if (hit) return { src: `${src.slice(0, a + hit[0])}{==${block.slice(hit[0], hit[1])}==}${c}${src.slice(a + hit[1])}`, exact: true };
   const label = /\s*\{#[\w:.-]+\}$/.exec(block);   // a heading's {#sec:key} stays last
   const at = a + block.length - (label ? label[0].length : 0);
   return { src: src.slice(0, at) + c + src.slice(at), exact: false };
@@ -123,6 +136,46 @@ function addToBlock(src: string, e: Extract<Edit, { op: "add" }>, c: string): { 
   return { src: src.slice(0, a + line.length) + " " + c + src.slice(a + line.length), exact: true };
 }
 
+// ---------- suggested edits ----------
+
+// narrowest: kept in step with its copy in assets/comments.js (the composer's preview) by a test.
+/** The change from `a` to `b` without the words they share at both ends: `pre` + (old → neu) + `post`.
+ *  Words are cut whole (a formula, a code span or a link is one word), and when a half would cut
+ *  through emphasis or code, the whole texts are the change. */
+export function narrowest(a: string, b: string): { pre: string; old: string; neu: string; post: string } {
+  const tok = (s: string) => s.match(/\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\])+\$|\\\([\s\S]*?\\\)|`[^`]*`|!?\[[^\]]*\]\([^)]*\)|\s+|[^\s$`]+|[\s\S]/g) || [];
+  const x = tok(a), y = tok(b);
+  let i = 0, j = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  while (j < x.length - i && j < y.length - i && x[x.length - 1 - j] === y[y.length - 1 - j]) j++;
+  const old = x.slice(i, x.length - j).join(""), neu = y.slice(i, y.length - j).join("");
+  if (!balanced(old) || !balanced(neu)) return { pre: "", old: a, neu: b, post: "" };
+  return { pre: x.slice(0, i).join(""), old, neu, post: x.slice(x.length - j).join("") };
+}
+
+const MARKER = /\{(==|\+\+|--|~~|>>)|(==|\+\+|--|~~|<<)\}|~>/;
+
+/** The suggestion turning `old` into `text`: the narrowest mark with the shared words around it. */
+function suggestion(old: string, neu: string, line: string): { pre: string; mark: string; post: string } {
+  if (MARKER.test(neu)) fail("the new text cannot contain CriticMarkup ({++, {--, {~~, ~>, {>> …)");
+  if (/\n[ \t]*\n/.test(neu)) fail("the new text cannot hold a blank line: a suggestion stays within one paragraph");
+  if (/\n/.test(neu) && /^\s*(#{1,6}\s|\|)/.test(line)) fail("a line break would end the heading or table row");
+  if (/\n[ \t]*([-*+]\s|>|#{1,6}\s|\d+[.)]\s|\||```|~~~|:::|\$\$)|\n[ \t]*(=+|-+|\*+|_+)[ \t]*(\n|$)/.test(neu)) fail("a line of the new text would start a new block (a list, quote, heading …)");
+  // An odd ` or $ would pair with one elsewhere in the paragraph and swallow the mark.
+  const odd = (c: string) => (neu.replace(/\\./g, "").split(c).length - 1) % 2 === 1;
+  if (odd("`") || odd("$")) fail("the new text has an unclosed ` or $");
+  const n = narrowest(old, neu);
+  if (!n.old.trim() && !n.neu.trim()) fail(n.old === n.neu ? "the text is unchanged" : "only the spacing changes: edit the note instead");
+  if (!n.neu) return { pre: n.pre, mark: `{--${n.old}--}`, post: n.post };
+  if (!n.old) return { pre: n.pre, mark: `{++${n.neu}++}`, post: n.post };
+  if (n.old.includes("~>")) fail("the text to replace contains ~>, which CriticMarkup cannot hold");
+  return { pre: n.pre, mark: `{~~${n.old}~>${n.neu}~~}`, post: n.post };
+}
+/** A suggestion's first comment: signed, empty when no reason is given. */
+const signed = (author: string, why?: string) => { const w = (why ?? "").trim(); return w ? comment(author, w) : `{>>@${author.replace(/[^\w.-]/g, "") || "me"}:<<}`; };
+const lineAt = (src: string, at: number) => { const a = src.lastIndexOf("\n", at - 1) + 1, b = src.indexOf("\n", at); return src.slice(a, b === -1 ? src.length : b); };
+const NOT_FOUND = "the selection cannot be found exactly in the source (it crosses markup): select less";
+
 /** The one replacement that turns `a` into `b`: for editors, which apply a change rather than a new text. */
 export function changeOf(a: string, b: string): { start: number; end: number; text: string } {
   let s = 0, e = 0;
@@ -132,8 +185,17 @@ export function changeOf(a: string, b: string): { start: number; end: number; te
 }
 
 /** Applies one edit to the source. `threads` are those of a render of this same source. */
-export function applyEdit(src: string, threads: Thread[], e: Edit, author: string): { src: string; exact: boolean } {
+export function applyEdit(src: string, threads: Thread[], e: Edit, author: string): Result {
   if (e.op === "add") return e.block ? addToBlock(src, e, comment(author, e.text)) : add(src, e, comment(author, e.text));
+  if (e.op === "source" || e.op === "suggest") {
+    const { a, block, hit } = span(src, e);
+    if (!hit) fail(NOT_FOUND);
+    const old = block.slice(hit![0], hit![1]);
+    if (e.op === "source") return { src, exact: true, text: old };
+    if (e.old != null && e.old !== old) fail("that passage changed in the note: select it again");
+    const m = suggestion(old, String(e.text ?? "").trim(), lineAt(src, a + hit![0]));
+    return { src: src.slice(0, a + hit![0]) + m.pre + m.mark + signed(author, e.why) + m.post + src.slice(a + hit![1]), exact: true };
+  }
   const t = locate(src, threads, e.thread);
   // A reply to a suggestion without comments: an empty unsigned comment first, which keeps it
   // unsigned (the first comment says who suggested it).
@@ -159,6 +221,23 @@ export function applyEdit(src: string, threads: Thread[], e: Edit, author: strin
     // Nothing left between two spaces, or between a space and punctuation: one space goes too.
     const tidy = !text && src[t.start - 1] === " " && /^([ \n.,;:!?)]|$)/.test(src.slice(t.end, t.end + 1)) ? 1 : 0;
     return { src: src.slice(0, t.start - tidy) + text + src.slice(t.end), exact: true };
+  }
+  if (e.op === "revise") {
+    // Edit on a suggestion: its new text and its reason; the mark is written anew (it may narrow,
+    // or change kind), its thread kept.
+    if (!sg) fail("this thread is not on a suggestion");
+    if (!t.old && !String(e.text ?? "").trim()) fail("an insertion of nothing: reject it instead");
+    // The new text keeps the spaces at the ends of the text it stands for ("always " stays spaced).
+    const old = t.old ? src.slice(t.old[0], t.old[1]) : "", ref = t.neu ? src.slice(t.neu[0], t.neu[1]) : old, text = String(e.text ?? "").trim();
+    const m = suggestion(old, text && /^\s*/.exec(ref)![0] + text + /\s*$/.exec(ref)![0], lineAt(src, t.start));
+    const markEnd = t.comments.length ? t.comments[0][0] - 3 : t.end;
+    let thread = src.slice(markEnd, t.end);
+    if (e.why != null) {
+      const [a, b] = t.comments[0] ?? [markEnd, markEnd], by = t.comments.length ? AUTHOR.exec(src.slice(a, b))?.[0] ?? "" : "";
+      const w = String(e.why).trim() ? body(e.why) : "";
+      thread = t.comments.length ? src.slice(markEnd, a + by.length).trimEnd() + (w && by ? " " : "") + w + src.slice(b, t.end) : signed(author, e.why);
+    }
+    return { src: src.slice(0, t.start) + m.pre + m.mark + thread + m.post + src.slice(t.end), exact: true };
   }
   if (e.op === "resolve" || e.op === "delete") {
     if (sg) fail("a suggestion is accepted or rejected, not resolved");

@@ -75,8 +75,9 @@ export async function serve(target: string, opts: { config?: string; set?: strin
     return `<!doctype html><meta charset="utf-8"><title>${esc(path.basename(root))}</title><style>body{font:16px/1.6 -apple-system,sans-serif;max-width:40rem;margin:2rem auto;padding:0 16px}</style><h1>${esc(path.basename(root))}</h1><ul>${items}</ul>`;
   }
 
-  // POST /__mdplus/comment: one edit (add, reply, resolve) from the page, applied to the note.
-  // It is refused unless the note on disk is still the version the page shows.
+  // POST /__mdplus/comment: one edit (add, reply, resolve, suggest …) from the page, applied to the
+  // note. It is refused unless the note on disk is still the version the page shows. "source" only
+  // reads: a selection's source, for the Suggest composer.
   function comment(body: string): { code: number; out: object } {
     const e = JSON.parse(body);
     const page = pages.get(String(e.page));
@@ -84,6 +85,7 @@ export async function serve(target: string, opts: { config?: string; set?: strin
     if (e.rev !== page.rev || fs.readFileSync(page.file, "utf8") !== page.src) return { code: 409, out: { error: "The note changed since this page was drawn. Try again." } };
     try {
       const r = applyEdit(page.src, page.threads, e, author);
+      if (e.op === "source") return { code: 200, out: { ok: true, text: r.text } };
       fs.writeFileSync(page.file, r.src);
       changed(page.file);   // do not wait for the file watcher
       return { code: 200, out: { ok: true, exact: r.exact } };

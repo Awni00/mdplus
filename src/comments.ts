@@ -186,7 +186,9 @@ function commentRule(state: any, silent: boolean): boolean {
   const found = scanThread(src, start, max);
   if (!found) return false;
   const { mark, kind, old, neu, comments, end: pos } = found;
-  const inner = (a: number, b: number) => { state.pos = a; state.posMax = b; state.md.inline.tokenize(state); };
+  // Inside a comment's text or a mark's, a mark is only drawn: it has no card of its own.
+  const nested = state.mdplusNest > 0;
+  const inner = (a: number, b: number) => { state.pos = a; state.posMax = b; state.mdplusNest = (state.mdplusNest ?? 0) + 1; state.md.inline.tokenize(state); state.mdplusNest--; };
   if (!silent && (state.env?.mdplus as Ctx | undefined)?.settings.comments === "hide") {
     // comments: hide gives a clean page: the highlighted text stays, as plain text, and suggestions
     // show the text as written (as if rejected): a deletion's or substitution's old text, no insertion.
@@ -210,7 +212,7 @@ function commentRule(state: any, silent: boolean): boolean {
     state.push("mdplus_cm_close", "mark", -1);
     // A suggestion has a card even without comments (unsigned, as in hand-written CriticMarkup):
     // its header alone, so it can be accepted, rejected or replied to.
-    if (comments.length || sg) {
+    if (comments.length || (sg && !nested)) {
       const thread = state.push("mdplus_cm_thread_open", "span", 1);
       thread.attrSet("class", sg ? "cm-thread sg-thread" : "cm-thread");
       if (by[0]) thread.attrSet("data-a", String(hue(by[0][1])));
@@ -220,6 +222,8 @@ function commentRule(state: any, silent: boolean): boolean {
         sg: sg ? { kind, old: text(old), new: text(neu) } : undefined,
         comments: comments.map(([a, b], i) => ({ by: by[i]?.[1] ?? "", text: src.slice(a + (by[i]?.[0].length ?? 0), b).trim().replace(/\s+/g, " ") })),
       };
+      // serve: a suggestion's texts in source, for Edit on the page.
+      if (sg && (state.env?.mdplus as Ctx | undefined)?.sourceMap) { thread.attrSet("data-old", text(old)); thread.attrSet("data-new", text(neu)); }
       if (!comments.length) state.push("mdplus_cm_head", "", 0).meta = { verb: VERB[kind!] };
       comments.forEach(([a, b], i) => {
         const c = state.push("mdplus_cm_c_open", "span", 1);

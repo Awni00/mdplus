@@ -117,15 +117,18 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
     } catch { /* folder gone */ }
   }
 
-  // One edit from the page (add, reply, resolve), applied through the editor so that undo works
-  // and unsaved text is fine. Refused unless the document is exactly the text the page shows.
+  // One edit from the page (add, reply, resolve, suggest …), applied through the editor so that undo
+  // works and unsaved text is fine. Refused unless the document is exactly the text the page shows.
+  // "source" only reads: a selection's source, for the Suggest composer.
   async function edit(m: any) {
     const done = (result: object) => webview.postMessage({ type: "done", id: m.id, result });
     try {
       doc = await vscode.workspace.openTextDocument(uri);
       const src = doc.getText();
       if (!shown || m.edit?.rev !== shown.rev || src !== shown.src) return done({ error: "The note changed since this page was drawn. Try again." });
-      const r = applyEdit(src, shown.threads, m.edit, author()), c = changeOf(src, r.src), change = new vscode.WorkspaceEdit();
+      const r = applyEdit(src, shown.threads, m.edit, author());
+      if (m.edit.op === "source") return done({ ok: true, text: r.text });
+      const c = changeOf(src, r.src), change = new vscode.WorkspaceEdit();
       change.replace(uri, new vscode.Range(doc.positionAt(c.start), doc.positionAt(c.end)), c.text);
       quiet = Date.now() + 300;
       return done((await vscode.workspace.applyEdit(change)) ? { ok: true, exact: r.exact } : { error: "VS Code did not apply the edit." });

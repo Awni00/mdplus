@@ -120,9 +120,11 @@ test("comments: suggestions say what they change", () => {
     "  @claude: Deletes.",
     'test/golden/suggestions.md:15: insert "added"',
     "  @claude: Inserts.",
+    'test/golden/suggestions.md:17: "is drawn"',
+    "  @claude: I would write {~~a~>b~~} or {++c++} here.",
     "",
   ].join("\n"));
-  assert.match(r.stderr, /11 threads \(11 suggestions\), 10 comments/);
+  assert.match(r.stderr, /12 threads \(11 suggestions\), 11 comments/);
 });
 
 test("comments: hide shows suggestions as written (as if rejected)", () => {

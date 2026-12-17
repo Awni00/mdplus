@@ -1,4 +1,4 @@
-// Comments made from the serve page: the source edits (add, reply, edit, delete, resolve, accept, reject), and the endpoint
+// Comments made from the serve page: the source edits (add, reply, edit, delete, resolve, suggest, revise, accept, reject), and the endpoint
 // with its token and its check that the page is not stale.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { applyEdit, render } from "../dist/index.js";
+import { applyEdit, narrowest, render } from "../dist/index.js";
 
 const threadsOf = (src) => render(src, "", {}).threads;
 const add = (src, l, pieces, text = "Why?", frac = 0) => applyEdit(src, [], { op: "add", l, pieces, frac, text }, "awni");
@@ -104,6 +104,81 @@ test("annotate: accept and reject a suggestion, which takes its whole thread alo
   assert.throws(() => applyEdit(hl, threadsOf(hl), { op: "accept", thread: 0 }, "x"), /not on a suggestion/);
 });
 
+// A suggestion from the page: [block source, selected pieces, new text, the mark written].
+const SUGGEST = [
+  ["Gradient descent is guaranteed to converge here.\n", [{ t: "is guaranteed to converge" }], "converges", "Gradient descent {~~is guaranteed to converge~>converges~~}{>>@awni:<<} here.\n"],
+  ["Gradient descent is guaranteed to converge here.\n", [{ t: "guaranteed to converge" }], "sure to converge", "Gradient descent is {~~guaranteed~>sure~~}{>>@awni:<<} to converge here.\n"],
+  ["The bound holds.\n", [{ t: "holds" }], "always holds", "The bound {++always ++}{>>@awni:<<}holds.\n"],
+  ["The bound really holds.\n", [{ t: "really holds" }], "holds", "The bound {--really --}{>>@awni:<<}holds.\n"],
+  ["The bound really holds.\n", [{ t: "really" }], "", "The bound {--really--}{>>@awni:<<} holds.\n"],
+  ["For $\\eta < 2/L$ only.\n", [{ m: "\\eta < 2/L" }], "$\\eta \\le 1/L$", "For {~~$\\eta < 2/L$~>$\\eta \\le 1/L$~~}{>>@awni:<<} only.\n"],
+  ["For all $x$ and $y$ here.\n", [{ t: "all " }, { m: "x" }, { t: " and " }, { m: "y" }], "all $x$ and $z$", "For all $x$ and {~~$y$~>$z$~~}{>>@awni:<<} here.\n"],
+  // A half would cut the emphasis: the whole selection is the change.
+  ["An *a b* item.\n", [{ t: "a b" }], "*a c*", "An {~~*a b*~>*a c*~~}{>>@awni:<<} item.\n"],
+  ["## A draft heading {#sec:x}\n", [{ t: "draft" }], "final", "## A {~~draft~>final~~}{>>@awni:<<} heading {#sec:x}\n"],
+  ["- In a list, an item continues.\n", [{ t: "an item" }], "a point", "- In a list, {~~an item~>a point~~}{>>@awni:<<} continues.\n"],
+  ["Two lines\nof text.\n", [{ t: "lines of" }], "lines\nand more of", "Two lines\n{++and more ++}{>>@awni:<<}of text.\n"],
+];
+
+test("annotate: suggest writes the narrowest mark; reject gives the note back, accept the new text", () => {
+  for (const [src, pieces, text, want] of SUGGEST) {
+    const l = [0, src.trimEnd().split("\n").length];
+    const r = applyEdit(src, [], { op: "suggest", l, pieces, frac: 0, text }, "awni").src;
+    assert.equal(r, want, JSON.stringify([src, text]));
+    const th = threadsOf(r);
+    assert.equal(th.length, 1);
+    assert.equal(applyEdit(r, th, { op: "reject", thread: 0 }, "x").src, src);
+    const sel = applyEdit(src, [], { op: "source", l, pieces, frac: 0 }, "x").text;
+    const direct = src.replace(sel, text), squash = (s) => s.replace(/ +/g, " ").replace(/ ([.,])/g, "$1");
+    assert.equal(squash(applyEdit(r, th, { op: "accept", thread: 0 }, "x").src), squash(direct));
+  }
+});
+
+test("annotate: source gives the selection's source; suggest refuses what it cannot write", () => {
+  const src = "Take *the* sum of $x_i$ and `code` here.\n", go = (pieces, text, more = {}) => applyEdit(src, [], { op: "suggest", l: [0, 1], pieces, frac: 0, text, ...more }, "awni").src;
+  assert.equal(applyEdit(src, [], { op: "source", l: [0, 1], pieces: [{ t: "the" }, { t: " sum of " }, { m: "x_i" }], frac: 0 }, "x").text, "*the* sum of $x_i$");
+  assert.equal(go([{ t: "here" }], "there", { why: "Closer." }), src.replace("here", "{~~here~>there~~}{>>@awni: Closer.<<}"));
+  assert.throws(() => go([{ t: "here" }], "here"), /unchanged/);
+  assert.throws(() => go([{ t: "here" }], "a ~> b"), /CriticMarkup/);
+  assert.throws(() => go([{ t: "here" }], "a {++b++}"), /CriticMarkup/);
+  assert.throws(() => go([{ t: "here" }], "a\n\nb"), /blank line/);
+  assert.throws(() => go([{ t: "here" }], "a\n- b"), /new block/);
+  assert.throws(() => go([{ t: "here" }], "a\n===\nb"), /new block/);
+  assert.throws(() => go([{ t: "here" }], "a\n***"), /new block/);
+  assert.throws(() => go([{ t: "here" }], "a `b"), /unclosed/);
+  assert.throws(() => go([{ t: "here" }], "a $b"), /unclosed/);
+  assert.throws(() => go([{ t: "here" }], "there", { old: "hear" }), /changed/);
+  assert.throws(() => applyEdit("## A heading\n", [], { op: "suggest", l: [0, 1], pieces: [{ t: "heading" }], frac: 0, text: "two\nlines" }, "a"), /heading/);
+  const marked = "A {==word==}{>>@b: c<<} here.\n";
+  assert.throws(() => applyEdit(marked, [], { op: "suggest", l: [0, 1], pieces: [{ t: "word" }], frac: 0, text: "x" }, "a"), /overlaps/);
+});
+
+test("annotate: revise writes a suggestion anew and keeps its thread", () => {
+  const src = "Descent {~~is guaranteed to converge~>converges~~}{>>@claude: Shorter.<<}{>>@awni: Yes.<<} here, {++always ++}{>>@claude:<<}fast, {>>unsigned<<}.\n";
+  const fix = "Descent {~~is guaranteed to converge~>converges~~}{>>unsigned<<} and {++always ++}{>>@claude:<<}fast.\n";
+  const th = threadsOf(src), rv = (n, text, why, s = src, t = th) => applyEdit(s, t, { op: "revise", thread: n, text, why }, "claude").src;
+  assert.equal(rv(0, "is sure to converge"), src.replace("{~~is guaranteed to converge~>converges~~}", "is {~~guaranteed~>sure~~}").replace("{>>@awni: Yes.<<} here", "{>>@awni: Yes.<<} to converge here"));
+  assert.equal(rv(0, "converges", "Tighter."), src.replace("Shorter.", "Tighter."));
+  assert.equal(rv(0, "converges", ""), src.replace("{>>@claude: Shorter.<<}", "{>>@claude:<<}"));
+  assert.equal(rv(0, ""), src.replace("{~~is guaranteed to converge~>converges~~}", "{--is guaranteed to converge--}"));
+  assert.equal(rv(1, "always quite ", "Why not."), src.replace("{++always ++}{>>@claude:<<}", "{++always quite ++}{>>@claude: Why not.<<}"));
+  assert.throws(() => rv(1, ""), /insertion of nothing/);
+  assert.throws(() => rv(0, "is guaranteed to converge"), /unchanged/);
+  const ft = threadsOf(fix);
+  assert.equal(rv(0, "converges", "Shorter.", fix, ft), fix.replace("{>>unsigned<<}", "{>>Shorter.<<}"));
+});
+
+test("annotate: the composer's copy of narrowest is the server's", () => {
+  const js = fs.readFileSync(new URL("../assets/comments.js", import.meta.url), "utf8");
+  const code = /\/\/ <narrowest>([\s\S]*?)\/\/ <\/narrowest>/.exec(js);
+  assert.ok(code, "comments.js marks its copy with // <narrowest> … // </narrowest>");
+  const page = new Function(code[1] + "\nreturn narrowest;")();
+  const pairs = SUGGEST.map(([src, , text]) => [src.trim(), text]).concat([
+    ["a b c", "a x c"], ["*a b*", "*a c*"], ["`x y` z", "`x w` z"], ["[a link](u) here", "[a link](v) here"], ["$a + b$ c", "$a + c$ c"], ["one", "one two"], ["x", ""], ["", "y"],
+  ]);
+  for (const [a, b] of pairs) assert.deepEqual(page(a, b), narrowest(a, b), JSON.stringify([a, b]));
+});
+
 test("serve: the page posts comments with its token; stale pages and other callers are refused", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-serve-"));
   const note = path.join(dir, "note.md");
@@ -144,11 +219,24 @@ test("serve: the page posts comments with its token; stale pages and other calle
   fs.writeFileSync(note, "A {~~first~>second~~}{>>@claude:<<} and {++third ++}{>>@claude: More.<<}sentence.\n");
   for (let k = 0; k < 50 && !(await load()).html.includes("sg-thread"); k++) await new Promise((r) => setTimeout(r, 50));
   ({ html, edit } = await load());
-  assert.match(html, /<span class="cm-thread sg-thread" data-a="\d" data-t="1">/);
+  assert.match(html, /<span class="cm-thread sg-thread" data-a="\d" data-old="" data-new="third " data-t="1">/);
   assert.equal((await post({ op: "accept", thread: 0, rev: edit.rev }, edit.token)).status, 200);
   ({ edit } = await load());
   assert.equal((await post({ op: "reject", thread: 0, rev: edit.rev }, edit.token)).status, 200);
   assert.equal(fs.readFileSync(note, "utf8"), "A second and sentence.\n");
+  // Proposed from the page: the selection's source (nothing written), the suggestion, an edit of it.
+  for (let k = 0; k < 50 && (await load()).html.includes("sg-thread"); k++) await new Promise((r) => setTimeout(r, 50));
+  ({ edit } = await load());
+  const sel = { l: [0, 1], pieces: [{ t: "second" }], frac: 0 };
+  const src = await post({ op: "source", ...sel, rev: edit.rev }, edit.token);
+  assert.deepEqual([src.status, await src.json()], [200, { ok: true, text: "second" }]);
+  assert.equal(fs.readFileSync(note, "utf8"), "A second and sentence.\n");
+  assert.equal((await post({ op: "suggest", ...sel, old: "second", text: "first", why: "Back.", rev: edit.rev }, edit.token)).status, 200);
+  assert.equal(fs.readFileSync(note, "utf8"), "A {~~second~>first~~}{>>@tester: Back.<<} and sentence.\n");
+  for (let k = 0; k < 50 && !(await load()).html.includes("sg-thread"); k++) await new Promise((r) => setTimeout(r, 50));
+  ({ edit } = await load());
+  assert.equal((await post({ op: "revise", thread: 0, text: "the first", why: "Back again.", rev: edit.rev }, edit.token)).status, 200);
+  assert.equal(fs.readFileSync(note, "utf8"), "A {~~second~>the first~~}{>>@tester: Back again.<<} and sentence.\n");
   assert.deepEqual(fs.readdirSync(dir), ["note.md"], "serve wrote only the note");
 });
 
