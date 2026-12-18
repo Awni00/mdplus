@@ -38,19 +38,20 @@ Further rules:
   - `render` writes exactly one file (default `<note>.html` next to the source, or `-o`),
     with CSS, KaTeX fonts and images packed in;
   - `check`, `comments`, `config` and the VS Code extension write nothing; `serve` writes
-    nothing either, except to the note itself when a comment is made on the page;
+    nothing either, except to the note itself (or the included file the text comes from)
+    when a comment is made on the page;
   - installing writes nothing to projects (one global install; no `node_modules/` or
     `package.json` in project repos);
   - no hidden folders, caches or temp files.
-- **Maintenance budget:** core of about 1,500 lines; under ten runtime dependencies,
-  counting bundled libraries.
+- **Maintenance budget:** core of about 3,000 lines (raised from 1,500, which the core had
+  outgrown before includes); under ten runtime dependencies, counting bundled libraries.
 
 ## Scope
 
 | | Contents |
 |---|---|
-| **v1 (single documents)** | GitHub Markdown; callouts (Obsidian syntax); math with LaTeX macros from `.sty` files; front-matter title block; ToC; section numbering; theorem-like blocks with labels and cross-references (`sec`, `thm`, `eq`, `fig`, ...); figures and tables with captions; citations from `.bib` (two styles); hover tips for references and citations; footnotes; comments and suggested edits (CriticMarkup); code highlighting; themes (light/dark toggle, print CSS); commands `render`, `serve`, `check`, `comments`, `config`; VS Code extension; an agent skill |
-| **Possible later** | Interactive figures and simple built-in charts; data includes; wide and margin figures; tabsets; mermaid; a multi-page site from a folder; wiki links and backlinks |
+| **v1** | GitHub Markdown; multi-file notes (includes); callouts (Obsidian syntax); math with LaTeX macros from `.sty` files; front-matter title block; ToC; section numbering; theorem-like blocks with labels and cross-references (`sec`, `thm`, `eq`, `fig`, ...); figures and tables with captions; citations from `.bib` (two styles); hover tips for references and citations; footnotes; comments and suggested edits (CriticMarkup); code highlighting; themes (light/dark toggle, print CSS); commands `render`, `serve`, `check`, `comments`, `config`; VS Code extension; an agent skill |
+| **Possible later** | Interactive figures and simple built-in charts; data includes; a section file that names its note (`root:`), so its preview shows the whole note; wide and margin figures; tabsets; mermaid; a multi-page site from a folder; wiki links and backlinks |
 | **Non-goals** | Code execution; LaTeX, Word or PDF output (beyond printing the page); slides |
 
 ## Syntax
@@ -173,6 +174,37 @@ Plain GitHub Markdown stays valid. Additions:
     `mdplus comments` prints `replace "old" → "new"`, `delete "old"` or `insert "new"` (source
     text), then the thread. `mdplus check` warns on a `{++`, `{--` or `{~~` not closed in its
     paragraph (a suggestion cannot cross a blank line) and on `{~~…~~}` without `~>`.
+- **Includes:** a note can be split across files, as with LaTeX's `\input`. A line holding only
+  a link marked `{.include}` is replaced by that file's text:
+  ```markdown
+  [Setting](sections/setting.md){.include}
+  ```
+  On GitHub the line is a working link to the section (followed by the literal `{.include}`, as
+  labels show `{#sec:key}`), so the note reads as an outline of its files.
+  - **Splicing.** The files' text is joined before parsing, with a blank line around each
+    included file, so labels, numbering, the ToC, citations and macros work across files. The
+    spliced source keeps where each line came from: diagnostics, `mdplus comments`, page
+    comments and scroll sync all use the file and line the text is in.
+  - **The line:** at most three spaces of indent, outside code blocks and HTML comments; a link
+    not alone on its line, or without the marker, stays a link. Paths start from the including
+    file's folder; included files may include others (a cycle is an error, as is a file not
+    found or a URL, and the line then stays a link).
+  - **Paths in an included file** (images, links, its own includes) start from its own folder,
+    as on GitHub and in the editor; links and linked images are rewritten to start from the
+    note's.
+  - **Front matter** of an included file is dropped. Keys other than `title`, `subtitle`,
+    `author` and `date` get a warning: settings come from the note's front matter and the
+    config, and config scopes match the note's path.
+  - **A block left open** at an included file's end (a code fence, `<!--`, a `:::` block) is
+    closed there, with a warning, so it cannot run on into the next file.
+  - **Footnote and link labels** share one namespace: a label defined in two files is an error
+    at both places (otherwise the second silently wins).
+  - **Headings** are used as written; the usual convention is a `#` heading at the top of each
+    section file, with the note's title in its front matter.
+  - **A section file on its own** (`render`, `serve`, the panel) renders alone: references to
+    other files show as undefined, the note's front matter does not apply, and its leading `#`
+    becomes the title.
+  - **Cost:** a note without `{.include}` in its text skips the splice entirely.
 - **Front matter (YAML):** `title`, `subtitle`, `date`, `author`, plus any config key as an override.
 - **Typography:** straight quotes become curly, `--` and `---` become dashes and `...` an
   ellipsis, outside code and math (close to Pandoc's `smart`). Everything else stays as typed:
@@ -224,7 +256,8 @@ the note's source, after which the page updates like after any other save.
   then goes with the new version. When the passage is gone, it says so and keeps the text.
 - **Safety.**
   - An edit is refused unless the note on disk is exactly the version the page was drawn
-    from, so it never overwrites a change made meanwhile.
+    from, so it never overwrites a change made meanwhile. With includes, the page's version is
+    that of the spliced source, so a change to any of the note's files makes the page stale.
   - Requests need a random token that only the served page holds, so other web pages cannot
     post edits to the local server.
 - **Suggest.** The selection's pill has two halves, "Comment" and "Suggest". Suggest asks the
@@ -246,6 +279,9 @@ the note's source, after which the page updates like after any other save.
   kind). Deleting its first comment clears the reason and keeps the name.
 - **In the editor**, "mdplus: Suggest change" wraps the selection as `{~~sel~>sel~~}{>>@you: <<}`
   with the new half selected, or inserts `{++…++}` at the cursor.
+- **Included files.** The page's lines (`data-l`) and threads are those of the spliced source;
+  an edit is made there and written to the one file it falls in, which is the only file
+  written. An edit that would span two files is refused.
 - **Author.** The name on comments is the user name, or `serve --author <name>`.
 - **Cost.** The script and its styles are part of `serve` only; a rendered file carries neither.
 
@@ -269,8 +305,8 @@ the note's source, after which the page updates like after any other save.
 |---|---|
 | `mdplus render <note.md> [-o out.html]` | Writes one self-contained HTML file. |
 | `mdplus serve <note.md or folder>` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. Comments can be added, answered and resolved on the page (see Comments from the page). |
-| `mdplus check <files...>` | Reports KaTeX errors, unknown macros, broken images, undefined references and citations; nonzero exit on errors. Writes nothing. |
-| `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment. For agents and for a quick review; includes comments the settings hide. Writes nothing. |
+| `mdplus check <files...>` | Reports KaTeX errors, unknown macros, broken images, undefined references and citations; nonzero exit on errors. Writes nothing. A note is checked with its included files (`check note.md` checks them all, each problem at its own file and line); a file that another file of the same run includes is checked only as part of it, so `check folder/` does not check sections alone. |
+| `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment, at the file the thread is in. For agents and for a quick review; includes comments the settings hide. Writes nothing. Included files are listed as for `check`. |
 | `mdplus vscode [--editor <command>]` | Installs or updates the VS Code extension from the `.vsix` shipped in the package, by running the editor's own command (`code --install-extension`). The CLI never prompts for this. |
 | `mdplus config <note.md>` | Prints the settings that apply to a note and which file or scope each came from. |
 
@@ -341,6 +377,8 @@ scopes:
   - The content looks as on the full page, with the title block and the ToC; the width is
     set by the preview, and light/dark follows the VS Code theme.
   - Keeps VS Code's scroll sync, double-click to source, and updates as you type.
+  - Includes are not spliced in (VS Code builds that page from one document): an include line
+    shows as a plain link to the file.
 - **Own preview panel** ("mdplus: Open preview to the side"): a webview with exactly the page
   `render` writes, for the document as it stands in the editor, unsaved changes included.
   - **Updates** as on the serve page: each change is rendered again (debounced by 50 ms) and
@@ -357,6 +395,10 @@ scopes:
     decided difference): as the VS Code theme, which it follows until the toggle is clicked, or
     light or dark (setting `mdplus.preview.theme`), not the system setting or a stored choice.
     The toggle's choice lasts as long as the panel, through full loads.
+  - **Included files** are followed like the note: the page uses their editors' unsaved text
+    and updates as you type in one; a comment on their text is an edit of that file's
+    document; an included file's editor scrolls its part of the page and back, and a double
+    click on that part opens the file at that line.
   - Scripts run only with the panel's nonce (content security policy), so none from a note's
     own HTML; images load through the webview from the note's folder and the workspace.
   - **As an editor.** The same page is registered as a custom editor for `*.md` ("mdplus

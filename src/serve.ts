@@ -6,12 +6,14 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { applyEdit } from "./annotate.js";
+import { applyEdit, changeOf } from "./annotate.js";
+import { type Spliced, splice } from "./include.js";
 import { rootOf } from "./page.js";
 import { render } from "./render.js";
 import { type Thread, assetDir, esc } from "./types.js";
 
-interface Page { file: string; deps: Set<string>; html: string; styleKey: string; src: string; rev: string; threads: Thread[] }
+// `src` is the note with its includes spliced in: what the page was drawn from.
+interface Page { file: string; deps: Set<string>; html: string; styleKey: string; src: string; rev: string; threads: Thread[]; spliced: Spliced }
 const TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml", ".webp": "image/webp", ".pdf": "application/pdf", ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".txt": "text/plain" };
 
 export async function serve(target: string, opts: { config?: string; set?: string[]; port: number; author?: string }) {
@@ -35,14 +37,15 @@ export async function serve(target: string, opts: { config?: string; set?: strin
 
   function build(file: string): Page {
     const t0 = performance.now();
-    const src = fs.readFileSync(file, "utf8"), rev = revOf(src);
-    const edit = JSON.stringify({ token, rev, author }).replace(/</g, "\\u003c");
-    const r = render(src, file, { ...opts, images: "serve", serveFile, sourceMap: true, reload: `window.__mdplusStyle = "__MDPLUS_STYLE__";\nwindow.__mdplusEdit = ${edit};\n${reloadJs}` });
-    const html = r.html.replace("__MDPLUS_STYLE__", r.styleKey);
-    const rel = path.relative(process.cwd(), file);
-    for (const d of r.diags) process.stderr.write(`${rel}${d.line ? `:${d.line}` : ""}: ${d.level}: ${d.message}\n`);
-    process.stderr.write(`rendered ${rel} in ${Math.round(performance.now() - t0)} ms\n`);
-    const page = { file, deps: new Set(r.deps), html, styleKey: r.styleKey, src, rev, threads: r.threads };
+    // The page's version is that of the spliced source, known after the render.
+    const edit = JSON.stringify({ token, rev: "__MDPLUS_REV__", author }).replace(/</g, "\\u003c");
+    const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, images: "serve", serveFile, sourceMap: true, reload: `window.__mdplusStyle = "__MDPLUS_STYLE__";\nwindow.__mdplusEdit = ${edit};\n${reloadJs}` });
+    const src = r.spliced.src, rev = revOf(src);
+    const html = r.html.replace("__MDPLUS_STYLE__", r.styleKey).replace("__MDPLUS_REV__", rev);
+    const rel = (f: string) => path.relative(process.cwd(), f);
+    for (const d of r.diags) process.stderr.write(`${rel(d.file ?? file)}${d.line ? `:${d.line}` : ""}: ${d.level}: ${d.message}\n`);
+    process.stderr.write(`rendered ${rel(file)} in ${Math.round(performance.now() - t0)} ms\n`);
+    const page = { file, deps: new Set(r.deps), html, styleKey: r.styleKey, src, rev, threads: r.threads, spliced: r.spliced };
     pages.set(urlOf(file), page);
     for (const dep of page.deps) watch(path.dirname(dep));
     return page;
@@ -82,12 +85,17 @@ export async function serve(target: string, opts: { config?: string; set?: strin
     const e = JSON.parse(body);
     const page = pages.get(String(e.page));
     if (!page) return { code: 404, out: { error: "unknown page" } };
-    if (e.rev !== page.rev || fs.readFileSync(page.file, "utf8") !== page.src) return { code: 409, out: { error: "The note changed since this page was drawn. Try again." } };
+    const now = splice(fs.readFileSync(page.file, "utf8"), page.file);
+    if (e.rev !== page.rev || now.src !== page.src) return { code: 409, out: { error: "The note changed since this page was drawn. Try again." } };
     try {
       const r = applyEdit(page.src, page.threads, e, author);
       if (e.op === "source") return { code: 200, out: { ok: true, text: r.text } };
-      fs.writeFileSync(page.file, r.src);
-      changed(page.file);   // do not wait for the file watcher
+      // Made on the spliced source, the edit is written to the one file it falls in.
+      const c = now.toFile(changeOf(page.src, r.src));
+      if (!c) return { code: 422, out: { error: "This edit would span two files of the note: comment within one file." } };
+      const text = fs.readFileSync(c.file, "utf8");
+      fs.writeFileSync(c.file, text.slice(0, c.start) + c.text + text.slice(c.end));
+      changed(c.file);   // do not wait for the file watcher
       return { code: 200, out: { ok: true, exact: r.exact } };
     } catch (err: any) { return { code: 422, out: { error: err.message } }; }
   }

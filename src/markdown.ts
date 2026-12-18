@@ -65,20 +65,39 @@ export function mdplusPlugin(md: MarkdownIt, opts: { resolve?: (env: any, src: s
     return renderTokens(tokens, o, env);
   };
 
+  // In an included file, relative paths start from that file's folder; links and linked images are
+  // rewritten to start from the note's.
+  const relFrom = (dir: string, abs: string) => path.relative(dir, abs).split(path.sep).map(encodeURIComponent).join("/") || ".";
+  const dirOf = (ctx: Ctx, t: any) => (ctx.dirAt && t.meta?.line ? ctx.dirAt(t.meta.line - 1) : ctx.dir);
   const image = md.renderer.rules.image!;
   md.renderer.rules.image = (tokens, idx, o, env, self) => {
     const t = tokens[idx], ctx: Ctx | undefined = env?.mdplus, src = t.attrGet("src");
     if (ctx && src && !/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(src)) {
-      const abs = path.resolve(ctx.dir, decodeURIComponent(src.split(/[?#]/)[0]));
+      const dir = dirOf(ctx, t), abs = path.resolve(dir, decodeURIComponent(src.split(/[?#]/)[0]));
       if (!fs.existsSync(abs)) diag(ctx, "error", `image not found: ${src}`, t.meta?.line);
       else {
         ctx.deps.add(abs);
         const mime = MIME[path.extname(abs).slice(1).toLowerCase()];
         if (ctx.images === "inline" && mime) t.attrSet("src", `data:${mime};base64,${fs.readFileSync(abs).toString("base64")}`);
         else if (ctx.images === "serve" && ctx.serveFile) t.attrSet("src", ctx.serveFile(abs));
+        else if (dir !== ctx.dir) t.attrSet("src", relFrom(ctx.dir, abs) + src.slice(src.search(/[?#]|$/)));
       }
     }
     return image(tokens, idx, o, env, self);
+  };
+  // A relative link in an included file is rewritten to start from the note's folder.
+  const link = md.renderer.rules.link_open ?? ((tokens: any, idx: number, o: any, _e: any, self: any) => self.renderToken(tokens, idx, o));
+  md.renderer.rules.link_open = (tokens, idx, o, env, self) => {
+    const t = tokens[idx], ctx: Ctx | undefined = env?.mdplus, href = t.attrGet("href");
+    if (ctx?.dirAt && href && !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(href)) {
+      const dir = dirOf(ctx, t), cut = href.search(/[?#]|$/);
+      if (dir !== ctx.dir) {
+        let p = href.slice(0, cut);
+        try { p = decodeURIComponent(p); } catch { /* as written */ }
+        t.attrSet("href", relFrom(ctx.dir, path.resolve(dir, p)) + href.slice(cut));
+      }
+    }
+    return link(tokens, idx, o, env, self);
   };
 }
 

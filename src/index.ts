@@ -2,6 +2,8 @@
 export { render, renderFile, makeContext } from "./render.js";
 export type { RenderOptions, RenderResult } from "./render.js";
 export { mdplusPlugin, markdown } from "./markdown.js";
+export { splice } from "./include.js";
+export type { Spliced } from "./include.js";
 export { resolveSettings, findConfig, globToRegExp } from "./config.js";
 export { convertSty, loadMacros } from "./macros.js";
 export { parseBib } from "./bib.js";

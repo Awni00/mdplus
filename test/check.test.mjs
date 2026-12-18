@@ -183,3 +183,56 @@ test("vscode: installs the bundled extension with the editor's command; says wha
   assert.equal(none.status, 1);
   assert.ok(none.stderr.includes("Install from VSIX") && none.stderr.includes(vsix), none.stderr);
 });
+
+// A note in several files: main.md includes s/sec.md, whose reference needs main.md's theorem.
+function splitNote(t, sec = "Section text, after @thm:a.{==here==}{>>@me: Ok?<<}\n") {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-include-"));
+  fs.mkdirSync(path.join(dir, "s"));
+  fs.writeFileSync(path.join(dir, "main.md"), "::: theorem {#thm:a}\nT.\n:::\n\n[Section](s/sec.md){.include}\n");
+  fs.writeFileSync(path.join(dir, "s/sec.md"), sec);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("check: a note's included files are checked with it, not on their own", (t) => {
+  const dir = splitNote(t);
+  let r = cli("check", dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /1 file checked: 0 errors/);
+  r = cli("check", path.join(dir, "s/sec.md"));
+  assert.equal(r.status, 1, "named alone, a section is checked alone");
+  assert.match(r.stderr, /sec\.md:1: error: undefined reference @thm:a/);
+});
+
+test("check: the example note in three files is clean, and checked as one note", () => {
+  const r = cli("check", "test/fixtures/include");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /1 file checked: 0 errors, 0 warnings/);
+});
+
+test("check: two files that include each other are both checked, with the cycle", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-cycle-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "a.md"), "A.\n\n[B](b.md){.include}\n");
+  fs.writeFileSync(path.join(dir, "b.md"), "B.\n\n[A](a.md){.include}\n");
+  const r = cli("check", dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /b\.md:3: error: include cycle: a\.md → b\.md → a\.md/);
+  assert.match(r.stderr, /2 files checked/);
+});
+
+test("check: a problem in an included file is reported at its own file and line", (t) => {
+  const dir = splitNote(t, "Fine.\n\nSee @thm:none.\n");
+  const r = cli("check", path.join(dir, "main.md"));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /s\/sec\.md:3: error: undefined reference @thm:none/);
+});
+
+test("comments: threads in included files are listed once, at their own file and line", (t) => {
+  const dir = splitNote(t);
+  const r = cli("comments", dir);
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.split("\n").filter((l) => l.includes(": \"here\""));
+  assert.equal(lines.length, 1, r.stdout);
+  assert.match(lines[0], /s\/sec\.md:1: "here"$/);
+});

@@ -112,6 +112,13 @@ export function activate(context?: vscode.ExtensionContext) {
           env.mdplus = makeContext(documentPath(env, src), src, { images: "link", fragment: true, sourceMap: true }).ctx;
         },
       });
+      // This preview does not splice included files in: an include line shows as a plain link.
+      md.core.ruler.push("mdplus_include_link", (state: any) => {
+        for (const t of state.tokens) {
+          const k = t.type === "inline" ? t.children : null, last = k?.[k.length - 1];
+          if (last?.type === "text" && /^\{\.include\}\s*$/.test(last.content) && k[k.length - 2]?.type === "link_close") k.pop();
+        }
+      });
       // A project theme (theme.css in the config) is applied with an inline <style>.
       md.core.ruler.push("mdplus_theme", (state: any) => {
         const css = (state.env?.mdplus?.settings.theme.css ?? []).map((f: string) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } }).join("\n");

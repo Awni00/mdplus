@@ -40,6 +40,7 @@ export interface BibEntry { key: string; type: string; fields: Record<string, st
 export interface Ctx {
   file: string;                       // absolute path of the note ("" for stdin)
   dir: string;                        // folder used to resolve images
+  dirAt?: (line: number) => string;   // with includes: the folder of the file a (0-based) line is from
   settings: Settings;
   macros: Record<string, any>;
   bib: Map<string, BibEntry> | null;

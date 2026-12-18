@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import katex from "katex";
-import { convertSty, globToRegExp, loadMacros, parseBib, render, resolveSettings } from "../dist/index.js";
+import { convertSty, globToRegExp, loadMacros, parseBib, render, resolveSettings, splice } from "../dist/index.js";
 
 const fx = path.join(import.meta.dirname, "fixtures");
 const tex = (s, macros, display = false) =>
@@ -191,4 +191,78 @@ test("proofs: the last word or formula is glued to the tombstone; other endings 
 test("proofs: serve keeps the source lines of a sketch in a summary", () => {
   const r = render("::: proof-\nSketch: the idea.\n\nBody.\n:::\n", "", { sourceMap: true });
   assert.match(r.html, /<summary data-l="1,2">/);
+});
+
+// Includes: the splice, read from an in-memory folder.
+const files = (map) => (abs) => { if (!(abs in map)) throw new Error("ENOENT"); return map[abs]; };
+const inc = (src, map) => splice(src, "/n/main.md", files(map));
+
+test("include: only a whole line, outside code, with the marker; paths from the including file", () => {
+  const map = { "/n/a.md": "A text.", "/n/s/b.md": "B text, then [c](c.md){.include}", "/n/s/c.md": "C.", "/n/my file.md": "Spaced." };
+  const r = inc("[A](a.md){.include}\n    [A](a.md){.include}\n```\n[A](a.md){.include}\n```\n[A](a.md)\n[B](s/b.md){.include}\n[S](<my file.md>){.include}\n", map);
+  assert.deepEqual(r.diags, []);
+  assert.equal(r.src, "\nA text.\n\n    [A](a.md){.include}\n```\n[A](a.md){.include}\n```\n[A](a.md)\n\nB text, then [c](c.md){.include}\n\n\nSpaced.\n\n");
+  assert.deepEqual(r.files, ["/n/main.md", "/n/a.md", "/n/s/b.md", "/n/my file.md"], "an include not alone on its line is text");
+  assert.equal(inc("No includes {.include} here.\n", map).src, "No includes {.include} here.\n");
+  assert.equal(inc("Top.\r\n[A](a.md){.include}\r\nEnd.\r\n", map).src, "Top.\r\n\nA text.\n\nEnd.\r\n", "a CRLF file");
+});
+
+test("include: nesting, cycles, missing files and URLs; the line stays as written", () => {
+  const map = { "/n/a.md": "[B](s/b.md){.include}", "/n/s/b.md": "B.\n[A](../a.md){.include}", "/n/s/c.md": "C." };
+  const r = inc("[A](a.md){.include}\n[X](x.md){.include}\n[W](https://e.org/w.md){.include}\n", map);
+  assert.deepEqual(r.diags.map((d) => [d.line, d.message]), [
+    [4, "include cycle: a.md → s/b.md → a.md"],
+    [7, "included file not found: x.md"],
+    [8, "include of https://e.org/w.md: only local files can be included"],
+  ]);
+  assert.deepEqual(r.origin(3), { file: "/n/s/b.md", line: 1 });
+  assert.match(r.src, /^\n\nB\.\n\[A\]\(\.\.\/a\.md\)\{\.include\}\n\n\n\[X\]/);
+  assert.ok(r.files.includes("/n/x.md"), "a missing file is still followed (it may appear)");
+});
+
+test("include: front matter is dropped; settings in it get a warning", () => {
+  const map = { "/n/a.md": "---\ntitle: A alone\n---\nA.", "/n/b.md": "---\ntitle: B\nmacros: { define: { R: x } }\n---\nB." };
+  const r = inc("[A](a.md){.include}\n[B](b.md){.include}", map);
+  assert.equal(r.src, "\nA.\n\n\nB.\n");
+  assert.deepEqual(r.diags, [{ level: "warning", file: "/n/b.md", line: 1, message: "front matter of an included file is ignored: macros (shared settings belong in the note's front matter or the config)" }]);
+  assert.deepEqual(r.origin(1), { file: "/n/a.md", line: 3 });
+});
+
+test("include: a block left open is closed at the file's end, with a warning", () => {
+  const map = { "/n/a.md": "```js\ncode", "/n/b.md": "<!-- note\nhidden", "/n/c.md": "::::: theorem\nT.\n::: proof\nP.\n:::\n::: unknown", "/n/d.md": "::: theorem\nT.\n::: proof\nP.\n:::" };
+  const r = inc("[A](a.md){.include}\n[B](b.md){.include}\n[C](c.md){.include}\n# After", map);
+  assert.equal(r.src, "\n```js\ncode\n```\n\n\n<!-- note\nhidden\n-->\n\n\n::::: theorem\nT.\n::: proof\nP.\n:::\n::: unknown\n:::::\n\n# After");
+  assert.deepEqual(r.diags.map((d) => [d.line, d.message]), [
+    [2, "code block is not closed in a.md; it is closed at the end of the file"],
+    [7, "HTML comment is not closed in b.md; it is closed at the end of the file"],
+    [12, "::: block is not closed in c.md; it is closed at the end of the file"],
+  ]);
+  assert.equal(r.origin(4), null, "an inserted line has no origin");
+  // As markdown-it reads it, the bare ::: closes the theorem and the proof inside it.
+  assert.deepEqual(inc("[D](d.md){.include}", map).diags, []);
+});
+
+test("include: a footnote or link label defined in two files is an error at both", () => {
+  const map = { "/n/a.md": "A.[^1]\n\n[^1]: In a.\n[ref]: https://a", "/n/b.md": "B.[^1]\n\n[^1]: In b.\n[Ref]: https://b" };
+  const r = inc("Main.[^2]\n\n[^2]: Main's.\n\n[A](a.md){.include}\n[B](b.md){.include}", map);
+  assert.deepEqual(r.diags.map((d) => [d.line, d.message]), [
+    [8, "footnote [^1] is also defined in b.md: footnote and link labels are shared by all files of a note"],
+    [14, "footnote [^1] is also defined in a.md: footnote and link labels are shared by all files of a note"],
+    [9, "link definition [ref] is also defined in b.md: footnote and link labels are shared by all files of a note"],
+    [15, "link definition [Ref] is also defined in a.md: footnote and link labels are shared by all files of a note"],
+  ]);
+});
+
+test("include: line maps, and an edit of the spliced source mapped to one file", () => {
+  const map = { "/n/a.md": "First a.\nSecond a.\n" };
+  const main = "Top.\n\n[A](a.md){.include}\n\nEnd.\n";
+  const r = inc(main, map);
+  assert.equal(r.src, "Top.\n\n\nFirst a.\nSecond a.\n\n\n\nEnd.\n");
+  assert.deepEqual([r.origin(0), r.origin(3), r.origin(4), r.origin(8)], [{ file: "/n/main.md", line: 0 }, { file: "/n/a.md", line: 0 }, { file: "/n/a.md", line: 1 }, { file: "/n/main.md", line: 4 }]);
+  assert.deepEqual([r.lineOf("/n/a.md", 1), r.lineOf("/n/main.md", 2), r.lineOf("/n/x.md", 0)], [4, 7, null], "an include line goes to the next shown line");
+  const at = (s) => r.src.indexOf(s);
+  assert.deepEqual(r.toFile({ start: at("Second"), end: at("Second") + 6, text: "2nd" }), { file: "/n/a.md", start: 9, end: 15, text: "2nd" });
+  assert.deepEqual(r.toFile({ start: at("End."), end: at("End."), text: "x " }), { file: "/n/main.md", start: main.indexOf("End."), end: main.indexOf("End."), text: "x " });
+  assert.equal(r.toFile({ start: at("Second"), end: at("End."), text: "" }), null, "across files");
+  assert.deepEqual(r.toFile({ start: at("a.\n\n\n\n") , end: at("a.\n\n\n\n") + 2, text: "A" }), { file: "/n/a.md", start: 16, end: 18, text: "A" });
 });

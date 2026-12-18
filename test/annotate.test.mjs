@@ -232,6 +232,33 @@ test("serve: the page posts comments with its token; stale pages and other calle
   assert.deepEqual(fs.readdirSync(dir), ["note.md"], "serve wrote only the note");
 });
 
+test("serve: a comment on an included file's text is written to that file; a change of it makes the page stale", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-serve-inc-"));
+  const note = path.join(dir, "note.md"), sec = path.join(dir, "s", "sec.md");
+  fs.mkdirSync(path.join(dir, "s"));
+  fs.writeFileSync(note, "Top.\n\n[S](s/sec.md){.include}\n");
+  fs.writeFileSync(sec, "Section sentence here.\n");
+  const proc = spawn(process.execPath, [path.join(import.meta.dirname, "../dist/cli.js"), "serve", note, "--port", "4791", "--author", "tester"], { stdio: ["ignore", "pipe", "pipe"] });
+  t.after(() => { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const url = await new Promise((ok, fail) => { proc.stdout.on("data", (d) => { const m = /http:\S+/.exec(String(d)); if (m) ok(m[0]); }); proc.on("exit", () => fail(new Error("serve exited"))); });
+  const origin = new URL(url).origin, page = new URL(url).pathname;
+  const load = async () => { const html = await (await fetch(url)).text(); return { html, edit: JSON.parse(/window\.__mdplusEdit = (\{.*?\});/.exec(html)[1]) }; };
+  const post = (body, token) => fetch(`${origin}/__mdplus/comment`, { method: "POST", headers: { "content-type": "application/json", "x-mdplus-token": token }, body: JSON.stringify({ page, ...body }) });
+
+  let { html, edit } = await load();
+  assert.match(html, /<p data-l="3,4">Section sentence here\.<\/p>/, "lines of the spliced source");
+  let r = await post({ op: "add", l: [3, 4], pieces: [{ t: "sentence" }], text: "Why?", rev: edit.rev }, edit.token);
+  assert.deepEqual([r.status, await r.json()], [200, { ok: true, exact: true }]);
+  assert.equal(fs.readFileSync(sec, "utf8"), "Section {==sentence==}{>>@tester: Why?<<} here.\n");
+  assert.equal(fs.readFileSync(note, "utf8"), "Top.\n\n[S](s/sec.md){.include}\n", "the note is untouched");
+  // The section changes on disk: the page drawn before is stale.
+  ({ edit } = await load());
+  fs.writeFileSync(sec, "Section changed.\n");
+  r = await post({ op: "resolve", thread: 0, rev: edit.rev }, edit.token);
+  assert.equal(r.status, 409);
+  assert.equal(fs.readFileSync(sec, "utf8"), "Section changed.\n");
+});
+
 test("annotate: a comment on a whole display or ::: block is a new thread on the line that holds them", () => {
   const src = "$$\nx^2\n$$ {#eq:a}\n\n::: theorem (T) {#thm:t}\nBody.\n:::\n";
   const blk = (l, block, s = src) => applyEdit(s, [], { op: "add", l, pieces: null, block, text: "Why?" }, "awni");

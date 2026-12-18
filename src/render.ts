@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadBib } from "./bib.js";
+import { type Spliced, splice } from "./include.js";
 import { resolveSettings } from "./config.js";
 import { loadMacros } from "./macros.js";
 import { markdown } from "./markdown.js";
@@ -19,6 +20,7 @@ export interface RenderOptions {
   reload?: string;   // serve: script injected for live reload
   nonce?: string;    // VS Code panel: put on the page's script tags
   sourceMap?: boolean;
+  read?: (abs: string) => string;   // reads an included file (VS Code: unsaved editor text)
 }
 export interface RenderResult {
   html: string;
@@ -29,6 +31,7 @@ export interface RenderResult {
   sources: Map<string, string>;
   config: string | null;
   styleKey: string;  // changes when the page's stylesheets change (serve reloads then)
+  spliced: Spliced;  // the source the page was drawn from, includes spliced in; its line maps
 }
 
 /** Builds the per-render context: settings, macros, bibliography. Shared with VS Code. */
@@ -51,14 +54,28 @@ export function makeContext(file: string, src: string, opts: RenderOptions = {})
 }
 
 export function render(src: string, file: string, opts: RenderOptions = {}): RenderResult {
+  const spliced = splice(src, file, opts.read);
+  src = spliced.src;
   const { ctx, res } = makeContext(file, src, opts);
   if (file) ctx.deps.add(path.resolve(file));
+  const many = spliced.files.length > 1;
+  if (many) {
+    for (const f of spliced.files) ctx.deps.add(f);
+    ctx.diags.push(...spliced.diags);
+    ctx.dirAt = (line) => { const o = spliced.origin(line); return o ? path.dirname(o.file) : ctx.dir; };
+  }
   const env = { mdplus: ctx };
   const md = markdown();
   let body = md.render(src, env);
   const out = opts.fragment ? { html: body, styleKey: "" } : page(ctx, md, body, env, opts.reload, opts.nonce);
-  ctx.diags.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
-  return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config };
+  const at = (d: Diag) => (many && d.file ? 0 : d.line ?? 0);
+  ctx.diags.sort((a, b) => at(a) - at(b));
+  // Diagnostics name the file and line a problem is in.
+  if (many) for (const d of ctx.diags) {
+    const o = !d.file && d.line ? spliced.origin(d.line - 1) : null;
+    if (o) { d.file = o.file; d.line = o.line + 1; }
+  }
+  return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config, spliced };
 }
 
 export function renderFile(file: string, opts: RenderOptions = {}): RenderResult {

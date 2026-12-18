@@ -116,6 +116,11 @@ test("vscode: the note's config is found from the open document, macros and cita
   assert.doesNotMatch(html, /title: A tour/);
 });
 
+test("vscode: the built-in preview shows an include line as a plain link", () => {
+  const html = preview("Before.\n\n[The setting](s/setting.md){.include}\n");
+  assert.match(html, /<p data-l="2,3"><a href="s\/setting\.md">The setting<\/a><\/p>/);
+});
+
 test("vscode: equations are numbered by mdplus, not taken by the built-in math plugin", () => {
   const html = preview(tourText);
   assert.doesNotMatch(html, /BUILTIN|ADMONITION/);
@@ -226,9 +231,10 @@ test("vscode: Suggest change wraps the selection with the new half to type over,
 // The preview panel, opened on a stub document; its edits are applied the way VS Code would.
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const revOf = (text) => createHash("sha1").update(text).digest("hex").slice(0, 12);
-async function openPanel(t, text) {
+async function openPanel(t, text, files = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-panel-"));
   fs.writeFileSync(path.join(dir, "fig.png"), "png");
+  for (const [f, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), content);
   const doc = {
     languageId: "markdown", uri: vscode.Uri.file(path.join(dir, "note.md")), text,
     getText() { return this.text; }, positionAt: (offset) => offset, get lineCount() { return this.text.split("\n").length; },
@@ -348,6 +354,39 @@ test("panel: the editor's scroll position goes to the page, and the page's to th
   assert.deepEqual(scrolled(3), { type: "reveal", line: 4 });
   await wait(350);
   assert.deepEqual(scrolled(3), { type: "scroll", line: 3 });
+});
+
+test("panel: an included file is followed: its unsaved text, edits of its text, and its scrolling", async (t) => {
+  settings.author = "tester";
+  const { dir, doc, web, send } = await openPanel(t, "Main text.\n\n[Sec](sec.md){.include}\n\nAfter.\n", { "sec.md": "Section text here.\n" });
+  assert.match(web.html, /<p data-l="3,4">Section text here\.<\/p>/, "read from disk while no editor has it");
+  // Spliced lines: 0 Main text. | 1 | 2 (inserted) | 3 Section text… | 4 | 5 (inserted) | 6 | 7 After.
+  const sec = { languageId: "markdown", uri: vscode.Uri.file(path.join(dir, "sec.md")), text: "Section text, unsaved.\n", getText() { return this.text; }, positionAt: (offset) => offset, get lineCount() { return this.text.split("\n").length; } };
+  open.push(sec);
+  t.after(() => open.splice(open.indexOf(sec), 1));
+  for (const fn of listeners.change) fn({ document: sec, contentChanges: [{}] });
+  await wait(120);
+  const msg = web.posted.at(-1);
+  assert.match(msg.root, /<p data-l="3,4">Section text, unsaved\.<\/p>/, "typing in the section updates the page");
+  assert.equal(msg.rev, revOf("Main text.\n\n\nSection text, unsaved.\n\n\n\nAfter.\n"), "the version of the spliced source");
+
+  const r = await send(1, { op: "add", rev: msg.rev, l: [3, 4], pieces: [{ t: "unsaved" }], text: "Why?" });
+  assert.deepEqual(r.done.result, { ok: true, exact: true });
+  assert.deepEqual([r.change.uri, r.change.range.args, r.change.text], [sec.uri, [14, 21], "{==unsaved==}{>>@tester: Why?<<}"], "an edit of the section's document");
+  sec.text = "Section changed.\n";
+  assert.match((await send(2, { op: "resolve", rev: msg.rev, thread: 0 })).done.result.error, /changed since/, "a section typed in since is stale too");
+  sec.text = "Section text, unsaved.\n";
+
+  // Scrolling: the section's editor scrolls its part of the page, the note's editor the rest.
+  await wait(350);
+  for (const fn of listeners.ranges) fn({ textEditor: { document: sec }, visibleRanges: [{ start: { line: 0 } }] });
+  assert.deepEqual(web.posted.at(-1), { type: "scroll", line: 3 });
+  for (const fn of listeners.ranges) fn({ textEditor: { document: doc }, visibleRanges: [{ start: { line: 4 } }] });
+  assert.deepEqual(web.posted.at(-1), { type: "scroll", line: 7 });
+  // A double click on the section's text opens the section at that line.
+  web.receive({ type: "reveal", line: 3 });
+  assert.equal(revealed.at(-1), 0);
+  settings.author = "";
 });
 
 test("panel: as a custom editor, the same page in the tab VS Code gives it; one more per tab", async (t) => {

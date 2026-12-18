@@ -169,12 +169,14 @@ function numbering(state: any) {
     if (type && TYPES.includes(type)) ctx.labels.set(id, { id, type, name, num, ...extra });
   };
 
+  let near = 0;   // the line of the last token with one: a table cell's inline token has none
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
-    if (t.type === "inline" && t.map) {
+    if (t.map) near = t.map[0];
+    if (t.type === "inline") {
       for (const c of t.children ?? []) {
-        if (c.meta?.pos !== undefined) c.meta.line = t.map[0] + 1 + (t.content.slice(0, c.meta.pos).match(/\n/g)?.length ?? 0);
-        if (c.type === "image" || c.type === "mdplus_ref") (c.meta ??= {}).line ??= t.map[0] + 1;
+        if (t.map && c.meta?.pos !== undefined) c.meta.line = t.map[0] + 1 + (t.content.slice(0, c.meta.pos).match(/\n/g)?.length ?? 0);
+        if (c.type === "image" || c.type === "mdplus_ref" || c.type === "link_open") (c.meta ??= {}).line ??= near + 1;
       }
     }
     if (t.type === "heading_open" && i !== titleIdx) {
@@ -276,13 +278,14 @@ function iconSvg(name: string | undefined, ctx: Ctx | undefined): string {
   return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
+/** Whether a ::: line's parameters open one of our blocks (also used by the include scan). */
+export function isContainer(params: string): boolean {
+  const kind = /^\s*(\w+)\*?[+-]?(\s|$)/.exec(params)?.[1]?.toLowerCase() ?? "";
+  return NUMBERED.includes(kind) || UNNUMBERED.includes(kind) || kind === "references";
+}
+
 export function structurePlugin(md: MarkdownIt) {
-  md.use(container, "mdplus", {
-    validate: (params: string) => {
-      const kind = /^\s*(\w+)\*?[+-]?(\s|$)/.exec(params)?.[1]?.toLowerCase() ?? "";
-      return NUMBERED.includes(kind) || UNNUMBERED.includes(kind) || kind === "references";
-    },
-  });
+  md.use(container, "mdplus", { validate: isContainer });
   md.core.ruler.after("block", "mdplus_callouts", callouts);
   md.core.ruler.after("mdplus_callouts", "mdplus_tablecaps", tableCaptions);
   md.core.ruler.push("mdplus_figures", figuresAndTasks);

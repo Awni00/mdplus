@@ -1,7 +1,8 @@
 // "mdplus: Open preview to the side": a panel with the page `mdplus render` writes for the document
 // as it stands in the editor (unsaved changes included). The page is updated in place while you
 // type, comments made on it become edits of the document, and editor and page scroll together.
-// The page's side of this is assets/panel.js.
+// The page's side of this is assets/panel.js. A note's included files are followed the same way:
+// typing in one updates the page, comments on their text are edits of them, and they scroll too.
 // The same page is also a custom editor ("mdplus Preview" under Reopen Editor With...), which can
 // be made the default for *.md; it then takes the place of the text editor in its tab.
 import { createHash, randomBytes } from "node:crypto";
@@ -9,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as vscode from "vscode";
 import { applyEdit, changeOf } from "../../src/annotate.js";
+import { type Spliced, splice } from "../../src/include.js";
 import { rootOf } from "../../src/page.js";
 import { type RenderResult, render } from "../../src/render.js";
 import { type Thread, assetDir } from "../../src/types.js";
@@ -72,8 +74,11 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
   const webview = panel.webview, nonce = randomBytes(16).toString("hex");
   webview.options = options();
 
-  // What the page shows: the edits it sends are checked against this.
-  let shown: { src: string; rev: string; threads: Thread[]; styleKey: string } | undefined;
+  // What the page shows (the note with its includes spliced in): the edits it sends are checked against this.
+  let shown: { src: string; rev: string; threads: Thread[]; styleKey: string; spliced: Spliced } | undefined;
+  let files = new Set<string>();      // the included files
+  // Included files as they stand in their editors, unsaved changes included.
+  const read = (abs: string) => vscode.workspace.textDocuments.find((d) => d.uri.scheme === "file" && d.uri.fsPath === abs)?.getText() ?? fs.readFileSync(abs, "utf8");
   let grown = false, deps = new Set<string>(), timer: NodeJS.Timeout | undefined, quiet = 0;
   let picked: Theme | undefined;      // the toggle's choice on this page, kept for when the whole page loads again
   const serveFile = (abs: string) => {
@@ -82,14 +87,17 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
   };
 
   function draw() {
-    const src = doc.getText(), rev = revOf(src);
     let r: RenderResult;
     try {
       // __mdplusTheme: "vscode" while the page follows VS Code's theme, else the theme it keeps.
+      // The page's version (rev) is that of the spliced source, known after the render.
       const pageTheme = picked ?? themeSetting();
-      r = render(src, file, { images: "serve", serveFile, sourceMap: true, nonce, reload: `window.__mdplusEdit = ${JSON.stringify({ rev, author: author() }).replace(/</g, "\\u003c")};\nwindow.__mdplusTheme = "${pageTheme}";\n${script}` });
+      r = render(doc.getText(), file, { read, images: "serve", serveFile, sourceMap: true, nonce, reload: `window.__mdplusEdit = ${JSON.stringify({ rev: "__MDPLUS_REV__", author: author() }).replace(/</g, "\\u003c")};\nwindow.__mdplusTheme = "${pageTheme}";\n${script}` });
     } catch (e: any) { vscode.window.setStatusBarMessage(`mdplus: ${e.message}`, 8000); return; }
+    const src = r.spliced.src, rev = revOf(src);
+    r.html = r.html.replace("__MDPLUS_REV__", rev);
     deps = new Set(r.deps);
+    files = new Set(r.spliced.files.slice(1));
     for (const d of deps) watch(path.dirname(d));
     // The whole page is loaded only at first and when its stylesheets change; otherwise the page swaps its content.
     if (shown && !grown && r.styleKey === shown.styleKey) webview.postMessage({ type: "update", root: rootOf(r.html), rev });
@@ -103,7 +111,7 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
       webview.html = r.html.replace('<html lang="en">\n<head>', `<html lang="en" data-theme="${theme}"${zoomed}>\n<head>\n<meta http-equiv="Content-Security-Policy" content="${csp}">`);
     }
     grown = false;
-    shown = { src, rev, threads: r.threads, styleKey: r.styleKey };
+    shown = { src, rev, threads: r.threads, styleKey: r.styleKey, spliced: r.spliced };
   }
   const later = () => { clearTimeout(timer); timer = setTimeout(draw, 50); };
 
@@ -124,20 +132,37 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
     const done = (result: object) => webview.postMessage({ type: "done", id: m.id, result });
     try {
       doc = await vscode.workspace.openTextDocument(uri);
-      const src = doc.getText();
+      const now = splice(doc.getText(), file, read), src = now.src;
       if (!shown || m.edit?.rev !== shown.rev || src !== shown.src) return done({ error: "The note changed since this page was drawn. Try again." });
       const r = applyEdit(src, shown.threads, m.edit, author());
       if (m.edit.op === "source") return done({ ok: true, text: r.text });
-      const c = changeOf(src, r.src), change = new vscode.WorkspaceEdit();
-      change.replace(uri, new vscode.Range(doc.positionAt(c.start), doc.positionAt(c.end)), c.text);
+      // Made on the spliced source, the edit goes to the one file it falls in.
+      const c = now.toFile(changeOf(src, r.src));
+      if (!c) return done({ error: "This edit would span two files of the note: comment within one file." });
+      const target = c.file === file ? doc : await vscode.workspace.openTextDocument(vscode.Uri.file(c.file)), change = new vscode.WorkspaceEdit();
+      change.replace(target.uri, new vscode.Range(target.positionAt(c.start), target.positionAt(c.end)), c.text);
       quiet = Date.now() + 300;
       return done((await vscode.workspace.applyEdit(change)) ? { ok: true, exact: r.exact } : { error: "VS Code did not apply the edit." });
     } catch (e: any) { return done({ error: e.message }); }
   }
 
   // Scroll sync. `quiet` keeps a move of the editor that the page asked for from coming back to the page.
-  const editor = () => vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === key);
-  const toPage = (type: string, line: number | undefined) => { if (line !== undefined && Date.now() > quiet) webview.postMessage({ type, line }); };
+  // The page counts lines of the spliced source; an included file's editor scrolls with its own part.
+  const editor = (f = file) => vscode.window.visibleTextEditors.find((e) => (f === file ? e.document.uri.toString() === key : e.document.uri.scheme === "file" && e.document.uri.fsPath === f));
+  const toPage = (type: string, line: number | undefined, d: vscode.TextDocument = doc) => {
+    if (line === undefined || Date.now() <= quiet) return;
+    const at = d === doc || mine(d) ? shown?.spliced.lineOf(file, line) ?? line : shown?.spliced.lineOf(d.uri.fsPath, line);
+    if (at != null) webview.postMessage({ type, line: at });
+  };
+  // A page line in an editor: its own file's, if that is shown; else the nearest line of the note.
+  function fromPage(line: number): { e?: vscode.TextEditor; uri: vscode.Uri; line: number } {
+    const sp = shown?.spliced, o = sp?.origin(line), mainLine = (l: number) => ({ e: editor(), uri, line: Math.min(l, doc.lineCount - 1) });
+    if (!sp) return mainLine(line);
+    const e = o && o.file !== file ? editor(o.file) : undefined;
+    if (e) return { e, uri: e.document.uri, line: Math.min(o!.line, e.document.lineCount - 1) };
+    for (let l = line; l >= 0; l--) { const p = sp.origin(l); if (p?.file === file) return mainLine(p.line); }
+    return mainLine(0);
+  }
   webview.onDidReceiveMessage((m: any) => {
     if (m.type === "edit") return edit(m);
     if (m.type === "zoom") return saveZoom(+m.zoom);       // a pinch or Ctrl+wheel on the page
@@ -149,17 +174,21 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
       return rel && vscode.commands.executeCommand("vscode.open", vscode.Uri.file(path.resolve(dir, rel)));
     }
     if (m.type !== "scroll" && m.type !== "reveal") return;
-    const line = Math.max(0, Math.min(m.line | 0, doc.lineCount - 1)), at = new vscode.Range(line, 0, line, 0);
+    const to = fromPage(Math.max(0, m.line | 0)), at = new vscode.Range(to.line, 0, to.line, 0);
     quiet = Date.now() + 300;
-    if (m.type === "scroll") return editor()?.revealRange(at, vscode.TextEditorRevealType.AtTop);
-    return vscode.window.showTextDocument(uri, { viewColumn: editor()?.viewColumn ?? column, preserveFocus: true, selection: at });
+    if (m.type === "scroll") return to.e?.revealRange(at, vscode.TextEditorRevealType.AtTop);
+    // A double click opens the text it is on in its own file, even one no editor shows yet.
+    const o = shown?.spliced.origin(Math.max(0, m.line | 0));
+    const go = o && o.file !== file ? { uri: vscode.Uri.file(o.file), line: o.line, e: editor(o.file) } : to;
+    return vscode.window.showTextDocument(go.uri, { viewColumn: go.e?.viewColumn ?? editor()?.viewColumn ?? column, preserveFocus: true, selection: new vscode.Range(go.line, 0, go.line, 0) });
   });
 
   const mine = (d: vscode.TextDocument) => d.uri.toString() === key;
+  const ours = (d: vscode.TextDocument) => mine(d) || (d.uri.scheme === "file" && files.has(d.uri.fsPath));
   const subs = [
-    vscode.workspace.onDidChangeTextDocument((e) => { if (mine(e.document) && e.contentChanges.length) { doc = e.document; later(); } }),
-    vscode.window.onDidChangeTextEditorVisibleRanges((e) => { if (mine(e.textEditor.document)) toPage("scroll", e.visibleRanges[0]?.start.line); }),
-    vscode.window.onDidChangeTextEditorSelection((e) => { if (mine(e.textEditor.document)) toPage("reveal", e.selections[0]?.active.line); }),
+    vscode.workspace.onDidChangeTextDocument((e) => { if (ours(e.document) && e.contentChanges.length) { if (mine(e.document)) doc = e.document; later(); } }),
+    vscode.window.onDidChangeTextEditorVisibleRanges((e) => { if (ours(e.textEditor.document)) toPage("scroll", e.visibleRanges[0]?.start.line, e.textEditor.document); }),
+    vscode.window.onDidChangeTextEditorSelection((e) => { if (ours(e.textEditor.document)) toPage("reveal", e.selections[0]?.active.line, e.textEditor.document); }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("mdplus.preview.zoom")) webview.postMessage({ type: "zoom", zoom: zoomNow() });
       // A new starting theme: the page takes it, in place of what the toggle picked.

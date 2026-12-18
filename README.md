@@ -140,6 +140,8 @@ By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
 - **Comments** in CriticMarkup: `{==text==}{>>@you: a comment<<}` (see [Comments](#comments)).
 - **Suggested edits** in CriticMarkup: `{~~old~>new~~}`, `{--old--}`, `{++new++}`, shown as tracked
   changes that you accept or reject on the page.
+- **Multi-file notes:** a line `[Methods](sections/methods.md){.include}` puts that file's text
+  in its place, as LaTeX's `\input` does; references and numbering work across files.
 - **Also:** figures and tables with captions, footnotes, task lists, a table of contents, and
   code highlighting.
 
