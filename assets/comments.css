@@ -30,7 +30,8 @@ mark.sg ins .katex { box-shadow: inset 0 -1.5px currentColor; }
 mark.sg:hover del, mark.sg.cm-hot del, mark.sg:has(+ .cm-thread:hover) del { background: color-mix(in srgb, var(--c-caution) 22%, transparent); }
 mark.sg:hover ins, mark.sg.cm-hot ins, mark.sg:has(+ .cm-thread:hover) ins { background: color-mix(in srgb, var(--c-tip) 26%, transparent); }
 main:has(.cm-hot) mark.sg:not(.cm-hot) :is(del, ins) { background: none; }
-.sg-verb { font-weight: 500; letter-spacing: 0.02em; color: var(--muted); }
+/* The verb never breaks: when the name and it do not fit on one line, it goes to the next whole. */
+.sg-verb { font-weight: 500; color: var(--muted); white-space: nowrap; }
 /* Copies elsewhere (ToC entries, tooltips) show the text as written. */
 :is(.toc, .mdplus-tip) mark.sg ins { display: none; }
 :is(.toc, .mdplus-tip) mark.sg del { color: inherit; text-decoration: none; background: none; }

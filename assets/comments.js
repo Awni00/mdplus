@@ -50,23 +50,27 @@
     // A thread's Reply and Resolve: a footer, always there. The card keeps room for it in its padding,
     // so its height is right before the footer is added (a new drawing of the page lays out the cards,
     // and slides a pinned one, before this script adds the footers again).
-    ".cm-thread[data-t]{position:relative;padding-bottom:calc(0.45rem + 31px)}",
-    ".cm-acts{position:absolute;left:0.7rem;right:0.7rem;bottom:0.45rem;display:flex;gap:2px;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--rule) 70%,transparent)}",
-    ".cm-acts .cm-btn:first-child{margin-left:-4px}",
-    // A comment's Edit and Delete: at the right of its name row, while it is pointed at.
-    ".cm-thread[data-t] .cm-by{display:flex;align-items:center;gap:6px;position:relative}",
-    // (A comment without a name row has them at the right of its first line, which its text goes around.)
+    ".cm-thread[data-t]{position:relative;padding-bottom:calc(0.45rem + 1.875rem + 1px)}",
+    ".cm-acts{position:absolute;left:0.7rem;right:0.7rem;bottom:0.45rem;display:flex;padding-top:0.25rem;border-top:1px solid color-mix(in srgb,var(--rule) 70%,transparent)}",
+    // (The first and last buttons' padding hangs into the card's, so the icons line up with the text.)
+    ".cm-acts .cm-btn:first-child{margin-left:-0.25rem}",
+    ".cm-acts .cm-btn:last-child{margin-right:-0.25rem}",
+    // A comment's Edit and Delete: at the right of its name row, while it is pointed at, over the row's
+    // end on the card's colour, so they take no room from a long name (or a suggestion's verb).
+    ".cm-thread[data-t] .cm-by{display:flex;align-items:center;column-gap:0.375rem;position:relative}",
     ".cm-cacts{display:inline-flex;gap:1px;opacity:0;transition:opacity .12s}",
-    ".cm-by>.cm-cacts{margin:-2px 0 -2px auto}",
-    // (On a suggestion's card, over the row's right end on the card's colour, so they take no room
-    // from "suggests a replacement" in a narrow card.)
-    ".sg-thread .cm-by>.cm-cacts{position:absolute;right:0;top:50%;translate:0 -50%;margin:0;padding-left:4px;background:var(--cm-card,var(--bg));box-shadow:-10px 0 8px -4px var(--cm-card,var(--bg))}",
+    ".cm-by>.cm-cacts{position:absolute;right:0;top:50%;top:0.5lh;translate:0 -50%;padding-left:4px;background:var(--cm-card,var(--bg));box-shadow:-10px 0 8px -4px var(--cm-card,var(--bg))}",
+    // (On a suggestion's card, set tight, with a word space before the verb, so "Name suggests a
+    // replacement" fits a narrow card; a longer name moves the whole verb to the next line.)
+    ".sg-thread[data-t] .cm-by{flex-wrap:wrap;column-gap:0.3em;letter-spacing:0}",
+    // (A comment without a name row has them at the right of its first line, which its text goes around.)
     ".cm-c>.cm-cacts{float:right;margin:0 -4px 0 6px}",
     ".cm-c:hover>.cm-cacts,.cm-c:hover>.cm-by>.cm-cacts,.cm-cacts:focus-within,.cm-c.cm-busy .cm-cacts{opacity:1}",
-    // Both: small labelled buttons.
-    ".cm-acts .cm-btn,.cm-cacts .cm-btn{height:20px;padding:0 6px 0 4px;gap:4px;border-radius:5px;font:500 11px/1 var(--font-ui);letter-spacing:0;color:var(--muted)}",
-    ".cm-cacts .cm-btn{height:18px;padding:0 5px 0 4px}",
-    ".cm-acts .cm-btn svg,.cm-cacts .cm-btn svg{width:12px;height:12px}",
+    // Both: small labelled buttons, in rem like the card, so that a row which fits fits at any zoom.
+    // (A row too narrow all the same, as with a wider font, cuts its labels short rather than spill.)
+    ".cm-acts .cm-btn,.cm-cacts .cm-btn{height:1.25rem;padding:0 0.3125rem 0 0.25rem;gap:0.1875rem;border-radius:0.3125rem;font:500 0.6875rem/1 var(--font-ui);letter-spacing:0;color:var(--muted);flex:0 1 auto;min-width:0;overflow:hidden}",
+    ".cm-cacts .cm-btn{height:1.125rem}",
+    ".cm-acts .cm-btn svg,.cm-cacts .cm-btn svg{width:0.75rem;height:0.75rem}",
     ".cm-acts .cm-btn[data-act=resolve]:hover,.cm-acts .cm-btn.sure{color:var(--cmu-ok);background:color-mix(in srgb,var(--cmu-ok) 12%,var(--bg))}",
     // A suggestion's footer: Accept (the one button in the text colour), Reject, Reply.
     ".cm-acts .cm-btn[data-act=accept]{color:var(--fg);font-weight:600}",
