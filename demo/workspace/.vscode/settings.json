@@ -6,7 +6,11 @@
   "editor.autoSurround": "never",
   "editor.autoIndent": "none",
   "editor.formatOnType": false,
-  "editor.quickSuggestions": { "other": "off", "comments": "off", "strings": "off" },
+  "editor.quickSuggestions": {
+    "other": "off",
+    "comments": "off",
+    "strings": "off"
+  },
   "editor.suggestOnTriggerCharacters": false,
   "editor.wordBasedSuggestions": "off",
   "editor.acceptSuggestionOnEnter": "off",
@@ -25,7 +29,26 @@
   "markdown.preview.scrollEditorWithPreview": false,
   "markdown.preview.scrollPreviewWithEditor": true,
   "breadcrumbs.enabled": false,
-  "github.copilot.enable": { "*": false },
+  "github.copilot.enable": {
+    "*": false
+  },
   "files.autoSave": "off",
-  "files.autoSaveDelay": 50
+  "files.autoSaveDelay": 50,
+  "workbench.activityBar.location": "hidden",
+  "workbench.statusBar.visible": false,
+  "workbench.startupEditor": "none",
+  "workbench.layoutControl.enabled": false,
+  "window.commandCenter": false,
+  "chat.commandCenter.enabled": false,
+  "workbench.editor.empty.hint": "hidden",
+  "editor.stickyScroll.enabled": false,
+  "editor.lightbulb.enabled": "off",
+  "mdplus.author": "Author",
+  "workbench.tips.enabled": false,
+  "editor.renderLineHighlight": "none",
+  "editor.guides.indentation": false,
+  "scm.diffDecorations": "none",
+  "chat.disableAIFeatures": true,
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "workbench.editor.showTabs": "single"
 }
