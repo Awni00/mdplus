@@ -2,7 +2,7 @@
    margin on wide pages, below its block otherwise (narrow pages, print, the VS Code preview).
    Both copies are in the page; --cm-inline and --cm-block choose which one shows. */
 :root {
-  --cm-w: 15rem; --cm-gap: 1.75rem;
+  --cm-w: 13rem; --cm-gap: 1.25rem;
   --cm-hl: light-dark(#f5d76e59, #e0a84a3d); --cm-hl-on: light-dark(#f5d76eb8, #e0a84a85);
   /* light-dark() takes colours only: a whole shadow inside it is invalid, and the card gets none. */
   --cm-shadow-on: 0 2px 4px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.25)), 0 8px 22px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.45));
@@ -111,13 +111,21 @@ figure.cm-on:has(.fig-label:hover) > .cm-anchor > .cm-thread, .cm-anchor:has(+ f
 .callout { --cm-x: 0.9rem; }
 blockquote { --cm-x: 1rem; }
 
-/* Wide screens: cards in the right margin. Without a ToC the text stays centred while the margin
-   has room for the cards, then moves left; with a ToC the right-hand grid column holds them. */
-@media screen and (min-width: 64rem) {
-  .layout.has-cm:not(.with-toc) { --cm-inline: block; --cm-block: none; margin-right: max(var(--cm-w) + var(--cm-gap) + 1rem, (100% - var(--width)) / 2); }
+/* Wide screens: cards in the right margin. Without a ToC the text keeps its centred place while the
+   margin has room for the cards; then it moves left (1rem from the edge at least) and narrows, down
+   to --min-width. Margin mode starts where that fits: --min-width + --cm-w + --cm-gap + 1rem left
+   + 0.75rem right = 46rem. With a ToC the grid's right-hand column holds the cards, from
+   1.5 + 11 + 2.5 + --min-width + 2.5 + (--cm-w + 0.5) + 1.5 = 62.5rem. A theme that changes
+   --min-width or --cm-w adds its own media queries with these sums. */
+@media screen and (min-width: 46rem) {
+  .layout.has-cm:not(.with-toc) {
+    --cm-inline: block; --cm-block: none; padding-left: 0; padding-right: 0;
+    margin-left: max(1rem, (100% - var(--width)) / 2);
+    margin-right: max(var(--cm-w) + var(--cm-gap) + 0.75rem, (100% - var(--width)) / 2);
+  }
 }
-@media screen and (min-width: 80rem) {
-  .layout.has-cm.with-toc { --cm-inline: block; --cm-block: none; grid-template-columns: minmax(11rem, 1fr) minmax(0, var(--width)) minmax(calc(var(--cm-w) + 0.5rem), 1fr); }
+@media screen and (min-width: 62.5rem) {
+  .layout.has-cm.with-toc { --cm-inline: block; --cm-block: none; grid-template-columns: minmax(11rem, 1fr) minmax(var(--min-width), var(--width)) minmax(calc(var(--cm-w) + 0.5rem), 1fr); }
 }
 @media print {
   mark.cm { background: none; border-bottom: 1px solid var(--muted); } .cm-thread { box-shadow: none; break-inside: avoid; }

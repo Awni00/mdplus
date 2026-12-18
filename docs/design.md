@@ -358,7 +358,18 @@ scopes:
 
 - One base stylesheet built on CSS variables (colours, fonts, widths, callout colours).
 - A theme is a CSS file that overrides variables or adds rules.
-- Light and dark modes with a toggle; follows the system setting by default.
+- Light and dark modes with a toggle; follows the system setting by default. The toggle sits
+  at the right end of the title row and scrolls away with it, so it never covers a comment card.
+- Widths: `--width` (44rem) is the text column; `--min-width` (30rem) is the narrowest it gets
+  to keep comment cards in the margin; `--cm-w` (13rem) and `--cm-gap` (1.25rem) are the cards
+  and their gap from the text. Cards go to the margin (page and own VS Code panel) from
+  46rem = `--min-width` + `--cm-w` + `--cm-gap` + 1rem left + 0.75rem right, so a half-screen
+  pane of about 750px has them; the column then takes the remaining width up to `--width`, and
+  on wide screens stays centred. With a ToC the threshold is
+  1.5 + 11 (ToC) + 2.5 + `--min-width` + 2.5 + (`--cm-w` + 0.5) + 1.5 = 62.5rem.
+  Media queries cannot read variables: a theme that changes `--min-width` or `--cm-w` adds its
+  own `@media screen and (min-width: …)` rules with these sums (copy the two from
+  `comments.css`).
 - Print CSS so a page prints cleanly to PDF.
 
 ## Citations

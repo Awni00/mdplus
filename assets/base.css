@@ -13,6 +13,7 @@
   --font-ui: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --width: 44rem;
+  --min-width: 30rem; /* the narrowest the column gets to keep comment cards in the margin */
   --c-note: #3b6fd1; --c-tip: #2b8a5b; --c-important: #7a5bd1; --c-warning: #b7791f; --c-caution: #c53b3b;
   --tok-keyword: #a1356f; --tok-string: #2f7a3d; --tok-number: #9a5b13; --tok-comment: #8a8d93;
   --tok-title: #3b5bab; --tok-type: #7a5bd1; --tok-meta: #6b6f76;
@@ -46,7 +47,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--fo
 .layout > main { min-width: 0; }
 /* The text stays centred as without a ToC; the ToC sits in the left margin next to it (11 to 14rem
    wide), and the text moves right only when that margin is too narrow. The empty right column and
-   gap keep equation numbers off the window edge and clear of the theme toggle. */
+   gap keep equation numbers off the window edge. */
 .layout.with-toc {
   max-width: none; display: grid; grid-template-columns: minmax(11rem, 1fr) minmax(0, var(--width)) minmax(0, 1fr);
   grid-template-areas: "toc header ." "toc main ."; grid-template-rows: auto 1fr; column-gap: 2.5rem; padding: 0 1.5rem 4rem;
@@ -55,8 +56,10 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--fo
 .with-toc > main { grid-area: main; }
 .with-toc > .toc { grid-area: toc; justify-self: end; width: 100%; max-width: 14rem; }
 
+/* The toggle sits at the right end of the title row and scrolls away with it, so it never covers
+   the text or a comment card. */
 .theme-toggle {
-  position: fixed; top: 12px; right: 12px; z-index: 10; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  position: absolute; top: 2.3rem; right: 12px; z-index: 10; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
   border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--muted); cursor: pointer;
 }
 .theme-toggle:hover { color: var(--fg); }
