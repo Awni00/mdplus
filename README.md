@@ -20,7 +20,7 @@
   <a href="#configuration">Configuration</a>
 </p>
 
-<p align="center"><img src="docs/images/demo-vscode.gif" width="720" alt="Typing a note in VS Code: the mdplus preview beside it updates as you type, with a numbered theorem, cross-references, a citation and hover tips"></p>
+https://github.com/user-attachments/assets/930be33e-a618-4cab-a43d-c66ca77e4f85
 
 ## Why I made this
 

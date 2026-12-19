@@ -6,3 +6,9 @@ workspace/notes_files/
 *.mp4
 workspace/notes.md
 workspace/review.md
+workspace/revise.md
+workspace/revise.html
+workspace/mock-*
+video/out/
+video/public/
+act
