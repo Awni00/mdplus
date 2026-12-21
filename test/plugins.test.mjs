@@ -114,3 +114,25 @@ test("plugins: a browser plugin's script is inlined, escaped and in its own elem
   fs.writeFileSync(note, "```glow\nfine\noops\n```\n");
   assert.ok(cli("check", note).stderr.includes(":3: warning: plugin glow: oops found"));
 });
+
+test("plugin command: add a folder (linked), list, draw with it, remove; a plugin with a problem says so", (t) => {
+  const home = tmp(t), env = { ...process.env, XDG_CONFIG_HOME: home };
+  const run = (...args) => spawnSync(process.execPath, [path.join(root, "dist/cli.js"), ...args], { cwd: root, encoding: "utf8", env });
+  assert.match(run("plugin", "list").stderr, /no plugins installed/);
+  const add = run("plugin", "add", "./test/fixtures/plugins/upper");
+  assert.equal(add.status, 0, add.stderr);
+  assert.match(add.stderr, /added upper {2}```upper\n/);
+  assert.ok(fs.lstatSync(path.join(home, "mdplus/plugins/node_modules/mdplus-plugin-upper")).isSymbolicLink(), "a folder is linked");
+  assert.equal(run("plugin", "list").stdout, "upper  ```upper\n");
+  const note = path.join(home, "n.md");
+  fs.writeFileSync(note, "```upper\nhi\n```\n");
+  assert.match(run("render", note, "-o", "-").stdout, /<div class="drawn drawn-upper"><svg/);
+  const old = run("plugin", "add", "./test/fixtures/plugins/old");
+  assert.equal(old.status, 1);
+  assert.match(old.stderr, /added old {2}```old {2}problem: written for plugin API 0/);
+  assert.equal(run("plugin", "remove", "upper").status, 0);
+  assert.equal(run("plugin", "remove", "old").status, 0);
+  assert.match(run("plugin", "list").stderr, /no plugins installed/);
+  assert.match(run("plugin", "remove", "upper").stderr, /no installed plugin is called upper/);
+  assert.match(run("plugin", "add", "./README.md").stderr, /is not a plugin folder/);
+});

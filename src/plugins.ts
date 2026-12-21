@@ -41,10 +41,16 @@ export const pluginsDir = () =>
 /** "@mdplus/plugin-graphviz" → "graphviz": the name in settings and messages. */
 export const shortName = (pkg: string) => pkg.replace(/^@[^/]+\//, "").replace(/^(mdplus-)?plugin-/, "");
 
+/** The npm package of a starter plugin named on the command line (`mdplus plugin add graphviz`). */
+export const starterPackage = (name: string) => `@mdplus/plugin-${name}`;
+
 interface Scan { dir: string; all: Plugin[]; byLang: Map<string, Plugin[]>; problems: string[] }
 let scanned: Scan | null = null;
 
 /** Reads the manifests of the installed plugins (the dependencies of the folder's package.json). */
+/** Forgets what was read, after a plugin was added or removed. */
+export function rescan() { scanned = null; }
+
 export function scan(): Scan {
   const dir = pluginsDir();
   if (scanned?.dir === dir) return scanned;

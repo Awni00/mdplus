@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { splice } from "./include.js";
+import { pluginsDir, rescan, scan, starterPackage } from "./plugins.js";
 import { prepare, render } from "./render.js";
 import { serve } from "./serve.js";
 import { type Diag, assetDir } from "./types.js";
@@ -20,6 +21,9 @@ usage:
   mdplus check <files or folders...>              report errors; exit 1 if any; writes nothing
   mdplus comments <files or folders...>           list the comment threads with their lines
   mdplus config <note.md>                         show the settings for a note and their sources
+  mdplus plugin add <name | folder>               install a plugin (graphviz, mermaid, csv, an npm
+                                                  package, or a folder of your own)
+  mdplus plugin list | remove <name>              the installed plugins; uninstall one
   mdplus vscode [--editor <command>]              install or update the VS Code extension
 
 options:
@@ -150,11 +154,59 @@ async function main(argv: string[]): Promise<number> {
     if (r.status === 0) run(["--uninstall-extension", "local.mdplus-preview"], "ignore");   // its id before it had a publisher
     return r.status ?? 1;
   }
+  if (cmd === "plugin") return plugin(files);
   if (cmd === "serve") {
     await serve(files[0] ?? ".", { ...opts, port: o.port ? +o.port : 4500, author: o.author });
     return -1;
   }
   throw new Error(`unknown command "${cmd}"`);
+}
+
+// mdplus plugin add | list | remove: npm, run in the plugins folder (the only time mdplus uses npm).
+function plugin([sub, arg, ...rest]: string[]): number {
+  const dir = pluginsDir();
+  const npm = (...args: string[]) => {
+    const r = spawnSync("npm", [...args, "--prefix", dir, "--no-audit", "--no-fund"], { stdio: "inherit", shell: process.platform === "win32" });
+    if (r.error) throw new Error(`cannot run npm, which installs plugins (${r.error.message}); install Node.js with npm, or put npm on the PATH`);
+    return r.status ?? 1;
+  };
+  const describe = (p: ReturnType<typeof scan>["all"][number]) =>
+    `${p.name}  ${p.langs.map((l) => "```" + l).join(" ")}${p.kind === "tab" ? "  (tables)" : ""}${p.problem ? `  problem: ${p.problem}` : ""}`;
+  if (sub === "list" && !arg) {
+    const s = scan();
+    for (const p of s.all) console.log(describe(p));
+    for (const m of s.problems) console.log(`problem: ${m}`);
+    if (!s.all.length && !s.problems.length) console.error(`no plugins installed (in ${rel(dir)}); add one with: mdplus plugin add graphviz`);
+    return s.problems.length || s.all.some((p) => p.problem) ? 1 : 0;
+  }
+  if ((sub === "add" || sub === "remove") && arg && !rest.length) {
+    fs.mkdirSync(dir, { recursive: true });
+    const manifest = path.join(dir, "package.json");
+    if (!fs.existsSync(manifest)) fs.writeFileSync(manifest, JSON.stringify({ private: true, description: "mdplus plugins (mdplus plugin add | list | remove)", dependencies: {} }, null, 2) + "\n");
+    const before = new Set(scan().all.map((p) => p.pkg)), knew = new Set(scan().problems);
+    if (sub === "remove") {
+      const p = scan().all.find((q) => q.name === arg || q.pkg === arg);
+      if (!p) throw new Error(`no installed plugin is called ${arg} (see mdplus plugin list)`);
+      const code = npm("uninstall", p.pkg);
+      rescan();
+      if (!code) console.error(`removed ${p.name}; running previews (mdplus serve, VS Code) keep it until they restart`);
+      return code;
+    }
+    // A folder of your own (linked, so edits to it count), an npm package, or a starter plugin's name.
+    const local = /^[./~]/.test(arg) || path.isAbsolute(arg);
+    const spec = local ? path.resolve(arg.replace(/^~(?=\/)/, process.env.HOME ?? "~")) : /^[\w-]+$/.test(arg) && !arg.includes("plugin") ? starterPackage(arg) : arg;
+    if (local && !fs.existsSync(path.join(spec, "package.json"))) throw new Error(`${arg} is not a plugin folder: it has no package.json`);
+    const code = npm("install", "--save", spec);
+    rescan();
+    if (code) return code;
+    const added = scan().all.filter((p) => !before.has(p.pkg));
+    for (const p of added) console.error(`added ${describe(p)}`);
+    const broken = scan().problems.filter((m) => !knew.has(m));
+    for (const m of broken) console.error(`problem: ${m}`);
+    if (added.length) console.error("running previews (mdplus serve, VS Code) use it once they restart");
+    return broken.length || added.some((p) => p.problem) ? 1 : 0;
+  }
+  throw new Error("usage: mdplus plugin add <name | folder> | plugin list | plugin remove <name>");
 }
 
 main(process.argv.slice(2)).then(
