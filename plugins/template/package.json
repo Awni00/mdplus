@@ -1,0 +1,9 @@
+{
+  "name": "mdplus-plugin-shout",
+  "version": "0.1.0",
+  "description": "An mdplus plugin to copy: draws ```shout blocks",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.mjs",
+  "mdplus": { "api": 1, "langs": ["shout"] }
+}

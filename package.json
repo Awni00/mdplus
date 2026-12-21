@@ -22,6 +22,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node build.mjs && node --test --test-concurrency=1 --import ./test/setup.mjs test/*.test.mjs",
     "bench": "node build.mjs && node --test --import ./test/setup.mjs test/bench.test.mjs",
+    "test:plugins": "npm install --prefix plugins/graphviz --no-audit --no-fund && node --test plugins/*/test.mjs",
     "vsix": "node build.mjs && cd vscode && vsce package --no-dependencies --skip-license -o ../mdplus.vsix"
   },
   "license": "MIT",
