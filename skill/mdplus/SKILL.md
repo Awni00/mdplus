@@ -55,9 +55,8 @@ scopes: [{ paths: ['.tasks/**'], toc: false }]
 
 1. Write the note. A note outside the project (e.g. in a scratchpad) does not find the project config: pass `--config <repo>/.mdplus/config.yaml` to every command.
 2. Run `mdplus check`; fix every error (report warnings you cannot fix).
-3. Show it in the Desktop side pane:
-   - static: `mdplus render note.md -o <scratchpad>/note.html`, then send that file with `SendUserFile` (`display: "render"`);
-   - live: run `mdplus serve note.md` in the background and open the printed URL in the browser pane (`preview_start` with `url`); edits then appear in place.
+3. Show it in the Desktop side pane, live by default: run `mdplus serve note.md` in the background and open the printed URL in the browser pane (`preview_start` with `url`), so the user can comment and edits appear in place.
+   Use a static render (`mdplus render note.md -o <scratchpad>/note.html`, sent with `SendUserFile`, `display: "render"`) only when the user asks for a file, or when the page must be viewed away from this machine (e.g. over Remote Control).
 4. Never write the HTML into the user's project unless asked.
 
 ## Comments and suggestions: discussing a note with the user
