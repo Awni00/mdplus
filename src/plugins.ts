@@ -21,9 +21,14 @@ export interface Block {
   readFile(p: string): string;     // a file from the note's folder, watched for live reload
 }
 export interface Drawn { svg?: string; html?: string; diags?: { level: Level; message: string; line?: number }[] }
-export interface PluginModule { load?(): unknown; render(src: string, block: Block): Drawn }
+export interface PluginModule {
+  load?(): unknown;
+  render(src: string, block: Block): Drawn;
+  check?(src: string, block: Block): Drawn["diags"];   // a browser plugin's checks, for `mdplus check`
+  client?: string[];                                   // scripts (from the package) for pages that use it
+}
 export interface Plugin {
-  name: string; pkg: string; main: string; langs: string[]; kind: "fig" | "tab";
+  name: string; pkg: string; dir: string; main: string; langs: string[]; kind: "fig" | "tab";
   mod?: PluginModule; problem?: string; loading?: Promise<void>;
 }
 
@@ -54,7 +59,7 @@ export function scan(): Scan {
       if (!m || typeof m !== "object") throw new Error(`its package.json has no "mdplus" field`);
       const langs: string[] = (Array.isArray(m.langs) ? m.langs : []).filter((l: any) => typeof l === "string").map((l: string) => l.toLowerCase());
       if (!langs.length) throw new Error(`"mdplus.langs" in its package.json names no languages`);
-      const p: Plugin = { name, pkg, main: path.join(pdir, j.main ?? "index.js"), langs, kind: m.kind === "tab" ? "tab" : "fig" };
+      const p: Plugin = { name, pkg, dir: pdir, main: path.join(pdir, j.main ?? "index.js"), langs, kind: m.kind === "tab" ? "tab" : "fig" };
       if (m.api !== API) p.problem = `written for plugin API ${m.api ?? "(none)"}, but this mdplus has API ${API}`;
       s.all.push(p);
       for (const l of langs) s.byLang.set(l, [...(s.byLang.get(l) ?? []), p]);
@@ -164,6 +169,9 @@ function markFences(state: any) {
     t.meta = { ...t.meta, ...info };
     if (!info.lang || info.classes.includes("code")) continue;
     const c = claim(info.lang, ctx.settings);
+    // VS Code's built-in preview runs no plugin scripts: a browser plugin's blocks are left to it
+    // (its own Mermaid draws ```mermaid).
+    if (c?.plugin && ctx.fragment && (!c.plugin.mod || c.plugin.mod.client?.length)) continue;
     if (c) t.meta.draw = c;
   }
 }
@@ -182,13 +190,16 @@ export function pluginsPlugin(md: MarkdownIt) {
     if (c.problem) return failed(c.problem);
     const p = c.plugin!;
     if (!p.mod) {
+      ctx.pending = true;
       diag(ctx, "warning", `plugin ${p.name} was not loaded before rendering (call prepare() first); the block shows as code`, line);
       return fence(tokens, idx, o, env, self);
     }
     let out: Drawn;
-    const dir = ctx.dirAt ? ctx.dirAt(line - 1) : ctx.dir;
-    try { out = draw(p, t.content, t.info, { lang: t.meta.lang, attrs: t.meta.attrs, classes: t.meta.classes, line }, dir, ctx.deps); }
-    catch (e: any) { return failed(`plugin ${p.name}: ${e?.message ?? e}`); }
+    const dir = ctx.dirAt ? ctx.dirAt(line - 1) : ctx.dir, block = { lang: t.meta.lang, attrs: t.meta.attrs, classes: t.meta.classes, line };
+    try {
+      out = draw(p, t.content, t.info, block, dir, ctx.deps);
+      if (ctx.images === "check" && p.mod.check) out = { ...out, diags: [...(out.diags ?? []), ...(p.mod.check(t.content, { ...block, readFile: () => "" }) ?? [])] };
+    } catch (e: any) { return failed(`plugin ${p.name}: ${e?.message ?? e}`); }
     let error = "";
     for (const d of out.diags ?? []) {
       const at = d.line ? line + d.line : line;
@@ -197,7 +208,26 @@ export function pluginsPlugin(md: MarkdownIt) {
     }
     if (error) return `<div class="draw-error">${esc(error)}</div>\n${fence(tokens, idx, o, env, self)}`;
     if (typeof out.svg !== "string" && typeof out.html !== "string") return failed(`plugin ${p.name} drew nothing`);
+    if (p.mod.client?.length) (ctx.clients ??= new Set()).add(p);
     const body = typeof out.svg === "string" ? prefixIds(out.svg.replace(/^[\s\S]*?(?=<svg[\s>])/, ""), `d${line}-`) : out.html!;
     return `<div class="drawn drawn-${esc(t.meta.lang)}">${body}</div>\n`;
   };
+}
+
+// A browser plugin's scripts, each inlined in its own <script> (so one that fails stops no other),
+// read once per process. "</script" and "<!--" would end or confuse the element, so are escaped.
+const scripts = new Map<string, string>();
+export function clientScripts(ps: Iterable<Plugin>): string[] {
+  const out: string[] = [];
+  for (const p of ps) for (const f of p.mod?.client ?? []) {
+    const abs = path.resolve(p.dir, f);
+    if (!scripts.has(abs)) {
+      let code: string;
+      try { code = fs.readFileSync(abs, "utf8"); }
+      catch { code = `console.error(${JSON.stringify(`mdplus: plugin ${p.name} cannot read its script ${f}`)});`; }
+      scripts.set(abs, code.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--"));
+    }
+    out.push(scripts.get(abs)!);
+  }
+  return out;
 }

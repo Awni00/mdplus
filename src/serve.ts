@@ -9,6 +9,7 @@ import path from "node:path";
 import { applyEdit, changeOf } from "./annotate.js";
 import { type Spliced, splice } from "./include.js";
 import { rootOf } from "./page.js";
+import { loadPlugins } from "./plugins.js";
 import { render } from "./render.js";
 import { type Thread, assetDir, esc } from "./types.js";
 
@@ -18,6 +19,7 @@ const TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg
 
 export async function serve(target: string, opts: { config?: string; set?: string[]; port: number; author?: string }) {
   const abs = path.resolve(target);
+  await loadPlugins();   // every installed plugin: any page may come to use one
   const isDir = fs.statSync(abs).isDirectory();
   const root = isDir ? abs : path.dirname(abs);
   const files: string[] = [], fileIds = new Map<string, number>();

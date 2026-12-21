@@ -12,6 +12,7 @@ import * as vscode from "vscode";
 import { applyEdit, changeOf } from "../../src/annotate.js";
 import { type Spliced, splice } from "../../src/include.js";
 import { rootOf } from "../../src/page.js";
+import { loadPlugins, scan } from "../../src/plugins.js";
 import { type RenderResult, render } from "../../src/render.js";
 import { type Thread, assetDir } from "../../src/types.js";
 
@@ -44,6 +45,11 @@ export function zoom(how: "in" | "out" | "reset") {
 type Theme = "light" | "dark";
 const themeSetting = () => { const t = vscode.workspace.getConfiguration("mdplus").get<string>("preview.theme"); return t === "light" || t === "dark" ? t : "vscode"; };
 const vscodeTheme = (): Theme => [vscode.ColorThemeKind.Dark, vscode.ColorThemeKind.HighContrast].includes(vscode.window.activeColorTheme.kind) ? "dark" : "light";
+
+// Plugins: every installed one is loaded once (a render cannot wait for one). Until then their blocks
+// show as code, and a page that has one is drawn again when they are in. True when there are any.
+let plugins: Promise<boolean> | undefined;
+export const pluginsReady = () => (plugins ??= loadPlugins().then(() => scan().all.length > 0));
 
 export function openPreview(author: () => string) {
   const doc = vscode.window.activeTextEditor?.document;
@@ -112,6 +118,7 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
     }
     grown = false;
     shown = { src, rev, threads: r.threads, styleKey: r.styleKey, spliced: r.spliced };
+    if (r.pending) pluginsReady().then(() => { if (!gone) draw(); });
   }
   const later = () => { clearTimeout(timer); timer = setTimeout(draw, 50); };
 
@@ -195,7 +202,9 @@ function show(panel: vscode.WebviewPanel, doc: vscode.TextDocument, author: () =
       if (e.affectsConfiguration("mdplus.preview.theme")) { picked = undefined; webview.postMessage({ type: "theme", theme: themeSetting() }); }
     }),
   ];
+  let gone = false;
   panel.onDidDispose(() => {
+    gone = true;
     if (panels.get(key) === panel) panels.delete(key);
     clearTimeout(timer);
     for (const s of subs) s.dispose();

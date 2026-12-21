@@ -98,3 +98,19 @@ test("plugins: blocks inside callouts and lists load their plugin too", (t) => {
   assert.match(r.stdout, /<p class="slow">3 characters<\/p>/);
   assert.match(r.stdout, /<p class="slow">4 characters<\/p>/);
 });
+
+test("plugins: a browser plugin's script is inlined, escaped and in its own element, only on pages that use it", async (t) => {
+  const glow = await draw("```glow\na < b\n```\n");
+  const plain = await draw("```upper\nx\n```\n");
+  const own = glow.html.match(/<script>\n\/\/ Marks each glow[\s\S]*?\n<\/script>\n<\/body>/)?.[0];
+  assert.ok(own, "its own <script> at the end of the body");
+  assert.ok(own.includes('var tag = "<\\/script>";'), "</script inside it is escaped");
+  assert.match(rootOf(glow.html), /<pre class="glow">a &lt; b\n<\/pre><\/div>\n<\/main>\n$/);
+  assert.doesNotMatch(plain.html, /Marks each glow/);
+  assert.notEqual(glow.styleKey, plain.styleKey, "the style key changes with the page's plugin scripts");
+  // Its check() runs only for mdplus check.
+  assert.deepEqual(glow.diags, []);
+  const dir = tmp(t), note = path.join(dir, "n.md");
+  fs.writeFileSync(note, "```glow\nfine\noops\n```\n");
+  assert.ok(cli("check", note).stderr.includes(":3: warning: plugin glow: oops found"));
+});

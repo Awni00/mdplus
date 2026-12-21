@@ -33,6 +33,7 @@ export interface RenderResult {
   config: string | null;
   styleKey: string;  // changes when the page's stylesheets change (serve reloads then)
   spliced: Spliced;  // the source the page was drawn from, includes spliced in; its line maps
+  pending: boolean;  // a block's plugin was not loaded yet: draw again once loadPlugins() is done
 }
 
 /** Builds the per-render context: settings, macros, bibliography. Shared with VS Code. */
@@ -82,7 +83,7 @@ export function render(src: string, file: string, opts: RenderOptions = {}): Ren
     const o = !d.file && d.line ? spliced.origin(d.line - 1) : null;
     if (o) { d.file = o.file; d.line = o.line + 1; }
   }
-  return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config, spliced };
+  return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config, spliced, pending: !!ctx.pending };
 }
 
 export function renderFile(file: string, opts: RenderOptions = {}): RenderResult {

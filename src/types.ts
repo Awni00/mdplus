@@ -60,6 +60,8 @@ export interface Ctx {
   referencesHtml?: () => string;
   refsPlaced?: boolean;
   mathKey?: string;                   // math cache key (unset when the note defines macros)
+  pending?: boolean;                  // a block's plugin was not loaded yet (render() said so)
+  clients?: Set<any>;                 // browser plugins whose blocks are on the page (plugins.ts)
 }
 
 /** md.renderInline without going through md.renderer.render, which other plugins may wrap: VS Code's

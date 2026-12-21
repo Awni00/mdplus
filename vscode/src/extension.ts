@@ -6,7 +6,8 @@ import os from "node:os";
 import * as vscode from "vscode";
 import { markdown, mdplusPlugin } from "../../src/markdown.js";
 import { makeContext } from "../../src/render.js";
-import { openPreview, previewEditor, zoom } from "./panel.js";
+import { openPreview, pluginsReady, previewEditor, zoom } from "./panel.js";
+export { pluginsReady };   // for the tests
 
 // Rules of other preview plugins that render the same syntax as mdplus; mdplus takes precedence
 // (listed in the README): VS Code's math (markdown.math.enabled) and MyST's math, ::: fences and
@@ -95,6 +96,8 @@ export function activate(context?: vscode.ExtensionContext) {
     vscode.commands.registerCommand("mdplus.zoomOut", () => zoom("out")),
     vscode.commands.registerCommand("mdplus.resetZoom", () => zoom("reset")),
     vscode.window.registerCustomEditorProvider("mdplus.previewEditor", previewEditor(author), { webviewOptions: { retainContextWhenHidden: true, enableFindWidget: true } }));
+  // The built-in preview draws plugins' blocks once they are loaded (browser plugins' it leaves to VS Code).
+  pluginsReady().then((any) => { if (any) vscode.commands.executeCommand?.("markdown.preview.refresh"); });
   return {
     extendMarkdownIt(md: any) {
       // Other extensions add their rules after this one, so overlapping rules are switched off
