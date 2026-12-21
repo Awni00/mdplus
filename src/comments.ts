@@ -124,7 +124,7 @@ function blockThreads(state: any) {
     const t = tokens[i];
     let threads: string[], line: number;
     if (t.type === "mdplus_math_block" && t.meta?.threads?.length && t.map) { threads = t.meta.threads; line = t.map[1] - 1; }
-    else if (t.type === "tablefig_open" && t.meta?.threads?.length) { threads = t.meta.threads; line = t.meta.threadLine; }   // structure.ts
+    else if (t.type === "capfig_open" && t.meta?.threads?.length) { threads = t.meta.threads; line = t.meta.threadLine; }   // structure.ts
     else if (t.type === "container_mdplus_open" && t.map && t.info.includes("{>>")) {
       const s = splitThreads(t.info);
       if (!s.threads.length) continue;
@@ -157,7 +157,7 @@ function figureThreads(state: any) {
  *  paragraph; after the whole block for a proof (its last paragraph keeps the tombstone, which
  *  wants to be its last child) and when it folds (its head is a <summary>). */
 function belowBlock(tokens: any[], b: number): number {
-  const close = { figure_open: "figure_close", tablefig_open: "tablefig_close" }[tokens[b].type as string];
+  const close = { figure_open: "figure_close", capfig_open: "capfig_close" }[tokens[b].type as string];
   if (close) { while (b < tokens.length - 1 && tokens[b].type !== close) b++; return b; }   // after the figure or table
   if (tokens[b].type !== "container_mdplus_open") return b;
   let c = b + 1;
@@ -177,7 +177,7 @@ function blockName(t: any): string {
   }
   const m = t.meta ?? {}, short = (s: string) => (s.length > 60 ? s.slice(0, 60) + "…" : s);
   if (t.type === "figure_open") return `Figure${m.num ? ` ${m.num}` : ""} (${short(m.img?.content ?? "")})`;
-  if (t.type === "tablefig_open") return `Table${m.num ? ` ${m.num}` : ""}${m.caption ? ` (${short(m.caption)})` : ""}`;
+  if (t.type === "capfig_open") return `${m.kind === "fig" ? "Figure" : "Table"}${m.num ? ` ${m.num}` : ""}${m.caption ? ` (${short(m.caption)})` : ""}`;
   return `${m.kind ? m.kind[0].toUpperCase() + m.kind.slice(1) : "Block"}${m.num ? ` ${m.num}` : ""}${m.title ? ` (${m.title})` : ""}`;
 }
 
@@ -322,7 +322,7 @@ function below(state: any) {
     if (t.type === "container_mdplus_open" && t.map) t.attrSet("data-lb", `${t.map[0]},${t.map[1]}`);
     // A figure's image line, a table's caption line: where a thread on the whole of it goes.
     if (t.type === "figure_open" && t.map) t.attrSet("data-lb", `${t.map[0]},${t.map[1]}`);
-    if (t.type === "tablefig_open" && t.meta?.capMap) t.attrSet("data-lb", `${t.meta.capMap[0]},${t.meta.capMap[1]}`);
+    if (t.type === "capfig_open" && t.meta?.capMap) t.attrSet("data-lb", `${t.meta.capMap[0]},${t.meta.capMap[1]}`);
   }
   if (ctx.sourceMap) for (let i = 1; i < tokens.length; i++) {
     const map = tokens[i].type === "inline" ? tokens[i].map : null, open = tokens[i - 1];

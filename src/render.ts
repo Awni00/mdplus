@@ -8,6 +8,7 @@ import { resolveSettings } from "./config.js";
 import { loadMacros } from "./macros.js";
 import { markdown } from "./markdown.js";
 import { page } from "./page.js";
+import { langsIn, loadPlugins, pluginProblems } from "./plugins.js";
 import { referencesHtml } from "./refs.js";
 import type { Ctx, Diag, Settings, Thread } from "./types.js";
 
@@ -53,6 +54,11 @@ export function makeContext(file: string, src: string, opts: RenderOptions = {})
   return { ctx, res };
 }
 
+/** Loads the plugins a note's fenced blocks need (includes spliced in): await it before render(). */
+export async function prepare(src: string, file: string, opts: { read?: (abs: string) => string } = {}): Promise<void> {
+  await loadPlugins(langsIn(splice(src, file, opts.read).src));
+}
+
 export function render(src: string, file: string, opts: RenderOptions = {}): RenderResult {
   const spliced = splice(src, file, opts.read);
   src = spliced.src;
@@ -64,6 +70,7 @@ export function render(src: string, file: string, opts: RenderOptions = {}): Ren
     ctx.diags.push(...spliced.diags);
     ctx.dirAt = (line) => { const o = spliced.origin(line); return o ? path.dirname(o.file) : ctx.dir; };
   }
+  for (const p of pluginProblems()) ctx.diags.push({ level: "warning", message: p });
   const env = { mdplus: ctx };
   const md = markdown();
   let body = md.render(src, env);

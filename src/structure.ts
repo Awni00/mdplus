@@ -8,6 +8,7 @@ import container from "markdown-it-container";
 import { type Ctx, diag, esc, renderInline } from "./types.js";
 import { ICONS } from "./icons.js";
 import { onlyThreads, splitThreads } from "./comments.js";
+import { missingHint, parseInfo as fenceInfo } from "./plugins.js";
 
 export const NUMBERED = ["theorem", "proposition", "lemma", "corollary", "claim", "conjecture", "definition", "example", "remark", "exercise"];
 const UNNUMBERED = ["proof", "intuition", "note"];
@@ -51,26 +52,46 @@ function callouts(state: any) {
   }
 }
 
-function tableCaptions(state: any) {
-  const tokens = state.tokens;
+// A caption line `: Caption {#tab:x}` after a table, or after a fenced block: a figure the block's
+// plugin draws (plugins.ts), or its code. A fenced block is a table when its plugin says so (csv),
+// or, with nothing drawing it, when its label is tab:; else a figure, captioned below.
+function captions(state: any) {
+  const tokens = state.tokens, ctx = ctxOf(state.env);
   for (let i = 0; i < tokens.length; i++) {
-    if (tokens[i].type !== "table_close" || tokens[i + 1]?.type !== "paragraph_open") continue;
+    const t = tokens[i], fenced = t.type === "fence";
+    if ((t.type !== "table_close" && !fenced) || tokens[i + 1]?.type !== "paragraph_open") continue;
     const inline = tokens[i + 2];
     if (!/^:\s/.test(inline.content)) continue;
     let start = i;
-    while (tokens[start].type !== "table_open" || tokens[start].level !== tokens[i].level) start--;
+    if (!fenced) while (tokens[start].type !== "table_open" || tokens[start].level !== tokens[i].level) start--;
     const meta: any = { kind: "tab" };
     // Threads at the end of the caption line are on the whole table (comments.ts), the label before them.
     const { info, threads } = splitThreads(inline.content);
     if (threads.length) Object.assign(meta, { threads, threadLine: tokens[i + 1].map?.[1] - 1 });
     inline.content = info.replace(/^:\s+/, "").replace(ATTR, (_: string, id: string) => { meta.label = id; return ""; });
     meta.caption = inline.content.trim(); meta.capMap = tokens[i + 1].map;
+    if (fenced) {
+      const { lang, classes } = fenceInfo(t.info), drawn = t.meta?.draw?.plugin;
+      meta.kind = drawn ? drawn.kind : meta.label?.startsWith("tab:") ? "tab" : "fig";
+      meta.listing = !drawn;
+      const prefix = meta.label?.split(":")[0];
+      if (drawn && (prefix === "fig" || prefix === "tab") && prefix !== meta.kind)
+        diag(ctx!, "warning", `label {#${meta.label}} is on a ${meta.kind === "tab" ? "table" : "figure"}; its prefix suggests a ${prefix === "tab" ? "table" : "figure"}`, (t.map?.[0] ?? 0) + 1);
+      const hint = ctx && !t.meta?.draw && !classes.includes("code") ? missingHint(lang) : null;
+      if (hint) diag(ctx!, "warning", hint, (t.map?.[0] ?? 0) + 1);
+    }
     const [po, , pc] = tokens.splice(i + 1, 3);
-    po.type = "tabcap_open"; pc.type = "tabcap_close"; po.meta = pc.meta = meta;
-    const open = new state.Token("tablefig_open", "figure", 1), close = new state.Token("tablefig_close", "figure", -1);
+    po.type = "figcap_open"; pc.type = "figcap_close"; po.meta = pc.meta = meta;
+    const open = new state.Token("capfig_open", "figure", 1), close = new state.Token("capfig_close", "figure", -1);
     open.meta = close.meta = meta; open.map = tokens[start].map;
-    tokens.splice(i + 1, 0, close);
-    tokens.splice(start, 0, open, po, inline, pc);
+    if (meta.kind === "fig") {
+      // A figure's caption goes below it.
+      tokens.splice(i + 1, 0, po, inline, pc, close);
+      tokens.splice(i, 0, open);
+    } else {
+      tokens.splice(i + 1, 0, close);
+      tokens.splice(start, 0, open, po, inline, pc);
+    }
     i += 5;
   }
 }
@@ -235,8 +256,8 @@ function numbering(state: any) {
     } else if (t.type === "mdplus_math_block" && t.meta?.label) {
       t.meta.num = next("eq");
       register(t.meta.label, "Equation", t.meta.num, t);
-    } else if (t.type === "figure_open" || t.type === "tablefig_open") {
-      const fig = t.type === "figure_open";
+    } else if (t.type === "figure_open" || t.type === "capfig_open") {
+      const fig = t.type === "figure_open" || t.meta.kind === "fig";
       t.meta.num = next(fig ? "fig" : "tab");
       if (t.meta.label) t.attrSet("id", t.meta.label);
       register(t.meta.label, fig ? "Figure" : "Table", t.meta.num, t);
@@ -287,7 +308,7 @@ export function isContainer(params: string): boolean {
 export function structurePlugin(md: MarkdownIt) {
   md.use(container, "mdplus", { validate: isContainer });
   md.core.ruler.after("block", "mdplus_callouts", callouts);
-  md.core.ruler.after("mdplus_callouts", "mdplus_tablecaps", tableCaptions);
+  md.core.ruler.after("mdplus_callouts", "mdplus_captions", captions);
   md.core.ruler.push("mdplus_figures", figuresAndTasks);
   md.core.ruler.push("mdplus_numbering", numbering);
 
@@ -348,8 +369,11 @@ export function structurePlugin(md: MarkdownIt) {
     const m = tokens[idx].meta;
     return `<figcaption><span class="fig-label">Figure ${m.num}.</span> ${md.renderer.renderInline(m.img.children, o, env)}</figcaption></figure>\n`;
   };
-  r.tablefig_open = (tokens, idx) => `<figure class="table${figAttrs(tokens[idx])}>\n`;
-  r.tablefig_close = () => "</figure>\n";
-  r.tabcap_open = (tokens, idx) => `<figcaption><span class="fig-label">Table ${tokens[idx].meta.num}.</span> `;
-  r.tabcap_close = () => "</figcaption>\n";
+  r.capfig_open = (tokens, idx) => {
+    const m = tokens[idx].meta;
+    return `<figure class="${m.kind === "tab" ? "table" : "figure"}${m.listing ? " listing" : ""}${figAttrs(tokens[idx])}>\n`;
+  };
+  r.capfig_close = () => "</figure>\n";
+  r.figcap_open = (tokens, idx) => `<figcaption><span class="fig-label">${tokens[idx].meta.kind === "tab" ? "Table" : "Figure"} ${tokens[idx].meta.num}.</span> `;
+  r.figcap_close = () => "</figcaption>\n";
 }

@@ -19,6 +19,7 @@ export interface Settings {
   tooltips: Record<TipKind, boolean>;
   comments: "show" | "hide";
   proofs: { fold: "none" | "open" | "closed" };
+  plugins: Record<string, boolean>;   // installed plugins are on; false switches one off
 }
 
 export type TipKind = "citations" | "theorems" | "equations" | "figures" | "tables" | "sections";

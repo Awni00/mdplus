@@ -39,7 +39,7 @@ export function blockThreadLine(src: string, line: number, selected = false): nu
   const on = (m: [number, number] | undefined) => !selected && m && line >= m[0] && line < m[1];
   for (const t of markdown().parse(src, {}) as any[]) {
     if (t.type === "figure_open" && on(t.map)) return t.map[1] - 1;
-    if (t.type === "tablefig_open" && on(t.meta?.capMap)) return t.meta.capMap[1] - 1;
+    if (t.type === "capfig_open" && on(t.meta?.capMap)) return t.meta.capMap[1] - 1;
     if (!t.map) continue;
     if (t.type === "mdplus_math_block" && line >= t.map[0] && line < t.map[1]) return t.map[1] - 1;
     if (t.type === "container_mdplus_open" && line === t.map[0]) return line;

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { splice } from "./include.js";
-import { render } from "./render.js";
+import { prepare, render } from "./render.js";
 import { serve } from "./serve.js";
 import { type Diag, assetDir } from "./types.js";
 
@@ -77,8 +77,9 @@ async function main(argv: string[]): Promise<number> {
   if (cmd === "render") {
     if (files.length !== 1) throw new Error("render takes one note");
     const t0 = performance.now();
-    const file = path.resolve(files[0]);
-    const r = render(fs.readFileSync(file, "utf8"), file, opts);
+    const file = path.resolve(files[0]), src = fs.readFileSync(file, "utf8");
+    await prepare(src, file);
+    const r = render(src, file, opts);
     const out = o.output ?? file.replace(/\.(md|markdown|txt)$/i, "") + ".html";
     if (out === "-") process.stdout.write(r.html);
     else {
@@ -91,7 +92,9 @@ async function main(argv: string[]): Promise<number> {
     if (!files.length) throw new Error("check needs files or folders");
     let errors = 0, warnings = 0, n = 0;
     for (const file of notes(files)) {
-      const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, images: "check", fragment: false });
+      const src = fs.readFileSync(file, "utf8");
+      await prepare(src, file);
+      const r = render(src, file, { ...opts, images: "check", fragment: false });
       errors += report(file, r.diags);
       warnings += r.diags.filter((d) => d.level === "warning").length;
       n++;

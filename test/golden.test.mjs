@@ -4,13 +4,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { render, rootOf } from "../dist/index.js";
+import { prepare, render, rootOf } from "../dist/index.js";
 
 const dir = path.join(import.meta.dirname, "golden");
 for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".md")).sort()) {
-  test(`golden: ${f}`, () => {
-    const file = path.join(dir, f);
-    const r = render(fs.readFileSync(file, "utf8"), file, { images: "link" });
+  test(`golden: ${f}`, async () => {
+    const file = path.join(dir, f), src = fs.readFileSync(file, "utf8");
+    await prepare(src, file);
+    const r = render(src, file, { images: "link" });
     const actual = rootOf(r.html).trim() + "\n";
     const expected = file.replace(/\.md$/, ".html");
     const errors = r.diags.filter((d) => d.level === "error");

@@ -18,8 +18,9 @@ export const DEFAULTS: Settings = {
   tooltips: { citations: true, theorems: true, equations: true, figures: true, tables: true, sections: false },
   comments: "show",
   proofs: { fold: "none" },
+  plugins: {},
 };
-const KEYS = ["title", "subtitle", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips", "comments", "proofs"];
+const KEYS = ["title", "subtitle", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips", "comments", "proofs", "plugins"];
 
 type Obj = Record<string, any>;
 const isObj = (v: any): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -184,6 +185,9 @@ export function resolveSettings(file: string, src: string, opts: { config?: stri
     for (const k of Object.keys(s.proofs)) if (!(k in DEFAULTS.proofs)) diags.push({ level: "warning", message: `unknown setting "proofs.${k}" (known: ${Object.keys(DEFAULTS.proofs).join(", ")})` });
     if (!["none", "open", "closed"].includes(s.proofs.fold)) diags.push({ level: "error", message: `proofs.fold must be none, open or closed, not ${JSON.stringify(s.proofs.fold)}` });
   }
+  if (!isObj(s.plugins)) diags.push({ level: "error", message: `plugins must be a mapping such as { graphviz: false }, not ${JSON.stringify(s.plugins)}` });
+  else for (const [k, v] of Object.entries(s.plugins))
+    if (typeof v !== "boolean") diags.push({ level: "error", message: `plugins.${k} must be true or false, not ${JSON.stringify(v)}` });
   const deps = [...s.macros.sty, ...s.bibliography, ...s.theme.css];
   if (config) deps.push(config);
   return { settings: s, sources, config, diags, deps };

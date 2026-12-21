@@ -1,5 +1,7 @@
 // Library entry: used by the tests and by anything embedding mdplus.
-export { render, renderFile, makeContext } from "./render.js";
+export { render, renderFile, makeContext, prepare } from "./render.js";
+export { loadPlugins, prefixIds, parseInfo as parseFenceInfo, pluginsDir } from "./plugins.js";
+export type { Block, Drawn, PluginModule } from "./plugins.js";
 export type { RenderOptions, RenderResult } from "./render.js";
 export { mdplusPlugin, markdown } from "./markdown.js";
 export { splice } from "./include.js";
