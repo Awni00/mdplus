@@ -7,6 +7,7 @@ published on its own; `mdplus plugin add <name>` installs it. See
 | Plugin | Draws | How |
 |---|---|---|
 | [graphviz](graphviz) | ```` ```dot ````, ```` ```graphviz ```` | Graphviz in WebAssembly, SVG at render time |
+| [mermaid](mermaid) | ```` ```mermaid ```` | Mermaid 13, SVG at render time; no script in the page |
 | [csv](csv) | ```` ```csv ````, ```` ```tsv ```` | tables from the block or a file; no dependencies |
 | [template](template) | ```` ```shout ```` | a commented starting point for your own |
 
