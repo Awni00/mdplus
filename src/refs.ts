@@ -99,10 +99,18 @@ function renderRefs(md: MarkdownIt, ctx: Ctx, items: Item[], env: any): string {
     if (typeof g[0] === "string") return missing(g[0]);
     const first = g[0] as Label;
     if (!first.num) {
+      // A title that refers back to itself, directly or through another title: the kind alone.
+      const drawing = (ctx.drawing ??= new Set());
+      if (drawing.has(first.id)) {
+        diag(ctx, "warning", `the title of @${first.id} refers back to itself; that reference shows only "${first.name}"`, first.line);
+        return first.name;
+      }
+      drawing.add(first.id);
       // Unnumbered target: a section by its title, a block by its name and title.
       const text = first.type === "sec" && (first as any).titleToken
         ? md.renderer.renderInline((first as any).titleToken.children, md.options, env)
         : `${first.name}${first.title ? ` (${renderInline(md, first.title, { mdplus: env?.mdplus })})` : ""}`;
+      drawing.delete(first.id);
       return link(first, text);
     }
     if (g.length === 1) return link(first, `${first.name} ${fmt(first)}`);

@@ -24,7 +24,7 @@ export interface Settings {
 
 export type TipKind = "citations" | "theorems" | "equations" | "figures" | "tables" | "sections";
 
-export interface Label { id: string; type: string; name: string; num: string | null; title?: string }
+export interface Label { id: string; type: string; name: string; num: string | null; title?: string; line?: number }
 export interface TocEntry { level: number; id: string; num: string | null; token: any }
 
 /** One comment thread in the source: its line, the highlighted source text ("" at a point; a
@@ -52,6 +52,7 @@ export interface Ctx {
   fragment: boolean;                  // VS Code preview: no page shell, keep the # title
   // filled during the render
   labels: Map<string, Label>;
+  drawing?: Set<string>;              // unnumbered labels whose titles are being drawn as references (refs.ts)
   cited: string[];
   toc: TocEntry[];
   titleTokens: any[] | null;

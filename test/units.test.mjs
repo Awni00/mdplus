@@ -273,3 +273,25 @@ test("numbering: runs through the note, or starts over in each section when sect
   assert.equal(refs([]), "Lemma 1, Lemma 2, Table 1, Table 2, Equation (1), Equation (2).");
   assert.equal(refs(["numbering.sections=true"]), "Lemma 1.1, Lemma 2.1, Table 1.1, Table 2.1, Equation (1.1), Equation (2.1).");
 });
+
+test("references: a title that refers back to itself is drawn once, with a warning", () => {
+  const show = (src, set = []) => {
+    const r = render(src, "", { set });
+    const text = r.html.match(/<main>([\s\S]*?)<\/main>/)[1].replace(/<[^>]+>/g, "").replace(/[ \t]+/g, " ").trim().split(/\s*\n\s*/);
+    return { text, warned: r.diags.map((d) => [d.level, d.line, /@(\S+)/.exec(d.message)[1]]) };
+  };
+  const one = "# T\n\n## One @sec:one {#sec:one}\n";
+  assert.deepEqual(show(one), { text: ["One One Section"], warned: [["warning", 3, "sec:one"]] });
+  assert.deepEqual(show(one, ["numbering.sections=true"]), { text: ["1One Section 1"], warned: [] }, "a number ends the loop");
+  assert.deepEqual(show("# T\n\n## One @sec:two {#sec:one}\n\n## Two @sec:one {#sec:two}\n\nSee @sec:one.\n"), {
+    text: ["One Two One Section", "Two One Two Section", "See One Two Section."],
+    warned: [["warning", 3, "sec:one"], ["warning", 5, "sec:two"]],
+  });
+  const thm = (id, title) => `::: theorem* {#thm:${id}} ${title}\nx\n:::\n\n`;
+  for (const set of [[], ["numbering.sections=true"]])
+    assert.deepEqual(show(thm("a", "A @thm:a"), set), { text: ["Theorem (A Theorem (A Theorem)). x"], warned: [["warning", 1, "thm:a"]] });
+  assert.deepEqual(show(thm("a", "A @thm:b") + thm("b", "B @thm:a")).text, ["Theorem (A Theorem (B Theorem (A Theorem))). x", "Theorem (B Theorem (A Theorem (B Theorem))). x"]);
+  assert.deepEqual(show("# T\n\n## One @thm:a {#sec:one}\n\n" + thm("a", "A @sec:one")).text, ["One Theorem (A One Theorem)", "Theorem (A One Theorem (A Section)). x"]);
+  // Titles that refer to others without a loop are drawn in full, as often as they are used.
+  assert.deepEqual(show("# T\n\n## One {#sec:one}\n\n## Two @sec:one {#sec:two}\n\nSee @sec:two and @sec:two.\n"), { text: ["One", "Two One", "See Two One and Two One."], warned: [] });
+});

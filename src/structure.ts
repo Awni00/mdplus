@@ -187,7 +187,7 @@ function numbering(state: any) {
     if (ids.has(id)) diag(ctx, "error", `duplicate label {#${id}}`, line(t));
     ids.add(id);
     const type = id.includes(":") ? id.slice(0, id.indexOf(":")) : "";
-    if (type && TYPES.includes(type)) ctx.labels.set(id, { id, type, name, num, ...extra });
+    if (type && TYPES.includes(type)) ctx.labels.set(id, { id, type, name, num, line: line(t), ...extra });
   };
 
   let near = 0;   // the line of the last token with one: a table cell's inline token has none
