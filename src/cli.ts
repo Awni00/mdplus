@@ -17,7 +17,8 @@ const HELP = `mdplus ${MDPLUS_VERSION}: Markdown with math, callouts, theorems, 
 usage:
   mdplus render <note.md> [-o out.html | -o -]   write one self-contained HTML file
   mdplus serve <note.md | folder> [--port N]      live preview in the browser, updates on save;
-                                                  select text there to comment (written to the note)
+                                                  select text there to comment (written to the note);
+                                                  a folder opens at the list of its notes
   mdplus check <files or folders...>              report errors; exit 1 if any; writes nothing
   mdplus comments <files or folders...>           list the comment threads with their lines
   mdplus config <note.md>                         show the settings for a note and their sources

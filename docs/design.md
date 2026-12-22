@@ -22,7 +22,7 @@ the rule mdplus follows instead:
 | Long Lua filter chain over Pandoc's tree, then HTML post-processing | Features are markdown-it plugins working on one token stream. |
 | Bootstrap SCSS compiled into CSS on every render | **No style compile:** plain prebuilt CSS; a theme is a CSS file or a set of CSS variables. |
 | Every page checked for code; Jupyter kernels; freeze/caching | **No code execution, ever.** Computation happens outside; pages display its results. |
-| Project scanning, navigation, search index, sitemap | Single documents. A site mode, if it comes, is incremental. |
+| Project scanning, navigation, search index, sitemap | Single documents. `render` never looks beyond its note; the notes of a folder are listed only when their list is opened (see Moving between notes). A site mode, if it comes, is incremental. |
 | Heavy output (Bootstrap, several JS bundles) | **Minimal output:** our CSS plus KaTeX's; scripts only for features a page uses. |
 | `.quarto/`, `_freeze/`, `*_files/`, `site_libs/` left in the project | **Writes only what is asked for** (see Requirements). |
 
@@ -51,8 +51,8 @@ Further rules:
 | | Contents |
 |---|---|
 | **v1** | GitHub Markdown; multi-file notes (includes); callouts (Obsidian syntax); math with LaTeX macros from `.sty` files; front-matter title block; ToC; section numbering; theorem-like blocks with labels and cross-references (`sec`, `thm`, `eq`, `fig`, ...); figures and tables with captions; citations from `.bib` (two styles); hover tips for references and citations; footnotes; comments and suggested edits (CriticMarkup); code highlighting; themes (light/dark toggle, print CSS); commands `render`, `serve`, `check`, `comments`, `config`; VS Code extension; an agent skill |
-| **Since v1** | Plugins that draw fenced blocks, with starter plugins for Graphviz, Mermaid and CSV tables; captions on any fenced block; command `plugin` |
-| **Possible later** | Interactive figures and simple built-in charts; data includes; a section file that names its note (`root:`), so its preview shows the whole note; wide and margin figures; tabsets; plugins for `:::` blocks (dot-tasks task `plugin-block-kinds`); pseudocode blocks; a multi-page site from a folder; wiki links and backlinks |
+| **Since v1** | Plugins that draw fenced blocks, with starter plugins for Graphviz, Mermaid and CSV tables; captions on any fenced block; command `plugin`; moving between notes in `serve` and the VS Code panel (a landing page for each folder, a breadcrumb, a "go to note" box) |
+| **Possible later** | Interactive figures and simple built-in charts; data includes; a section file that names its note (`root:`), so its preview shows the whole note; wide and margin figures; tabsets; plugins for `:::` blocks (dot-tasks task `plugin-block-kinds`); pseudocode blocks; a multi-page site written from a folder (browsing one is in); wiki links and backlinks |
 | **Non-goals** | Code execution; LaTeX, Word or PDF output (beyond printing the page); slides |
 
 ## Syntax
@@ -288,6 +288,57 @@ the note's source, after which the page updates like after any other save.
 - **Author.** The name on comments is the user name, or `serve --author <name>`.
 - **Cost.** The script and its styles are part of `serve` only; a rendered file carries neither.
 
+## Moving between notes
+
+`mdplus serve` and the VS Code panel show a folder as a page of its own, the landing page, and lead
+from one note to another. It is for browsing on this machine: nothing is written, `render` still
+reads one note, and its output has none of this. Decided in December 2026:
+
+- **The landing page** is the folder's introduction with a list of its notes below.
+  - The introduction is the folder's own `index.md`, else its `README.md` (`landing.intro`, an
+    ordered list of file names; capitals do not matter and `[]` means none). The first one found is
+    used and left out of the list; any other is an ordinary line there. A folder never borrows its
+    parent's.
+  - Its title is the page's title, or else the folder's name is. A long introduction is folded to
+    its first lines, with "Show all of README.md" below; its table of contents is not shown.
+  - Comments on the introduction are only counted here ("Open README.md · 3 comments"), and are read
+    and answered on the file's own page.
+- **The list** has one line per note, with its title, open comment threads and last edit, grouped by
+  the folders directly below. A folder with a single note is one line without a heading.
+  - A filter matches titles and paths. The order is by folder, by last edit or by open comments.
+    "Last edit" is the file's, not the `date` in the note.
+  - The page follows the folder live, and keeps the filter, the order and the place. Back finds them
+    as they were left; a link to the folder starts without a filter.
+- **In a note**, a breadcrumb above the title leads to the landing page of each folder above it, and
+  "Go to note" (the button, or `/`) opens a box to pick a note by title or path with the keyboard.
+  Notes of the same folder come first. There are no previous and next links, as notes have no reading
+  order, and no sidebar, which would take the comment cards' room.
+- **Which notes belong together.** `mdplus serve <folder>` stays inside that folder. A single
+  note, in `serve` or the panel, reaches its whole project, which is the folder its config
+  applies from, else the git root, else the note's own folder.
+  - The user config in `~/.config` does not make a project. When the project would be the home folder
+    or one above it, the note's own folder is used, and the home folder itself lists only the
+    notes directly in it, unless it is named to `serve`.
+  - Listed are all Markdown files, also those git ignores, except files that another note includes
+    and those in `node_modules` or in folders starting with a dot. `landing.include` adds
+    files from these folders, and has to name the folder (`.tasks/**/plan.md`; `*` and `**` alone do
+    not stand for a dot folder); `landing.exclude` takes files off the list. A note in a dot
+    folder that is not included has that folder as its project.
+- **The settings** `landing.*` belong in a config or a scope. In front matter they get a warning,
+  since they are about a folder and not a note. `intro` is read for each folder, as for a file
+  directly in it, `include` and `exclude` once, for the top folder of the list.
+- **Cost.** The list is made when a landing page or the box is first opened, never for a note alone,
+  by rendering each note without its page (`src/notes.ts`). It is kept in memory, and only notes
+  that changed, or whose files did, are rendered again. The 40 notes of a real project take about
+  70 ms in a warm process and under a second in a new one; a test holds the list to about what
+  rendering its notes takes.
+- **`serve`'s addresses** are paths from the project, whatever was named, so `serve notes` opens at
+  `/notes/` and a link with `../` works from a single note. A link that leaves a named folder
+  gets a page saying to serve the project instead. Outside the named folder (for a note, its own),
+  only notes the list can reach and the files that shown pages use are sent, and only
+  requests to a local host name are answered, so that another web site cannot read notes through
+  a name that points here.
+
 ## Math and macros
 
 - KaTeX, rendered at build time (no client-side math rendering).
@@ -307,7 +358,7 @@ the note's source, after which the page updates like after any other save.
 | Command | Does |
 |---|---|
 | `mdplus render <note.md> [-o out.html]` | Writes one self-contained HTML file. |
-| `mdplus serve <note.md or folder>` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. Comments can be added, answered and resolved on the page (see Comments from the page). |
+| `mdplus serve <note.md or folder>` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. Comments can be added, answered and resolved on the page (see Comments from the page). A folder opens at its landing page, and a note leads to the others of its project (see Moving between notes). |
 | `mdplus check <files...>` | Reports KaTeX errors, unknown macros, broken images, undefined references and citations; nonzero exit on errors. Writes nothing. A note is checked with its included files (`check note.md` checks them all, each problem at its own file and line); a file that another file of the same run includes is checked only as part of it, so `check folder/` does not check sections alone. |
 | `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment, at the file the thread is in. For agents and for a quick review; includes comments the settings hide. Writes nothing. Included files are listed as for `check`. |
 | `mdplus vscode [--editor <command>]` | Installs or updates the VS Code extension from the `.vsix` shipped in the package, by running the editor's own command (`code --install-extension`). The CLI never prompts for this. |
@@ -329,7 +380,7 @@ the note's source, after which the page updates like after any other save.
 - **Precedence (lowest first):** built-in defaults, config, matching scopes in order,
   front matter, command-line flags.
 - **Merging:** settings with named entries (`macros.define`, `callouts`, `theme`, `plugins`) merge
-  key by key; lists (`macros.sty`) replace.
+  key by key; lists (`macros.sty`, `landing.intro`) replace.
 - **Not included:** `extends:` between configs (scopes cover the need).
 
 Example:
@@ -349,6 +400,10 @@ numbering: { sections: true, theorems: shared }
 toc: true
 proofs: { fold: closed }          # unmarked proofs fold, closed; none (default) | open | closed
 plugins: { mermaid: false }       # installed plugins are on; this one is off here
+landing:                          # a folder's page in serve and the VS Code panel
+  intro: [index.md, README.md]    # the file above the list; the first one found (this is the default)
+  include: ['.tasks/**/plan.md']  # notes in a dot folder to list as well
+  exclude: [notes/old]            # files or folders to leave out
 
 scopes:
   - paths: ['plans/**']
@@ -442,6 +497,8 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
   - Keeps VS Code's scroll sync, double-click to source, and updates as you type.
   - Includes are not spliced in (VS Code builds that page from one document): an include line
     shows as a plain link to the file.
+  - No landing pages, breadcrumb or "Go to note" box (a decided difference): VS Code follows links
+    between notes there itself.
   - Plugins are loaded when the extension starts, and the preview refreshes once they are in.
     Plugins that draw at render time draw here; browser plugins' blocks are left to VS Code
     (its own Mermaid draws ```` ```mermaid ````).
@@ -452,7 +509,21 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
     change. Config, macro, bibliography and theme files are watched too.
   - **Comments** as on the serve page (same script, with messages in place of requests): an
     edit is refused unless the document is the text the page shows, and is applied through
-    the editor, so it can be undone and the file is written only when you save.
+    the editor, so it can be undone and the file is written only when you save. In a file that no
+    editor shows, which is common once notes open from the list, it is written to the file at
+    once, as by `serve`, and VS Code cannot undo it. (Through the editor it would open an unsaved
+    tab, and saving that fails when VS Code's copy of the file is out of date.)
+  - **Moving between notes** as on the serve page, with the same landing pages, breadcrumb and
+    "Go to note" box. "mdplus: Open notes" opens the landing page of the active note's folder, else
+    of the project; a folder's menu in the Explorer has it too. Decided for
+    what a browser does in its own way:
+    - A link to a note or a folder opens in the same panel, at its label, and links to other files
+      open in VS Code. Cmd+click (Ctrl+click) opens a new panel, and a page that
+      has a panel already is brought to the front in it.
+    - A Back button in the panel's title bar ("mdplus: Back (preview)") returns to the page before, where it
+      was left.
+    - The text editor does not move along. A double click opens the source of the note shown, and
+      a note that no editor shows follows its file on disk.
   - **Scroll sync** through the source lines on text blocks (`data-l`): the editor's first
     line goes to the top of the page and back, with positions between two marked blocks
     interpolated (code, tables, display math); a double click on the page shows that line in
@@ -471,7 +542,10 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
     own HTML; images load through the webview from the note's folder and the workspace.
   - **As an editor.** The same page is registered as a custom editor for `*.md` ("mdplus
     Preview", an option, not the default), so it is listed under "Reopen Editor With..." and
-    can be made the default; it then takes the text editor's place in the tab.
+    can be made the default; it then takes the text editor's place in the tab. VS Code ties such
+    an editor to its file, so there (a decided difference) a link to another note opens that note
+    as an editor of its own in the same column, a folder opens in a separate panel, and there is
+    no Back.
 
 ## Architecture and packaging
 

@@ -29,6 +29,7 @@ description: Write Markdown notes, plans and reports with math (project LaTeX ma
 mdplus check note.md               # KaTeX errors, unknown macros, missing images, undefined refs/citations; exit 1 on errors
 mdplus render note.md -o out.html  # one self-contained page (default: note.html next to the note)
 mdplus serve note.md               # live preview, updates in place on save; prints the URL; the user can comment on the page
+mdplus serve notes/                # the folder's landing page: its index.md or README.md, then a list of all its notes
 mdplus comments note.md            # comment threads and suggestions with their source lines (files or folders)
 mdplus config note.md              # settings that apply and where each comes from
 mdplus plugin list                 # installed plugins and the fence languages they draw
@@ -50,6 +51,7 @@ tooltips: { figures: false }     # hover tips; on: citations, theorems, equation
 callouts: { decision: { color: '#2b7a4b', icon: check } }
 comments: show                    # hide: a clean page, highlighted text kept (one-off: --set comments=hide)
 proofs: { fold: none }            # open | closed: unmarked proofs fold; ::: proof+ / proof- set it per proof
+landing: { intro: [index.md, README.md], include: ['.tasks/**/plan.md'], exclude: [notes/old] }  # a folder's page in serve and VS Code; config only, not front matter
 scopes: [{ paths: ['.tasks/**'], toc: false }]
 ```
 
@@ -57,7 +59,8 @@ scopes: [{ paths: ['.tasks/**'], toc: false }]
 
 1. Write the note. A note outside the project (e.g. in a scratchpad) does not find the project config: pass `--config <repo>/.mdplus/config.yaml` to every command.
 2. Run `mdplus check`; fix every error (report warnings you cannot fix).
-3. Show it in the Desktop side pane, live by default: run `mdplus serve note.md` in the background and open the printed URL in the browser pane (`preview_start` with `url`), so the user can comment and edits appear in place.
+3. Show it in the Desktop side pane, live by default: run `mdplus serve note.md` in the background and open the printed URL in the browser pane (`preview_start` with `url`), so the user can comment and edits appear in place. For several notes, serve their folder.
+   Link related notes with plain Markdown links (`[the lemma](bounds.md#lem:union-sum)`); they open at the label.
    Use a static render (`mdplus render note.md -o <scratchpad>/note.html`, sent with `SendUserFile`, `display: "render"`) only when the user asks for a file, or when the page must be viewed away from this machine (e.g. over Remote Control).
 4. Never write the HTML into the user's project unless asked.
 

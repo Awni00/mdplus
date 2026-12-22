@@ -90,6 +90,7 @@ ln -s "$PWD/skill/mdplus" ~/.claude/skills/mdplus
 ```bash
 mdplus render note.md      # → note.html, one self-contained file
 mdplus serve note.md       # live preview; updates in place on save; select text to comment
+mdplus serve notes/        # the folder's README and a list of its notes; move between them
 mdplus check notes/        # errors with file:line; exit 1 if any; writes nothing
 mdplus comments note.md    # the comment threads, with their lines
 mdplus config note.md      # the settings that apply and where each comes from
