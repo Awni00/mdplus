@@ -14,8 +14,8 @@ VS Code's, not those of the page `mdplus render` writes. Its text is 17px at VS 
 ## The mdplus preview panel
 
 **mdplus: Open preview to the side** (the book button in a Markdown editor's title bar, or
-`Cmd+Alt+V` / `Ctrl+Alt+V`) opens a panel with exactly the page `mdplus render` writes: title block, ToC sidebar, and comment
-cards in the margin when the panel is wide enough.
+`Cmd+Alt+V` / `Ctrl+Alt+V`) opens a panel with the page `mdplus render` writes (title block, ToC sidebar, and comment
+cards in the margin when the panel is wide enough), and with links to the other notes above the title.
 
 - It shows the document as it stands in the editor, saved or not, and updates as you type,
   and when the config, a macro file, the bibliography or a theme stylesheet changes.
@@ -40,7 +40,7 @@ to open the text beside it.
 Moving between notes:
 
 - **mdplus: Open notes** (also in the menu of a folder in the Explorer) shows a folder's landing
-  page: its `index.md` or `README.md`, and a list of its notes that you can filter and sort. It
+  page, with its `index.md` or `README.md` and a list of its notes that you can filter and sort. It
   opens the active note's folder, else the project's.
 - In a note, the folders above the title lead to their landing pages, and **Go to note** (or `/`
   while the page has the focus) opens a box to pick another note by title or path.

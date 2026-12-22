@@ -37,7 +37,7 @@ Further rules:
 - **Nothing extra written to the project:**
   - `render` writes exactly one file (default `<note>.html` next to the source, or `-o`),
     with CSS, KaTeX fonts and images packed in;
-  - `check`, `comments`, `config` and the VS Code extension write nothing; `serve` writes
+  - `check`, `comments` and `config` write nothing; `serve` and the VS Code extension write
     nothing either, except to the note itself (or the included file the text comes from)
     when a comment is made on the page;
   - installing writes nothing to projects (one global install; no `node_modules/` or
@@ -291,7 +291,7 @@ the note's source, after which the page updates like after any other save.
 ## Moving between notes
 
 `mdplus serve` and the VS Code panel show a folder as a page of its own, the landing page, and lead
-from one note to another. It is for browsing on this machine: nothing is written, `render` still
+from one note to another. It is for browsing on this machine. No file is written for it, `render` still
 reads one note, and its output has none of this. Decided in December 2026:
 
 - **The landing page** is the folder's introduction with a list of its notes below.
@@ -313,8 +313,8 @@ reads one note, and its output has none of this. Decided in December 2026:
   "Go to note" (the button, or `/`) opens a box to pick a note by title or path with the keyboard.
   Notes of the same folder come first. There are no previous and next links, as notes have no reading
   order, and no sidebar, which would take the comment cards' room.
-- **Which notes belong together.** `mdplus serve <folder>` stays inside that folder. A single
-  note, in `serve` or the panel, reaches its whole project, which is the folder its config
+- **Which notes belong together.** `mdplus serve <folder>` stays inside that folder. `serve`
+  on a single note, and the panel always, reach the whole project, which is the folder the config
   applies from, else the git root, else the note's own folder.
   - The user config in `~/.config` does not make a project. When the project would be the home folder
     or one above it, the note's own folder is used, and the home folder itself lists only the
@@ -502,8 +502,8 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
   - Plugins are loaded when the extension starts, and the preview refreshes once they are in.
     Plugins that draw at render time draw here; browser plugins' blocks are left to VS Code
     (its own Mermaid draws ```` ```mermaid ````).
-- **Own preview panel** ("mdplus: Open preview to the side"): a webview with exactly the page
-  `render` writes, for the document as it stands in the editor, unsaved changes included.
+- **Own preview panel** ("mdplus: Open preview to the side"): a webview with the page `render`
+  writes, plus the breadcrumb and the "Go to note" box, for the document as it stands in the editor, unsaved changes included.
   - **Updates** as on the serve page: each change is rendered again (debounced by 50 ms) and
     the page swaps its content in place; the whole page loads again only when its stylesheets
     change. Config, macro, bibliography and theme files are watched too.
