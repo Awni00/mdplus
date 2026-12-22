@@ -207,7 +207,7 @@ function numbering(state: any) {
       if (lvl <= 2) {
         counts[lvl]++;
         for (let l = lvl + 1; l < 3; l++) counts[l] = 0;
-        if (lvl === 0) counters.clear();
+        if (lvl === 0 && sections) counters.clear();   // Theorem 2.1 starts over; without section numbers, 1, 2, 3 … runs on
         if (sections) num = counts.slice(0, lvl + 1).join(".");
       }
       if (!id) { id = slug(plain(inline)); for (let k = 2; ids.has(id); k++) id = `${slug(plain(inline))}-${k}`; }

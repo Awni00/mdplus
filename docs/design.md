@@ -78,7 +78,8 @@ Plain GitHub Markdown stays valid. Additions:
   :::
   ```
   Kinds: theorem, proposition, lemma, corollary, claim, conjecture, definition, example,
-  remark, exercise (numbered, shared counter by default), plus proof and unnumbered kinds
+  remark, exercise (numbered, shared counter by default; from 1 in each section when sections are
+  numbered, else through the whole note), plus proof and unnumbered kinds
   (intuition, note). Starred kinds are unnumbered.
 - **Folding proofs:** `::: proof-` starts closed and `::: proof+` open, as `-`/`+` do for
   callouts; `proofs: { fold: none | open | closed }` sets it for unmarked proofs (default
