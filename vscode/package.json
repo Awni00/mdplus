@@ -49,6 +49,17 @@
         "icon": "$(book)"
       },
       {
+        "command": "mdplus.openNotes",
+        "title": "Open notes",
+        "category": "mdplus"
+      },
+      {
+        "command": "mdplus.back",
+        "title": "Back (preview)",
+        "category": "mdplus",
+        "icon": "$(arrow-left)"
+      },
+      {
         "command": "mdplus.zoomIn",
         "title": "Zoom in (preview)",
         "category": "mdplus"
@@ -146,9 +157,25 @@
           "command": "mdplus.openPreview",
           "when": "editorLangId == markdown && !notebookEditorFocused",
           "group": "navigation"
+        },
+        {
+          "command": "mdplus.back",
+          "when": "activeWebviewPanelId == 'mdplus.preview' && mdplus.canGoBack",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "mdplus.openNotes",
+          "when": "explorerResourceIsFolder && resourceScheme == file",
+          "group": "navigation@30"
         }
       ],
       "commandPalette": [
+        {
+          "command": "mdplus.back",
+          "when": "activeWebviewPanelId == 'mdplus.preview' && mdplus.canGoBack"
+        },
         {
           "command": "mdplus.addComment",
           "when": "editorLangId == markdown"

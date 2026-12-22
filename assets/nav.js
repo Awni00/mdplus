@@ -14,11 +14,12 @@
   if (list) {
     try { state = Object.assign(state, JSON.parse(sessionStorage.getItem(name))); } catch (e) { /* no storage */ }
     // Back (or a reload) finds the list as it was left; a link to the folder finds all its notes.
-    var nav = performance.getEntriesByType("navigation")[0];
-    if (!(window.__mdplusBack || (!window.__mdplusNotes && nav && nav.type !== "navigate"))) state.q = "";
+    // The VS Code panel says which it is in __mdplusCame.
+    var nav = performance.getEntriesByType("navigation")[0], came = window.__mdplusCame || (nav && nav.type);
+    if (!/^(back|reload)/.test(came)) state.q = "";
     apply();
     // A page that needs new styles is loaded again, also while the filter is being typed in.
-    if (state.typing && nav && nav.type === "reload") refocus();
+    if (state.typing && came === "reload") refocus();
     delete state.typing;
     addEventListener("pagehide", function () { if (typing) save({ typing: true }); });
     addEventListener("resize", fold);

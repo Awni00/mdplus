@@ -3,8 +3,10 @@
 // messages (comments.js sends through __mdplusEdit.send); the editor and the page follow each
 // other's scroll position through the source lines on text blocks (data-l).
 (function () {
-  var vs = acquireVsCodeApi(), E = window.__mdplusEdit, waiting = {}, id = 0, mute = 0, sent = -1, tick = 0;
-  var post = function (m) { vs.postMessage(m); };
+  var vs = acquireVsCodeApi(), E = window.__mdplusEdit || {}, P = window.__mdplusPage, asked, waiting = {}, id = 0, mute = 0, sent = -1, tick = 0;
+  var post = function (m) { m.page = P.id; m.y = scrollY; vs.postMessage(m); };
+  // The "go to note" box (nav.js) gets its list from the extension.
+  window.__mdplusNotes = function (done) { asked = done; post({ type: "notes" }); };
   E.send = function (body, done) { waiting[++id] = done; post({ type: "edit", id: id, edit: body }); };
 
   // Light or dark. The extension sets where the page starts (on <html>, and __mdplusTheme): with
@@ -102,6 +104,11 @@
     } else if (m.type === "reveal") {               // the cursor moved: bring its line into view
       var at = convert(m.line, 0);
       if (at < scrollY || at > scrollY + innerHeight - 40) scrollToY(at - innerHeight / 3);
+    } else if (m.type === "jump") {                 // a link to a label on this page
+      jump(m.hash);
+    } else if (m.type === "notes") {
+      if (asked) asked(m.list);
+      asked = null;
     } else if (m.type === "zoom") {                 // a command, or the setting (from any preview)
       setZoom(m.zoom);
     } else if (m.type === "theme") {                // a new setting: the page starts over from it
@@ -116,7 +123,8 @@
     if (tick) return;
     tick = setTimeout(function () {
       tick = 0;
-      vs.setState({ y: scrollY });
+      vs.setState({ page: P.id, y: scrollY });
+      post({ type: "at" });          // for Back
       var line = Math.floor(convert(scrollY, 1));
       if (Date.now() < mute || line === sent) return;
       sent = line;
@@ -137,15 +145,25 @@
     post({ type: "reveal", line: line });
   });
 
-  // VS Code handles links within the page and to the web; links to local files go to the extension.
+  // VS Code handles links within the page and to the web; links to local files go to the extension,
+  // which opens a note in this panel, or in a new one with Cmd or Ctrl.
   addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest("a[href]"), href = a && a.getAttribute("href");
     if (!href || /^(#|[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return;
     e.preventDefault();
-    post({ type: "open", href: href });
+    post({ type: "open", href: href, side: e.metaKey || e.ctrlKey });
   });
 
-  var state = vs.getState();
-  if (state && state.y) scrollToY(state.y);
-  else post({ type: "ready" });
+  // Where the page starts: this same page loaded anew (a new stylesheet) where it was; a page gone
+  // back to where it was left; one opened by a link at its label, or else as the editor stands.
+  // Again once it has loaded, since fonts and images move the text. __mdplusCame is for nav.js.
+  function jump(id) { var b = id && document.getElementById(id); if (b) { mute = Date.now() + 200; b.scrollIntoView({ behavior: "instant" }); } }
+  var state = vs.getState(), again = state && state.page === P.id;
+  var y = again ? state.y : P.y;
+  window.__mdplusCame = again ? "reload" : P.y === undefined ? "link" : "back";
+  function place() { if (y) scrollToY(y); else if (!again) jump(P.hash); }
+  place();
+  addEventListener("load", place);
+  if (!again) vs.setState({ page: P.id, y: scrollY });
+  if (!y && !P.hash && P.y === undefined) post({ type: "ready" });
 })();
