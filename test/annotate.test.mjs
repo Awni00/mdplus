@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { applyEdit, render } from "../dist/index.js";
+import { applyEdit, render, rootOf } from "../dist/index.js";
 
 const threadsOf = (src) => render(src, "", {}).threads;
 const add = (src, l, pieces, text = "Why?", frac = 0) => applyEdit(src, [], { op: "add", l, pieces, frac, text }, "awni");
@@ -327,6 +327,26 @@ test("comments: a highlight and both copies of its card share the thread's numbe
   }
   assert.match(html, /\.cm-hot/, "the hover script");
   assert.doesNotMatch(render("No comments.\n", "", {}).html, /cm-hot/, "only on pages with threads");
+});
+
+test("comments: a thread in a callout's title has its cards outside the callout, a number and its line", () => {
+  // Inside the title, a flex box and in a folding callout the <summary>, a card would stretch the
+  // callout, sit beside the title's text and toggle the callout when clicked.
+  for (const fold of ["", "-", "+"]) {
+    const src = `Before.\n\n> [!note]${fold} {==Title==}{>>@a: one<<}{>>@b: two<<}\n> Body {==text==}{>>@a: three<<}.\n\nAfter.\n`;
+    const { html, threads } = render(src, "", {});
+    const title = /class="callout-title">(.*?)<\/(?:summary|div)>/s.exec(html)[1];
+    assert.match(title, /<mark class="cm" data-a="\d" data-t="0">Title<\/mark>/);
+    assert.doesNotMatch(title, /cm-thread/);
+    assert.match(html, /<div class="cm-anchor"><span class="cm-thread" data-a="\d" data-t="0">.*?<\/span><\/div>\n<(details|div) class="callout /, "the margin card, in an anchor just before the callout");
+    // The copy for narrow pages: after a callout that folds, which would hide it; else after the title.
+    assert.match(html, fold ? /<\/div><\/details>\n<div class="cm-below"><span class="cm-thread" data-a="\d" data-t="0">/ : /<\/span><\/div><div class="cm-below"><span class="cm-thread" data-a="\d" data-t="0">.*?<\/div>\n<div class="callout-body">/);
+    assert.deepEqual(threads.map((t) => [t.line, t.anchor]), [[3, "Title"], [4, "text"]]);
+    // So the page can edit both.
+    assert.equal(applyEdit(src, threads, { op: "resolve", thread: 0 }, "x").src, src.replace("{==Title==}{>>@a: one<<}{>>@b: two<<}", "Title"));
+    assert.equal(applyEdit(src, threads, { op: "resolve", thread: 1 }, "x").src, src.replace("{==text==}{>>@a: three<<}", "text"));
+    assert.doesNotMatch(rootOf(render(src, "", { set: ["comments=hide"] }).html), /class="cm|three|\bone\b/);
+  }
 });
 
 test("comments: a display or ::: block lists the numbers of its threads, for the hover link", () => {

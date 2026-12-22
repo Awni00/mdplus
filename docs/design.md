@@ -151,6 +151,10 @@ Plain GitHub Markdown stays valid. Additions:
     table's before the table (its caption is on top); on narrow pages the card goes after it.
     Threads at the end of a caption line follow a highlight's comment only as its replies, so
     `: Results {==here==}{>>...<<}` stays a comment in the caption.
+  - **In a callout's title.** The highlight stays in the title, and the card floats from an anchor
+    just before the callout, level with the title. Inside the title it would stretch the callout (a
+    flex box grows to hold a float), and a click on it would toggle a callout that folds. On narrow
+    pages the card goes after the title, or after the whole callout when it folds.
   - Each author gets one of five colours, chosen from the name.
   - `comments: hide` (a setting like any other, e.g. `--set comments=hide`) renders a clean
     page for sharing: the comments are dropped and the highlighted text stays.

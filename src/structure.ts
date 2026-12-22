@@ -41,6 +41,9 @@ function callouts(state: any) {
     if (!CALLOUTS[type] && !conf && ctx) diag(ctx, "warning", `unknown callout type "${type}" (define it under callouts: in the config)`, (tokens[i].map?.[0] ?? 0) + 1);
     const meta = { type, fold: m[2], title: m[3].trim() || conf?.title || cap(type) };
     inline.content = inline.content.slice(m[0].length);
+    // What is left of the paragraph starts on the next line.
+    const map: [number, number] | null = inline.map;
+    if (map) tokens[i + 1].map = inline.map = [map[0] + 1, map[1]];
     let depth = 0, j = i;
     for (; j < tokens.length; j++) {
       if (tokens[j].type === "blockquote_open") depth++;
@@ -49,6 +52,12 @@ function callouts(state: any) {
     tokens[i].type = "callout_open"; tokens[i].meta = meta;
     tokens[j].type = "callout_close"; tokens[j].meta = meta;
     if (!inline.content.trim()) tokens.splice(i + 1, 3);
+    // The title is an inline token like any other, on the callout's first line, so the rules that
+    // follow (comments, references, citations) see it.
+    const token = (type: string, nesting: 0 | 1 | -1, o: any) => Object.assign(new state.Token(type, "", nesting), { block: true, level: tokens[i].level + 1, meta }, o);
+    tokens.splice(i + 1, 0, token("callout_title_open", 1, {}),
+      token("inline", 0, { content: meta.title, map: map && [map[0], map[0] + 1], children: [], level: tokens[i].level + 2, meta: null }),
+      token("callout_title_close", -1, {}), token("callout_body_open", 1, {}));
   }
 }
 
@@ -368,12 +377,15 @@ export function structurePlugin(md: MarkdownIt) {
   r.callout_open = (tokens, idx, _o, env) => {
     const m = tokens[idx].meta, ctx = ctxOf(env), conf = ctx?.settings.callouts[m.type];
     const style = conf?.color ? ` style="--callout: ${esc(conf.color)}"` : "";
-    const head = `${iconSvg(conf?.icon ?? CALLOUTS[m.type], ctx)}<span>${renderInline(md, m.title, { mdplus: env?.mdplus })}</span>`;
     const cls = `callout callout-${esc(m.type)}`;
-    return m.fold
-      ? `<details class="${cls}"${style}${m.fold === "+" ? " open" : ""}><summary class="callout-title">${head}</summary><div class="callout-body">\n`
-      : `<div class="${cls}"${style}><div class="callout-title">${head}</div><div class="callout-body">\n`;
+    return m.fold ? `<details class="${cls}"${style}${m.fold === "+" ? " open" : ""}>` : `<div class="${cls}"${style}>`;
   };
+  r.callout_title_open = (tokens, idx, _o, env) => {
+    const m = tokens[idx].meta, ctx = ctxOf(env);
+    return `<${m.fold ? "summary" : "div"} class="callout-title">${iconSvg(ctx?.settings.callouts[m.type]?.icon ?? CALLOUTS[m.type], ctx)}<span>`;
+  };
+  r.callout_title_close = (tokens, idx) => `</span></${tokens[idx].meta.fold ? "summary" : "div"}>`;
+  r.callout_body_open = () => `<div class="callout-body">\n`;
   r.callout_close = (tokens, idx) => (tokens[idx].meta.fold ? "</div></details>\n" : "</div></div>\n");
   // cm-on: the figure or table has threads on it as a whole; data-lb: the source lines to add one to
   // (serve, VS Code panel), the image line or the caption line (comments.ts).

@@ -105,13 +105,17 @@ export function onlyThreads(kids: any[]): boolean {
   return threads > 0;
 }
 
-/** The anchor that holds a block's threads: an empty div whose cards float into the margin. */
-function anchorTokens(state: any, inline: any, block: any): any[] {
+/** An anchor: an empty div just before a block, whose cards float into the margin. */
+function anchor(state: any, inline: any, level: number): any[] {
   const open = new state.Token("mdplus_cm_anchor_open", "div", 1), close = new state.Token("mdplus_cm_anchor_close", "div", -1);
-  open.block = close.block = true; open.level = close.level = block.level;
-  inline.level = block.level + 1; inline.meta = { blockThread: true, block };
-  block.attrJoin("class", "cm-on");
+  open.block = close.block = true; open.level = close.level = level; inline.level = level + 1;
   return [open, inline, close];
+}
+/** The anchor that holds the threads on a whole block, which is marked for its highlight. */
+function anchorTokens(state: any, inline: any, block: any): any[] {
+  inline.meta = { blockThread: true, block };
+  block.attrJoin("class", "cm-on");
+  return anchor(state, inline, block.level);
 }
 
 // Before inline parsing: a block with threads gets, just before it, an anchor holding them as an
@@ -151,6 +155,37 @@ function figureThreads(state: any) {
     delete t.meta.threadKids;
     tokens.splice(i + 2, 0, ...anchorTokens(state, inline, t));
   }
+}
+
+// After inline parsing: the threads in a callout's title move into an anchor just before the callout;
+// their marks stay in the title. The title is a flex box, which would grow to hold a card floated
+// inside it, and in a callout that folds it is the <summary>, where a click on a card would toggle it.
+function calloutThreads(state: any) {
+  const tokens: any[] = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "callout_open") continue;
+    const title = tokens[i + 2], cards: any[] = [], rest: any[] = [];
+    let on = false;
+    for (const c of title.children ?? []) {
+      if (c.type === "mdplus_cm_thread_open") on = true;
+      (on ? cards : rest).push(c);
+      if (c.type === "mdplus_cm_thread_close") on = false;
+    }
+    if (!cards.length) continue;
+    title.children = rest;
+    const inline = new state.Token("inline", "", 0);
+    Object.assign(inline, { content: title.content, map: title.map, children: cards });
+    tokens.splice(i, 0, ...anchor(state, inline, tokens[i].level));
+    inline.meta = { callout: tokens[i + 3] };
+    i += 3;
+  }
+}
+
+/** Where the copy of a callout title's threads goes for narrow pages: after the title, or after the
+ *  whole callout when it folds (closed, it would hide them). */
+function belowCallout(tokens: any[], callout: any): number {
+  const at = tokens.indexOf(callout);
+  return callout.meta.fold ? tokens.findIndex((t, k) => k > at && t.type === "callout_close" && t.meta === callout.meta) : at + 3;
 }
 
 /** Where a block thread's copy goes for narrow pages: after the display; after a block's head
@@ -263,6 +298,7 @@ function below(state: any) {
   if (state.inlineMode) return;
   const tokens: any[] = state.tokens, ctx: Ctx | undefined = state.env?.mdplus;
   figureThreads(state);
+  calloutThreads(state);
   for (let i = tokens.length - 1; i >= 0; i--) {
     let kids: any[] | null = tokens[i].type === "inline" ? tokens[i].children : null;
     if (!kids?.some((c) => c.type === "mdplus_cm_thread_open")) continue;
@@ -282,7 +318,7 @@ function below(state: any) {
       if (on) copy.push(kids![k]);
       if (kids![k].type === "mdplus_cm_thread_close") on = false;
     }
-    let j = onBlock >= 0 ? belowBlock(tokens, onBlock) : Math.min(i + 1, tokens.length - 1);
+    let j = onBlock >= 0 ? belowBlock(tokens, onBlock) : tokens[i].meta?.callout ? belowCallout(tokens, tokens[i].meta.callout) : Math.min(i + 1, tokens.length - 1);
     const cell = onBlock < 0 && /^t[dh]_close$/.test(tokens[j].type);
     if (cell) while (j < tokens.length - 1 && tokens[j].type !== "table_close") j++;
     const t = new state.Token("mdplus_cm_below", "div", 0);

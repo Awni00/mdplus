@@ -92,6 +92,13 @@ td .cm-thread, th .cm-thread { display: none; }
 .env.cm-on > :is(p, summary):first-child > .env-head:hover, .cm-anchor:has(.cm-thread:hover) + .env.cm-on > :is(p, summary):first-child > .env-head,
 .env.cm-on:has(.cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head, .env.cm-on:has(+ .cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head { background: var(--cm-hl-on); }
 .cm-anchor:has(+ .math-display.cm-on:hover) > .cm-thread, .cm-anchor:has(+ .env.cm-on > :is(p, summary):first-child > .env-head:hover) > .cm-thread { box-shadow: var(--cm-shadow-on); }
+/* Threads in a callout's title: the anchor has the callout's top margin, the card its padding, so the
+   card is level with the title. */
+.cm-anchor:has(+ .callout) { margin-top: 1.2rem; }
+.cm-anchor:has(+ .callout) > .cm-thread { margin-top: 0.55rem; }
+/* Before a callout that comes first, the anchor is the first child: both take that place's margin. */
+:is(main, .env) > .cm-anchor:first-child:has(+ .callout), :is(main, .env) > .cm-anchor:first-child + .callout { margin-top: 0; }
+.callout-body > .cm-anchor:first-child:has(+ .callout), .callout-body > .cm-anchor:first-child + .callout { margin-top: 0.35rem; }
 /* A figure or table is highlighted by its label. A figure's anchor sits between the image and the
    caption, a table's before the table, whose caption is on top: the card is level with the label. */
 figure > .cm-anchor > .cm-thread { margin-top: 0.45rem; }
