@@ -4,7 +4,7 @@
 import type MarkdownIt from "markdown-it";
 import { formatEntry, shortAuthors, year } from "./bib.js";
 import { renderMath } from "./math.js";
-import { TYPES } from "./structure.js";
+import { TYPES, renderLinkText } from "./structure.js";
 import { type Ctx, type Label, type TipKind, diag, esc, renderInline } from "./types.js";
 
 interface Item { key: string; suppress: boolean; prefix: string; locator: string }
@@ -101,8 +101,8 @@ function renderRefs(md: MarkdownIt, ctx: Ctx, items: Item[], env: any): string {
     if (!first.num) {
       // Unnumbered target: a section by its title, a block by its name and title.
       const text = first.type === "sec" && (first as any).titleToken
-        ? md.renderer.renderInline((first as any).titleToken.children, md.options, env)
-        : `${first.name}${first.title ? ` (${renderInline(md, first.title, { mdplus: env?.mdplus })})` : ""}`;
+        ? renderLinkText(md, (first as any).titleToken.children, env)
+        : `${first.name}${first.title ? ` (${renderLinkText(md, md.parseInline(first.title, { mdplus: env?.mdplus })[0]?.children ?? [], { mdplus: env?.mdplus })})` : ""}`;
       return link(first, text);
     }
     if (g.length === 1) return link(first, `${first.name} ${fmt(first)}`);

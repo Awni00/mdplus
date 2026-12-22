@@ -147,16 +147,32 @@ function figuresAndTasks(state: any) {
 
 // ---------- numbering ----------
 
-/** A heading's text for its id: as written, without comments or a suggestion's new text (the text
- *  `comments: hide` shows), so an id does not change with a comment. */
-function plain(inline: any): string {
-  let out = "", skip = 0;
-  for (const c of inline?.children ?? []) {
+/** Inline tokens as the text was written: without comments and their marks, and with a suggestion's
+ *  old text (what `comments: hide` shows). A new list; the tokens themselves are shared. */
+function asWritten(kids: any[]): any[] {
+  let skip = 0;
+  return kids.filter((c) => {
     if (/^mdplus_cm_(thread|ins)_open$/.test(c.type)) skip++;
     else if (/^mdplus_cm_(thread|ins)_close$/.test(c.type)) skip--;
-    else if (!skip) out += c.type === "text" || c.type === "code_inline" || c.type.startsWith("mdplus_math") ? c.content : c.children ? plain(c) : "";
-  }
-  return out;
+    else return !skip && !c.type.startsWith("mdplus_cm_");
+    return false;
+  });
+}
+
+/** The text of inline tokens as written: for a heading's id, which then does not change with a
+ *  comment, and for the page's <title>. */
+export function plain(kids: any[]): string {
+  return asWritten(kids).map((c) => (c.type === "text" || c.type === "code_inline" || c.type.startsWith("mdplus_math") ? c.content : c.children ? plain(c.children) : "")).join("");
+}
+
+/** A heading or title repeated as the text of a link (a contents entry, a reference to an unnumbered
+ *  section or block): as written, and without links of its own, as HTML allows none inside a link.
+ *  Their text stays; a footnote's mark goes, and so does a space left at the end by a comment. */
+export function renderLinkText(md: MarkdownIt, kids: any[], env: any): string {
+  // Links go before rendering, which in an included file rewrites a link's path, once; the anchors
+  // left are those of references, citations and raw HTML.
+  const out = asWritten(kids).filter((c) => !/^(link_open|link_close|footnote_ref)$/.test(c.type));
+  return md.renderer.renderInline(out, md.options, env).replace(/<\/?a(?=[\s>])(?:"[^"]*"|'[^']*'|[^"'>])*>/gi, "").trim();
 }
 const slug = (s: string) => s.toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-") || "section";
 
@@ -210,7 +226,7 @@ function numbering(state: any) {
         if (lvl === 0 && sections) counters.clear();   // Theorem 2.1 starts over; without section numbers, 1, 2, 3 … runs on
         if (sections) num = counts.slice(0, lvl + 1).join(".");
       }
-      if (!id) { id = slug(plain(inline)); for (let k = 2; ids.has(id); k++) id = `${slug(plain(inline))}-${k}`; }
+      if (!id) { id = slug(plain(inline.children ?? [])); for (let k = 2; ids.has(id); k++) id = `${slug(plain(inline.children ?? []))}-${k}`; }
       t.attrSet("id", id);
       t.meta = { num, id };
       register(id, "Section", num, t, { titleToken: inline });
