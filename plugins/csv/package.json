@@ -1,9 +1,10 @@
 {
-  "name": "@mdplus/plugin-csv",
+  "name": "@awni/mdplus-plugin-csv",
   "version": "0.1.0",
   "description": "mdplus plugin: ```csv and ```tsv blocks, or a data file, as tables",
   "keywords": ["mdplus", "mdplus-plugin", "csv", "tsv", "table"],
   "license": "MIT",
+  "publishConfig": { "access": "public" },
   "repository": { "type": "git", "url": "git+https://github.com/Awni00/mdplus.git", "directory": "plugins/csv" },
   "type": "module",
   "main": "index.mjs",

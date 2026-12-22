@@ -1,4 +1,4 @@
-# @mdplus/plugin-graphviz
+# @awni/mdplus-plugin-graphviz
 
 Draws ```` ```dot ```` blocks (also ```` ```graphviz ````) in [mdplus](https://github.com/Awni00/mdplus)
 notes with [Graphviz](https://graphviz.org), compiled to WebAssembly: no Graphviz install needed.

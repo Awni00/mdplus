@@ -1,4 +1,4 @@
-# @mdplus/plugin-mermaid
+# @awni/mdplus-plugin-mermaid
 
 Draws ```` ```mermaid ```` blocks in [mdplus](https://github.com/Awni00/mdplus) notes with
 [Mermaid](https://mermaid.js.org) 13, which draws without a browser: the page gets an SVG, not a

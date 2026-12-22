@@ -38,11 +38,11 @@ const STARTERS: Record<string, string> = { dot: "graphviz", graphviz: "graphviz"
 export const pluginsDir = () =>
   path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "mdplus", "plugins");
 
-/** "@mdplus/plugin-graphviz" → "graphviz": the name in settings and messages. */
+/** "@awni/mdplus-plugin-graphviz" → "graphviz": the name in settings and messages. */
 export const shortName = (pkg: string) => pkg.replace(/^@[^/]+\//, "").replace(/^(mdplus-)?plugin-/, "");
 
 /** The npm package of a starter plugin named on the command line (`mdplus plugin add graphviz`), else null. */
-export const starterPackage = (name: string) => (Object.values(STARTERS).includes(name) ? `@mdplus/plugin-${name}` : null);
+export const starterPackage = (name: string) => (Object.values(STARTERS).includes(name) ? `@awni/mdplus-plugin-${name}` : null);
 
 interface Scan { dir: string; all: Plugin[]; byLang: Map<string, Plugin[]>; problems: string[] }
 let scanned: Scan | null = null;

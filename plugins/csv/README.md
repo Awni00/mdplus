@@ -1,4 +1,4 @@
-# @mdplus/plugin-csv
+# @awni/mdplus-plugin-csv
 
 Turns ```` ```csv ```` and ```` ```tsv ```` blocks in [mdplus](https://github.com/Awni00/mdplus) notes
 into tables, from the block's own rows or from a data file. No dependencies.

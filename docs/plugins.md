@@ -72,7 +72,7 @@ until a note needs it:
 - `kind`: `"tab"` for a plugin whose blocks are tables (caption above, "Table N", `tab:`
   labels); the default is `"fig"`.
 - The settings name is the package name without its scope and a `plugin-` or `mdplus-plugin-`
-  prefix: `@mdplus/plugin-graphviz` is `graphviz`.
+  prefix: `@awni/mdplus-plugin-graphviz` is `graphviz`.
 
 The module's default export:
 

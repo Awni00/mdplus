@@ -43,8 +43,8 @@ Further rules:
   - installing writes nothing to projects (one global install; no `node_modules/` or
     `package.json` in project repos);
   - no hidden folders, caches or temp files.
-- **Maintenance budget:** core of about 3,000 lines (raised from 1,500, which the core had
-  outgrown before includes); under ten runtime dependencies, counting bundled libraries.
+- **Maintenance budget:** core of about 3,500 lines (raised from 1,500, which the core had
+  outgrown before includes, then from 3,000 for plugins); under ten runtime dependencies, counting bundled libraries.
 
 ## Scope
 

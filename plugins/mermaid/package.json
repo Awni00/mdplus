@@ -1,9 +1,10 @@
 {
-  "name": "@mdplus/plugin-mermaid",
+  "name": "@awni/mdplus-plugin-mermaid",
   "version": "0.1.0",
   "description": "mdplus plugin: draws ```mermaid blocks with Mermaid 13, as SVG at render time (no script in the page)",
   "keywords": ["mdplus", "mdplus-plugin", "mermaid", "diagram", "flowchart"],
   "license": "MIT",
+  "publishConfig": { "access": "public" },
   "repository": { "type": "git", "url": "git+https://github.com/Awni00/mdplus.git", "directory": "plugins/mermaid" },
   "type": "module",
   "main": "index.mjs",
