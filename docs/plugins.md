@@ -5,6 +5,9 @@ A plugin draws fenced blocks that mdplus does not know itself: a diagram from ``
 caption, the number, the label and `@` references, comments, hover tips and scroll sync. On
 GitHub, and wherever no plugin is installed, the block shows as code.
 
+[demo/plugins/batch-size.md](../demo/plugins/batch-size.md) is a short research note that uses
+all three starter plugins. With them installed, open it with `mdplus serve demo/plugins/batch-size.md`.
+
 ## Using plugins
 
 ```bash

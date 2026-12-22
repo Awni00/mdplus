@@ -1,5 +1,7 @@
 # Demo videos
 
+(The demo of the plugins is a note, [plugins/batch-size.md](plugins/batch-size.md).)
+
 The README's clips are recorded from real windows: a script types into VS Code while `ffmpeg`
 records the screen. macOS only (System Events, `osascript`, AVFoundation).
 
