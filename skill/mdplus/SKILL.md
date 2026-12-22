@@ -20,6 +20,7 @@ description: Write Markdown notes, plans and reports with math (project LaTeX ma
 - Suggested edits (CriticMarkup), shown as tracked changes (old struck, new underlined) with a card: `{~~old~>new~~}`, `{--old--}`, `{++new++}`, each followed by its signed thread `{>>@name: reason<<}` (`{>>@name:<<}` when there is no reason). Within one paragraph; a formula is replaced whole (`{~~$a$~>$b$~~}`); not inside another mark or in a display.
 - Front matter: `title`, `subtitle`, `author`, `date`, and any setting below. Without a `title`, a leading `# Heading` is the title.
 - Footnotes `[^1]`, task lists `- [ ]`, tables, `<details>`, fenced code with a language.
+- Diagrams and data tables, drawn by installed plugins (`mdplus plugin list` shows which): ```` ```dot ```` (Graphviz), ```` ```mermaid ````, ```` ```csv ```` (rows, or `{file=data.csv}`). A caption line after any fenced block, `: Caption {#fig:key}`, makes a numbered figure (a table for csv, or a `tab:` label); ```` ```dot {.code} ```` shows the source instead. Without the plugin the block shows as code, so the note still reads.
 - Includes (a note split across files): a line holding only `[Methods](sections/methods.md){.include}` is replaced by that file's text; labels, numbering and references work across files. Paths in an included file start from its own folder. Give each section file a `# Heading` at its top and no front matter (settings go in the note's front matter or the config); footnote labels must differ between files. Check and render the main note: `mdplus check main.md` covers all its files and reports each problem at its own file and line.
 
 ## Commands
@@ -30,6 +31,7 @@ mdplus render note.md -o out.html  # one self-contained page (default: note.html
 mdplus serve note.md               # live preview, updates in place on save; prints the URL; the user can comment on the page
 mdplus comments note.md            # comment threads and suggestions with their source lines (files or folders)
 mdplus config note.md              # settings that apply and where each comes from
+mdplus plugin list                 # installed plugins and the fence languages they draw
 ```
 
 Options: `--config <file>` (use this config), `--set key=value` (e.g. `--set toc=true`).
