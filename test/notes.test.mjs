@@ -76,6 +76,23 @@ test("notes: the project is the config's folder, else the git root, else the not
   assert.equal(of("none/a"), "none/a");
 });
 
+test("notes: of the home folder, only the notes directly in it, unless it is named", async (t) => {
+  const root = tree(t, { "home/x.md": "# X\n", "home/deep/y.md": "# Y\n", "home/repo/.git/HEAD": "", "home/repo/z.md": "# Z\n" }), was = process.env.HOME, home = path.join(root, "home");
+  process.env.HOME = home;
+  t.after(() => { process.env.HOME = was; });
+  assert.equal(os.homedir(), home);
+  assert.equal(projectOf(home), home);
+  assert.deepEqual(await rels(home), ["x.md"]);
+  assert.deepEqual(await rels(root), [], "and of a folder above it");
+  const ix = noteIndex(home);
+  assert.deepEqual(["x.md", "deep/y.md", "deep", ""].map((f) => ix.reaches(path.join(home, f))), [true, false, true, true]);
+  assert.deepEqual((await noteIndex(home, {}, true).list()).map((n) => n.rel).sort(), ["deep/y.md", "repo/z.md", "x.md"]);
+  assert.deepEqual(await rels(path.join(home, "repo")), ["z.md"]);
+  // serve on a note there: the go-to box lists the same.
+  const s = await serve(t, path.join(home, "x.md"));
+  assert.deepEqual(JSON.parse((await s.get("/__mdplus/notes")).body).map((n) => n.file), ["x.md"]);
+});
+
 test("landing: the introduction is the first file of landing.intro that the folder has", async (t) => {
   const root = tree(t, { "readme.md": "# From the readme\n\nHello.{>>a<<}\n\n## Part\n", "n.md": "# A note\n", "s/x.md": "# X\n", "s/README.md": "# S\n" });
   let html = main(await page(root));

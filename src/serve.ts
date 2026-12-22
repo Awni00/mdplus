@@ -31,7 +31,7 @@ export async function serve(target: string, opts: { config?: string; set?: strin
   await loadPlugins();   // every installed plugin: any page may come to use one
   const isDir = fs.statSync(abs).isDirectory();
   const named = isDir ? abs : path.dirname(abs), project = projectOf(named, opts);
-  const root = isDir ? abs : project, index = noteIndex(root, opts);
+  const root = isDir ? abs : project, index = noteIndex(root, opts, isDir);
   const files: string[] = [], fileIds = new Map<string, number>();
   const serveFile = (p: string) => {
     if (!fileIds.has(p)) { fileIds.set(p, files.length); files.push(p); }

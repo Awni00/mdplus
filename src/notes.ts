@@ -77,9 +77,11 @@ export function projectOf(dir: string, opts: Options = {}): string {
 export interface Note { file: string; rel: string; title: string; text: string; ms: number; open: number }
 interface Known { note: Note; stamps: Map<string, number> }
 
-/** The notes under `root`. Nothing is read before the first list(); after that a note is drawn again
+/** The notes under `root`; of the home folder, or one above it, only those directly in it unless
+ *  `whole` (a note there would otherwise have the whole disk listed). Nothing is read before the first list(); after that a note is drawn again
  *  only when it, or a file it depends on, has changed. */
-export function noteIndex(root: string, opts: Options = {}) {
+export function noteIndex(root: string, opts: Options = {}, whole = false) {
+  const flat = !whole && within(root, os.homedir());
   let known = new Map<string, Known>(), last: Promise<unknown> = Promise.resolve();
   const folders = new Set<string>();
 
@@ -92,7 +94,7 @@ export function noteIndex(root: string, opts: Options = {}) {
       try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
       for (const e of entries) {
         const f = path.join(d, e.name);
-        if (e.isDirectory()) { if (can.folder(f)) dir(f); }
+        if (e.isDirectory()) { if (!flat && can.folder(f)) dir(f); }
         else if (isNote(e.name) && can.file(f) && !can.dropped(f)) out.push(f);
       }
     })(root);
@@ -123,7 +125,7 @@ export function noteIndex(root: string, opts: Options = {}) {
     root, folders,
     list(): Promise<Note[]> { const p = last.then(run); last = p.catch(() => {}); return p; },
     /** Whether a list could hold a note or folder (landing.exclude aside: a link may lead there). */
-    reaches(f: string): boolean { const can = scope(root, opts); return within(root, f) && (isNote(f) ? can.file(f) : can.folder(f)); },
+    reaches(f: string): boolean { const can = scope(root, opts); return within(root, f) && !(flat && f !== root && path.dirname(f) !== root) && (isNote(f) ? can.file(f) : can.folder(f)); },
   };
 }
 export type NoteIndex = ReturnType<typeof noteIndex>;
