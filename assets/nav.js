@@ -21,7 +21,6 @@
     // A page that needs new styles is loaded again, also while the filter is being typed in.
     if (state.typing && came === "reload") refocus();
     delete state.typing;
-    addEventListener("pagehide", function () { if (typing) save({ typing: true }); });
     addEventListener("resize", fold);
     addEventListener("mdplus:update", function () {
       var y = scrollY;
@@ -30,7 +29,7 @@
       scrollTo({ top: y, behavior: "instant" });
     });
     d.addEventListener("focusin", function (e) {
-      typing = e.target.matches(".n-bar input");
+      typing = e.target.matches(".n-bar input"); save();
       // Tabbing into the hidden part of the introduction shows it.
       var intro = e.target.closest(".n-body") && d.querySelector(".n-intro.long");
       if (intro && !state.open) set({ open: true });
@@ -38,13 +37,13 @@
     d.addEventListener("input", function (e) { if (e.target.matches(".n-bar input")) set({ q: e.target.value }); });
     d.addEventListener("click", function (e) {
       var b = e.target.closest("button");
-      if (!b && !e.target.matches("input")) typing = false;
+      if (!b && !e.target.matches("input")) { typing = false; save(); }
       if (!b) return;
       if (b.matches(".n-sort button")) set({ sort: b.dataset.k });
       if (b.matches(".n-more")) { set({ open: !state.open }); if (!state.open) scrollTo({ top: 0, behavior: "instant" }); }
     });
   }
-  function save(extra) { try { sessionStorage.setItem(name, JSON.stringify(Object.assign({}, state, extra))); } catch (e) { /* no storage */ } }
+  function save() { try { sessionStorage.setItem(name, JSON.stringify(Object.assign({ typing: typing }, state))); } catch (e) { /* no storage */ } }
   function set(change) { Object.assign(state, change); save(); apply(); }
   function refocus() { var i = d.querySelector(".n-bar input"); typing = true; i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); }
   function apply() {
@@ -137,7 +136,7 @@
   d.addEventListener("click", function (e) { if (e.target.closest(".goto")) open(d.querySelector(".crumbs")); });
   d.addEventListener("keydown", function (e) {
     var t = e.target, filter = d.querySelector(".n-bar input");
-    if (filter && t === filter && e.key === "Escape") { set({ q: "" }); filter.blur(); typing = false; return; }
+    if (filter && t === filter && e.key === "Escape") { typing = false; set({ q: "" }); filter.blur(); return; }
     if (!key(e, "/") || (t.closest && t.closest("input, textarea, select, [contenteditable]"))) return;
     var crumbs = d.querySelector(".crumbs[data-file]");
     if (filter) { e.preventDefault(); filter.focus(); } else if (crumbs) { e.preventDefault(); open(crumbs); }
