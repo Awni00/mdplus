@@ -66,7 +66,7 @@ export function titleBlock(ctx: Ctx, md: MarkdownIt, env: any, nav?: Nav): strin
   if (!titleHtml) return above && `<header class="title-block bare">\n${above}</header>\n`;
   const authors = s.author ? (Array.isArray(s.author) ? s.author : [s.author]).map(String) : [];
   const byline = [authors.map(inline).join(", "), s.date ? esc(String(s.date)) : ""].filter(Boolean).join(" · ");
-  return `<header class="title-block">\n${above}<h1 class="title">${titleHtml}</h1>\n${s.subtitle ? `<p class="subtitle">${inline(s.subtitle)}</p>\n` : ""}${byline ? `<p class="byline">${byline}</p>\n` : ""}${nav?.landing ? `<p class="byline n-about">${nav.landing.about}</p>\n` : ""}</header>\n`;
+  return `<header class="title-block">\n${above}<h1 class="title">${titleHtml}</h1>\n${s.subtitle ? `<p class="subtitle">${inline(s.subtitle)}</p>\n` : ""}${byline ? `<p class="byline">${byline}</p>\n` : ""}${nav?.landing ? `<p class="byline n-about">${s.title || ctx.titleTokens ? `${esc(nav.landing.name)}/ · ` : ""}${nav.landing.about}</p>\n` : ""}</header>\n`;
 }
 
 /** The ToC sidebar (empty unless toc is on); shared by the page and the VS Code preview. */

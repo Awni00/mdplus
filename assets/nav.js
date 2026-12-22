@@ -13,12 +13,19 @@
   var state = { q: "", sort: "folder", open: false }, typing = false;
   if (list) {
     try { state = Object.assign(state, JSON.parse(sessionStorage.getItem(name))); } catch (e) { /* no storage */ }
+    // Back (or a reload) finds the list as it was left; a link to the folder finds all its notes.
+    var nav = performance.getEntriesByType("navigation")[0];
+    if (!(window.__mdplusBack || (!window.__mdplusNotes && nav && nav.type !== "navigate"))) state.q = "";
     apply();
+    // A page that needs new styles is loaded again, also while the filter is being typed in.
+    if (state.typing && nav && nav.type === "reload") refocus();
+    delete state.typing;
+    addEventListener("pagehide", function () { if (typing) save({ typing: true }); });
     addEventListener("resize", fold);
     addEventListener("mdplus:update", function () {
       var y = scrollY;
       apply();
-      if (typing) { var i = d.querySelector(".n-bar input"); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); }
+      if (typing) refocus();
       scrollTo({ top: y, behavior: "instant" });
     });
     d.addEventListener("focusin", function (e) {
@@ -36,11 +43,9 @@
       if (b.matches(".n-more")) { set({ open: !state.open }); if (!state.open) scrollTo({ top: 0, behavior: "instant" }); }
     });
   }
-  function set(change) {
-    Object.assign(state, change);
-    try { sessionStorage.setItem(name, JSON.stringify(state)); } catch (e) { /* no storage */ }
-    apply();
-  }
+  function save(extra) { try { sessionStorage.setItem(name, JSON.stringify(Object.assign({}, state, extra))); } catch (e) { /* no storage */ } }
+  function set(change) { Object.assign(state, change); save(); apply(); }
+  function refocus() { var i = d.querySelector(".n-bar input"); typing = true; i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); }
   function apply() {
     var input = d.querySelector(".n-bar input"), groups = d.querySelector(".n-groups"), flat = d.querySelector(".n-flat"), ws = words(state.q), any = false;
     if (input.value !== state.q) input.value = state.q;
@@ -97,8 +102,11 @@
     draw();
     ask(function (l) {
       var file = crumbs.dataset.file, dir = file.slice(0, file.lastIndexOf("/") + 1);
-      notes = l && l.filter(function (n) { return n.file !== file; });
-      if (notes) notes = notes.filter(function (n) { return n.file.indexOf(dir) === 0; }).concat(notes.filter(function (n) { return n.file.indexOf(dir) !== 0; }));
+      function near(n) { return n.file.indexOf(dir) === 0 ? 0 : 1; }
+      function folder(n) { return n.file.slice(0, n.file.lastIndexOf("/") + 1); }
+      notes = l && l.filter(function (n) { return n.file !== file; }).sort(function (a, b) {
+        return near(a) - near(b) || folder(a).localeCompare(folder(b)) || a.title.localeCompare(b.title);
+      });
       draw(l ? "" : "The list of notes could not be loaded.");
     });
   }

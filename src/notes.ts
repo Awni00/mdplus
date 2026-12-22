@@ -174,7 +174,7 @@ export async function landing(index: NoteIndex, dir: string, urlOf: (f: string) 
   const threads = notes.reduce((s, n) => s + n.open, 0), own = all.find((n) => n.file === intro)?.open ?? 0;
   const nav: Nav = {
     crumbs: crumbs(index.root, dir, urlOf),
-    landing: { name: path.basename(dir) || dir, list, about: `${esc(path.basename(dir))}/ · ${count(notes.length, "note")}${threads ? ` · ${count(threads, "open comment")}` : ""}`, dir: base,
+    landing: { name: path.basename(dir) || dir, list, about: `${count(notes.length, "note")}${threads ? ` · ${count(threads, "open comment")}` : ""}`, dir: base,
       intro: intro ? { name: found!, href: urlOf(intro), about: own ? ` · ${count(own, "comment")}` : "" } : undefined },
   };
   const file = intro ?? path.join(dir, "index.md");
