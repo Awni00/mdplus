@@ -274,6 +274,34 @@ test("numbering: runs through the note, or starts over in each section when sect
   assert.equal(refs(["numbering.sections=true"]), "Lemma 1.1, Lemma 2.1, Table 1.1, Table 2.1, Equation (1.1), Equation (2.1).");
 });
 
+const contents = (html) => [...html.match(/<nav class="toc"[^]*?<\/nav>/)[0].matchAll(/<li[^>]*><a href="([^"]*)">(.*?)<\/a><\/li>/g)].map((m) => [m[1], m[2]]);
+
+test("toc: an entry has no comments, their marks or links; the heading keeps them", () => {
+  const { html } = render("# T\n\n## One{>>see [b](b.md) for more<<}\n\n## Two [b](b.md) end\n", "", { set: ["toc=true"] });
+  assert.deepEqual(contents(html), [["#one", "One"], ["#two-b-end", "Two b end"]]);
+  assert.match(html, /<h2 id="one">One<mark class="cm cm-point" data-t="0"><\/mark><span class="cm-thread" data-t="0"><span class="cm-c">see <a href="b.md">b<\/a> for more<\/span><\/span><\/h2>\n<div class="cm-below">/);
+  assert.match(html, /<h2 id="two-b-end">Two <a href="b.md">b<\/a> end<\/h2>/);
+});
+
+test("toc: highlights and suggestions read as written; formatting stays; no anchors of references, raw HTML or footnotes", () => {
+  const entries = (src) => contents(render(src, "", { set: ["toc=true"] }).html).map((e) => e[1]);
+  assert.deepEqual(entries("# T\n\n## A {==*high*==}{>>c {++d++} f<<} z\n\n## A {~~old~>new~~} z\n\n## A{++ plus++} z\n\n## A {--minus--}{>>why<<} z\n"),
+    ["A <em>high</em> z", "A old z", "A z", "A minus z"]);
+  assert.deepEqual(entries("# T\n\n## By @thm:a, <a href='x>y'>raw</a>, https://x.org[^1]\n\n[^1]: f\n\n::: theorem {#thm:a}\nx\n:::\n"),
+    ["By Theorem 1, raw, https://x.org"]);
+});
+
+test("refs: an unnumbered section's or block's title in a reference has no comments or links of its own", () => {
+  const { html } = render("# T\n\nSee @sec:one and @thm:m.\n\n## One [b](b.md) {>>see [b](b.md)<<} {#sec:one}\n\n::: theorem* {==Main==}{>>why<<} [k](k.md) {#thm:m}\nx\n:::\n", "", {});
+  assert.match(html, /<p>See <a class="ref" href="#sec:one">One b<\/a> and <a class="ref" href="#thm:m"[^>]*>Theorem \(Main k\)<\/a>\.<\/p>/);
+});
+
+test("page: <title> has the title as written, without comments", () => {
+  const { html } = render("# On $x$ {~~old~>new~~} [b](b.md){>>a note<<}\n", "", {});
+  assert.match(html, /<title>On x old b<\/title>/);
+  assert.match(html, /<h1 class="title">.*<span class="cm-thread".*a note/);
+});
+
 test("references: a title that refers back to itself is drawn once, with a warning", () => {
   const show = (src, set = []) => {
     const r = render(src, "", { set });

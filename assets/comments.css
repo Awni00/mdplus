@@ -32,10 +32,10 @@ mark.sg:hover ins, mark.sg.cm-hot ins, mark.sg:has(+ .cm-thread:hover) ins { bac
 main:has(.cm-hot) mark.sg:not(.cm-hot) :is(del, ins) { background: none; }
 /* The verb never breaks: when the name and it do not fit on one line, it goes to the next whole. */
 .sg-verb { font-weight: 500; color: var(--muted); white-space: nowrap; }
-/* Copies elsewhere (ToC entries, tooltips) show the text as written. */
-:is(.toc, .mdplus-tip) mark.sg ins { display: none; }
-:is(.toc, .mdplus-tip) mark.sg del { color: inherit; text-decoration: none; background: none; }
-:is(.toc, .mdplus-tip) mark.sg del .katex { background: none; }
+/* Copies in tooltips show the text as written (ToC entries are written that way). */
+.mdplus-tip mark.sg ins { display: none; }
+.mdplus-tip mark.sg del { color: inherit; text-decoration: none; background: none; }
+.mdplus-tip mark.sg del .katex { background: none; }
 
 /* One colour per author (data-a, from the name); comments without an author are neutral. A highlight
    and its card take the colour of the thread's first author; one without an author keeps the amber. */
@@ -75,9 +75,8 @@ main:has(.cm-hot) mark.cm-point:not(.cm-hot)::before { opacity: 0.3; }
 /* Table cells have no margin of their own: their threads always go below the table. */
 td .cm-thread, th .cm-thread { display: none; }
 .cm-below-cell { display: block; }
-/* Copies of a block elsewhere (ToC entries, tooltips) carry no comments. */
-.toc .cm-thread, .mdplus-tip .cm-thread, .mdplus-tip .cm-below { display: none; }
-.toc mark.cm { background: none; } .toc mark.cm-point { display: none; }
+/* Copies of a block in tooltips carry no comments. */
+.mdplus-tip .cm-thread, .mdplus-tip .cm-below { display: none; }
 
 /* Threads on a whole block (a display, a ::: block): the cards sit in an empty anchor just before it,
    whose top is lowered to the block's own top margin. A display is highlighted as a whole, a ::: block

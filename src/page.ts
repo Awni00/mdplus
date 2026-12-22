@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type MarkdownIt from "markdown-it";
 import { clientScripts } from "./plugins.js";
+import { plain, renderLinkText } from "./structure.js";
 import { type Ctx, assetDir, diag, esc, renderInline } from "./types.js";
 
 const ROOT_END = "<!--/mdplus-root-->";
@@ -45,7 +46,7 @@ export function titleBlock(ctx: Ctx, md: MarkdownIt, env: any): string {
 export function tocNav(ctx: Ctx, md: MarkdownIt, env: any): string {
   if (!ctx.settings.toc || !ctx.toc.length) return "";
   return `<nav class="toc" aria-label="Contents">\n<div class="toc-label">Contents</div>\n<ol>\n${ctx.toc.map((h) =>
-    `<li class="toc-l${h.level}"><a href="#${esc(h.id)}">${h.num ? `<span class="sec-num">${h.num}</span>` : ""}${md.renderer.renderInline(h.token.children, md.options, env)}</a></li>`).join("\n")}\n</ol>\n</nav>\n`;
+    `<li class="toc-l${h.level}"><a href="#${esc(h.id)}">${h.num ? `<span class="sec-num">${h.num}</span>` : ""}${renderLinkText(md, h.token.children, env)}</a></li>`).join("\n")}\n</ol>\n</nav>\n`;
 }
 
 export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: string, nonce?: string): { html: string; styleKey: string } {
@@ -53,7 +54,7 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: 
   // The theme picked with the toggle is kept in localStorage; the VS Code panel (the one page with a
   // nonce) sets its theme itself.
   const header = titleBlock(ctx, md, env);
-  const titleText = (s.title ?? (ctx.titleTokens ?? []).map((t: any) => t.content).join("")) || path.basename(ctx.file || "untitled", ".md");
+  const titleText = (s.title ?? plain(ctx.titleTokens ?? [])) || path.basename(ctx.file || "untitled", ".md");
   const toc = tocNav(ctx, md, env);
   const sections = s.numbering.sections ? " numbered" : "";
   const threads = body.includes('<span class="cm-thread'), marks = threads || body.includes('<mark class="cm');   // (a thread on a whole block has no <mark>)

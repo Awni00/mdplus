@@ -150,6 +150,12 @@ test("vscode: with toc on, the page layout: title, ToC sidebar, then the text", 
   assert.doesNotMatch(off, /mdplus-layout|class="toc"/);
 });
 
+test("vscode: a contents entry has no comments or links; the heading keeps them", () => {
+  const html = preview("---\ntoc: true\n---\n## One{>>see [b](b.md) for more<<}\n\n## Two [b](b.md) end\n");
+  assert.match(html, /<ol>\n<li class="toc-l0"><a href="#one">One<\/a><\/li>\n<li class="toc-l0"><a href="#two-b-end">Two b end<\/a><\/li>\n<\/ol>/);
+  assert.match(html, /<h2 id="one"[^>]*>One<mark class="cm cm-point"[^>]*><\/mark><span class="cm-thread"/);
+});
+
 test("vscode: inline titles and citation affixes do not go through a wrapped renderer.render", () => {
   // VS Code's built-in Mermaid plugin prefixes every renderer.render() with a config <span> and a
   // newline; md.renderInline goes through it, which showed as a space after "(".
