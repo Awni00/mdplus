@@ -20,6 +20,7 @@ export interface Settings {
   comments: "show" | "hide";
   proofs: { fold: "none" | "open" | "closed" };
   plugins: Record<string, boolean>;   // installed plugins are on; false switches one off
+  landing: { intro: string[]; include: string[]; exclude: string[] };   // a folder's page: its introduction, and the notes in its list
 }
 
 export type TipKind = "citations" | "theorems" | "equations" | "figures" | "tables" | "sections";

@@ -7,7 +7,7 @@ import { type Spliced, splice } from "./include.js";
 import { resolveSettings } from "./config.js";
 import { loadMacros } from "./macros.js";
 import { markdown } from "./markdown.js";
-import { page } from "./page.js";
+import { type Nav, page, titleOf } from "./page.js";
 import { langsIn, loadPlugins, pluginProblems } from "./plugins.js";
 import { referencesHtml } from "./refs.js";
 import type { Ctx, Diag, Settings, Thread } from "./types.js";
@@ -21,10 +21,12 @@ export interface RenderOptions {
   reload?: string;   // serve: script injected for live reload
   nonce?: string;    // VS Code panel: put on the page's script tags
   sourceMap?: boolean;
+  nav?: Nav;         // serve, VS Code panel: the way to other notes, and a folder's list (notes.ts)
   read?: (abs: string) => string;   // reads an included file (VS Code: unsaved editor text)
 }
 export interface RenderResult {
   html: string;
+  title: { html: string; text: string };   // without links; the file's name when the note has none
   diags: Diag[];
   threads: Thread[];  // comment threads, in source order
   deps: string[];
@@ -75,7 +77,8 @@ export function render(src: string, file: string, opts: RenderOptions = {}): Ren
   const env = { mdplus: ctx };
   const md = markdown();
   let body = md.render(src, env);
-  const out = opts.fragment ? { html: body, styleKey: "" } : page(ctx, md, body, env, opts.reload, opts.nonce);
+  const out = opts.fragment ? { html: body, styleKey: "" } : page(ctx, md, body, env, opts);
+  const title = titleOf(ctx, md, env);
   const at = (d: Diag) => (many && d.file ? 0 : d.line ?? 0);
   ctx.diags.sort((a, b) => at(a) - at(b));
   // Diagnostics name the file and line a problem is in.
@@ -83,7 +86,7 @@ export function render(src: string, file: string, opts: RenderOptions = {}): Ren
     const o = !d.file && d.line ? spliced.origin(d.line - 1) : null;
     if (o) { d.file = o.file; d.line = o.line + 1; }
   }
-  return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config, spliced, pending: !!ctx.pending };
+  return { html: out.html, title, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config, spliced, pending: !!ctx.pending };
 }
 
 export function renderFile(file: string, opts: RenderOptions = {}): RenderResult {

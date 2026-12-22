@@ -19,8 +19,9 @@ export const DEFAULTS: Settings = {
   comments: "show",
   proofs: { fold: "none" },
   plugins: {},
+  landing: { intro: ["index.md", "README.md"], include: [], exclude: [] },
 };
-const KEYS = ["title", "subtitle", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips", "comments", "proofs", "plugins"];
+const KEYS = ["title", "subtitle", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips", "comments", "proofs", "plugins", "landing"];
 
 type Obj = Record<string, any>;
 const isObj = (v: any): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -75,6 +76,11 @@ function normalise(layer: Obj, base: string): Obj {
   if (isObj(out.callouts)) {
     out.callouts = Object.fromEntries(Object.entries(out.callouts).map(([k, v]: [string, any]) =>
       [k.toLowerCase(), isObj(v) && typeof v.icon === "string" && /[/.]/.test(v.icon) ? { ...v, icon: abs(v.icon) } : v]));
+  }
+  if (isObj(out.landing)) {
+    out.landing = { ...out.landing };
+    for (const k of ["intro", "include", "exclude"]) if (out.landing[k] !== undefined) out.landing[k] = list(out.landing[k]) ?? [];
+    for (const k of ["include", "exclude"]) if (out.landing[k]) out.landing[k] = out.landing[k].map((p: any) => (typeof p === "string" ? abs(p).split(path.sep).join("/") : p));
   }
   if (out.date instanceof Date) out.date = out.date.toISOString().slice(0, 10);
   return out;
@@ -165,6 +171,10 @@ export function resolveSettings(file: string, src: string, opts: { config?: stri
       const data = YAML.parse(fm) ?? {};
       if (!isObj(data)) throw new Error("expected a mapping");
       check(data, "front matter");
+      if (data.landing !== undefined) {
+        diags.push({ level: "warning", message: `"landing" has no effect in front matter: it is for a folder's page and belongs in the config` });
+        delete data.landing;
+      }
       merge(settings, normalise(data, noteDir), "front matter", sources);
     } catch (e: any) { diags.push({ level: "error", message: `front matter: ${e.message}`, line: 1 }); }
   }
@@ -188,6 +198,17 @@ export function resolveSettings(file: string, src: string, opts: { config?: stri
   if (!isObj(s.plugins)) diags.push({ level: "error", message: `plugins must be a mapping such as { graphviz: false }, not ${JSON.stringify(s.plugins)}` });
   else for (const [k, v] of Object.entries(s.plugins))
     if (typeof v !== "boolean") diags.push({ level: "error", message: `plugins.${k} must be true or false, not ${JSON.stringify(v)}` });
+  if (!isObj(s.landing)) {
+    diags.push({ level: "error", message: `landing must be a mapping such as { intro: [index.md] }, not ${JSON.stringify(s.landing)}` });
+    s.landing = structuredClone(DEFAULTS.landing);
+  }
+  for (const [k, v] of Object.entries(s.landing) as [keyof Settings["landing"], any][]) {
+    if (!(k in DEFAULTS.landing)) { diags.push({ level: "warning", message: `unknown setting "landing.${k}" (known: ${Object.keys(DEFAULTS.landing).join(", ")})` }); continue; }
+    const bad = v.filter((x: any) => typeof x !== "string" || (k === "intro" && /[/\\]/.test(x)));
+    if (!bad.length) continue;
+    diags.push({ level: "error", message: `landing.${k} must be a list of ${k === "intro" ? "file names, without folders" : "patterns"}, not ${JSON.stringify(bad[0])}` });
+    s.landing[k] = v.filter((x: any) => !bad.includes(x));
+  }
   const deps = [...s.macros.sty, ...s.bibliography, ...s.theme.css];
   if (config) deps.push(config);
   return { settings: s, sources, config, diags, deps };

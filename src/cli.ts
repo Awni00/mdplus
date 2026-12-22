@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { splice } from "./include.js";
+import { notesIn } from "./notes.js";
 import { pluginsDir, rescan, scan, shortName, starterPackage } from "./plugins.js";
 import { prepare, render } from "./render.js";
 import { serve } from "./serve.js";
@@ -44,25 +44,6 @@ function report(file: string, diags: Diag[]): number {
   return errors;
 }
 
-function mdFiles(target: string): string[] {
-  const st = fs.statSync(target);
-  if (!st.isDirectory()) return [target];
-  return fs.readdirSync(target, { withFileTypes: true })
-    .filter((e) => !e.name.startsWith(".") && e.name !== "node_modules")
-    .flatMap((e) => (e.isDirectory() ? mdFiles(path.join(target, e.name)) : /\.(md|markdown)$/i.test(e.name) ? [path.join(target, e.name)] : []));
-}
-
-// The notes among the files and folders given: a file that another one includes is checked and
-// listed as part of that note, not on its own (unless it includes that one too: a cycle).
-function notes(targets: string[]): string[] {
-  const all = [...new Set(targets.flatMap(mdFiles).map((f) => path.resolve(f)))], inc = new Map<string, Set<string>>();
-  for (const f of all) {
-    const src = fs.readFileSync(f, "utf8");
-    inc.set(f, new Set(src.includes("{.include}") ? splice(src, f).files.slice(1) : []));
-  }
-  return all.filter((f) => !all.some((g) => g !== f && inc.get(g)!.has(f) && !inc.get(f)!.has(g)));
-}
-
 const getPath = (o: any, key: string) => key.split(".").reduce((v, k) => v?.[k], o);
 
 async function main(argv: string[]): Promise<number> {
@@ -95,7 +76,7 @@ async function main(argv: string[]): Promise<number> {
   if (cmd === "check") {
     if (!files.length) throw new Error("check needs files or folders");
     let errors = 0, warnings = 0, n = 0;
-    for (const file of notes(files)) {
+    for (const file of notesIn(files)) {
       const src = fs.readFileSync(file, "utf8");
       await prepare(src, file);
       const r = render(src, file, { ...opts, images: "check", fragment: false });
@@ -111,7 +92,7 @@ async function main(argv: string[]): Promise<number> {
     let threads = 0, comments = 0, suggestions = 0;
     // Quoted as in the source (not JSON: "$\\eta$" would not be found there).
     const q = (s: string) => `"${s.replace(/\s+/g, " ")}"`;
-    for (const file of notes(files)) {
+    for (const file of notesIn(files)) {
       // Listed even where the settings hide them from the page.
       const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, set: [...(opts.set ?? []), "comments=show"], images: "check", fragment: true });
       for (const t of r.threads) {
