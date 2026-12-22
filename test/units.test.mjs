@@ -340,3 +340,19 @@ test("page: it prints in light, then goes back to the theme it had", () => {
     assert.deepEqual(dataset, theme ? { theme } : {});
   }
 });
+
+test("comments: a long thread folds only where it would push the next card away from its text", () => {
+  const script = fs.readFileSync(path.join(import.meta.dirname, "../assets/comments-hover.js"), "utf8");
+  const crowded = vm.runInNewContext(`(${/function crowded\([^]*?\n  \}\n/.exec(script)[0]})`);
+  const card = (top, open, long = open > 144, below = false) => ({ top, open, long, below });
+  const folds = (...cards) => [...crowded(cards, 28, 8, 20)];
+  assert.deepEqual(folds(card(0, 400), card(100, 60)), [true, false], "in the way");
+  assert.deepEqual(folds(card(0, 400), card(500, 60)), [false, false], "room enough");
+  assert.deepEqual(folds(card(0, 400), card(390, 60)), [false, false], "the next moves by less than a line");
+  assert.deepEqual(folds(card(0, 100), card(20, 60)), [false, false], "short cards never fold");
+  assert.deepEqual(folds(card(0, 400)), [false], "nothing after it");
+  // A card pushed down takes its room from where it is, not from where its text is.
+  assert.deepEqual(folds(card(0, 140), card(10, 300), card(400, 60)), [false, true, false]);
+  assert.deepEqual(folds(card(0, 300), card(10, 300), card(400, 60)), [true, false, false], "the first one's fold leaves room for the second");
+  assert.deepEqual(folds(card(0, 400, true, true), card(900, 60, false, true)), [true, false], "narrow pages: every long one");
+});

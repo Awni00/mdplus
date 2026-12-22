@@ -10,5 +10,6 @@
     if (window.__mdplusEdit) window.__mdplusEdit.rev = msg.rev;
     scrollTo(0, y);
     dispatchEvent(new Event("mdplus:update"));
+    scrollTo({ top: y, behavior: "instant" });   // threads fold again, which on a narrow page moves the text
   });
 })();

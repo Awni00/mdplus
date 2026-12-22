@@ -39,7 +39,7 @@ main:has(.cm-hot) mark.sg:not(.cm-hot) :is(del, ins) { background: none; }
 
 /* One colour per author (data-a, from the name); comments without an author are neutral. A highlight
    and its card take the colour of the thread's first author; one without an author keeps the amber. */
-:where(.cm-thread, .cm-c, mark.cm-point) { --cm-c: var(--muted); }
+:where(.cm-thread, .cm-c, .cm-fold-n, mark.cm-point) { --cm-c: var(--muted); }
 [data-a="0"] { --cm-c: var(--c-note); } [data-a="1"] { --cm-c: var(--c-warning); } [data-a="2"] { --cm-c: var(--c-important); }
 [data-a="3"] { --cm-c: var(--c-tip); } [data-a="4"] { --cm-c: var(--c-caution); }
 mark.cm[data-a], .env.cm-on[data-a] > :is(p, summary):first-child > .env-head {
@@ -63,7 +63,7 @@ mark.cm[data-a], .env.cm-on[data-a] > :is(p, summary):first-child > .env-head {
    fade. A strip where the card was keeps the pointer on it, so a card pointed at does not flicker. */
 .cm-thread.cm-hot:not(.cm-below > .cm-thread) { transform: translateX(-12px); }
 .cm-thread.cm-hot:not(.cm-below > .cm-thread)::after { content: ""; position: absolute; top: 0; bottom: 0; right: -12px; width: 12px; }
-main:has(.cm-hot) .cm-thread:not(.cm-hot) { opacity: 0.35; }
+main:has(.cm-hot) .cm-thread:not(.cm-hot, .cm-open) { opacity: 0.35; }
 main:has(.cm-hot) mark.cm:not(.cm-hot), main:has(.cm-hot) .math-display.cm-on:not(.cm-hot),
 main:has(.cm-hot) .env.cm-on:not(.cm-hot) > :is(p, summary):first-child > .env-head { background: none; }
 main:has(.cm-hot) mark.cm-point:not(.cm-hot)::before { opacity: 0.3; }
@@ -72,6 +72,28 @@ main:has(.cm-hot) mark.cm-point:not(.cm-hot)::before { opacity: 0.3; }
 .cm-by { display: block; margin-bottom: 1px; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.01em; color: var(--cm-c); }
 .cm-below { display: var(--cm-block, block); margin: 0.5rem 0 1rem; }
 .cm-below > .cm-thread { display: block; float: none; width: auto; margin: 0 0 0.5rem; }
+/* A long thread that is in the way folds to one line, and opens over the cards below (comments-hover.js,
+   which adds the line and the button). In print every thread is open. */
+.cm-fold, .cm-close { display: none; }
+@media screen {
+  .cm-thread.cm-folded { cursor: pointer; }
+  .cm-thread.cm-folded.cm-folded { padding: 0; }
+  .cm-thread.cm-folded > * { display: none; }
+  .cm-thread.cm-folded > .cm-fold { display: flex; }
+  .cm-fold { align-items: center; gap: 0.4rem; width: 100%; margin: 0; padding: 0.3rem 0.55rem 0.3rem 0.7rem; border: 0; border-radius: inherit; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .cm-fold-by { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.01em; color: var(--cm-c); }
+  .cm-fold-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cm-fold-n { flex: none; padding: 0 0.4rem; border: 1px solid color-mix(in srgb, var(--cm-c) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--cm-c) 12%, transparent); font-size: 0.6875rem; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--cm-c); }
+  .cm-thread.cm-open { z-index: 5; box-shadow: var(--cm-shadow-on); }
+  .cm-open > .cm-close { display: inline-flex; align-items: center; justify-content: center; position: absolute; top: 0.4rem; right: 0.4rem; width: 1.25rem; height: 1.25rem; padding: 0; border: 0; border-radius: 0.3125rem; background: var(--cm-card); color: var(--muted); cursor: pointer; }
+  .cm-close:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, var(--cm-card)); }
+  .cm-close svg { width: 0.75rem; height: 0.75rem; }
+  .cm-fold:focus-visible, .cm-close:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -2px; }
+  /* With Reply and Resolve in the card's footer (comments.js), the button is at the end of their row. */
+  .cm-open:has(> .cm-acts) > .cm-close { top: auto; bottom: 0.4rem; }
+  .cm-open > .cm-acts { padding-right: 1.2rem; }
+}
+@media print { .cm-thread { margin-bottom: 0.5rem !important; } }
 /* Table cells have no margin of their own: their threads always go below the table. */
 td .cm-thread, th .cm-thread { display: none; }
 .cm-below-cell { display: block; }

@@ -95,6 +95,7 @@
       E.rev = m.rev;
       scrollToY(y);
       dispatchEvent(new Event("mdplus:update"));
+      scrollToY(y);   // threads fold again, which on a narrow page moves the text
     } else if (m.type === "done") {
       var done = waiting[m.id];
       delete waiting[m.id];

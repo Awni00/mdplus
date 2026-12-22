@@ -132,6 +132,14 @@ Plain GitHub Markdown stays valid. Additions:
     of the page keeps the pin while its thread is there. Clicking a card in the margin pins its
     thread the other way round: the card stays under the pointer and the page scrolls with the
     slide, so the highlight comes level with the card. Narrow pages have no margin and no slide.
+  - **Folding.** A long thread (over 9rem) that would push the next card away from its text folds to
+    one line: its first author and words, and the number of comments in the colour of whoever wrote
+    the last, so it shows whose turn it is. A long thread with room stays open. Pinning a thread opens
+    it over the cards below, which keep their places; Esc, a click elsewhere or the arrow on the card
+    folds it again. On narrow pages a card pushes the text itself apart, so every long thread folds,
+    and a click opens it there too. Which cards are in the way depends on the layout, so the page's
+    script decides (`comments-hover.js`), again whenever the text moves. Nothing is in the HTML:
+    without the script, and in print, every thread is open.
   - **On a whole block.** A display takes threads after its closing `$$`, a `:::` block on its
     opening line, a figure after its image, a table at the end of its caption line, in any order
     with the label; each `{>>...<<}` run is a thread:
