@@ -176,6 +176,7 @@ test("serve: only a local Host is answered; a comment cannot go to a landing pag
   const root = tree(t, project), s = await serve(t, root);
   assert.equal(s.pathname, "/");
   for (const p of ["/", "/notes/a.md", "/__mdplus/notes", "/__mdplus/events?page=/"]) assert.equal((await s.get(p, { host: "evil.example" })).status, 403, p);
+  for (const host of ["localhost.evil.example", "127.0.0.1.evil.example:4810"]) assert.equal((await s.get("/", { host })).status, 403, host);
   assert.equal((await s.get("/", { host: "localhost:1" })).status, 200);
   const { token, rev } = JSON.parse(/window\.__mdplusEdit = (\{.*?\});/.exec((await s.get("/notes/a.md")).body)[1]);
   assert.doesNotMatch((await s.get("/notes/")).body, /__mdplusEdit = /);
