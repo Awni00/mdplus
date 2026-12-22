@@ -39,8 +39,9 @@ export interface Nav {
   landing?: { name: string; dir: string; list: string; about: string; intro?: { name: string; href: string; about: string } };
 }
 
-const crumbsHtml = (nav: Nav) => !nav.crumbs.length && !nav.file ? "" :
-  `<nav class="crumbs" aria-label="Folders"${nav.file ? ` data-file="${esc(nav.file)}"` : ""}>${nav.crumbs.map((c) => `<a href="${esc(c.href)}">${esc(c.name)}</a>`).join("<i>/</i>")}${nav.file ? `<button class="goto" type="button">Go to note <kbd>/</kbd></button>` : ""}</nav>\n`;
+// The row above the title: the breadcrumb, and at the right end the "go to note" button and the toggle.
+const crumbRow = (nav: Nav, toggle: string) => !nav.crumbs.length && !nav.file ? "" :
+  `<div class="crumb-row">\n<nav class="crumbs" aria-label="Folders"${nav.file ? ` data-file="${esc(nav.file)}"` : ""}>${nav.crumbs.map((c) => `<a href="${esc(c.href)}">${esc(c.name)}</a>`).join("<i>/</i>")}</nav>\n<div class="crumb-acts">${nav.file ? `<button class="goto" type="button">Go to note <kbd>/</kbd></button>` : ""}${toggle}</div>\n</div>\n`;
 
 // A landing page's body: the introduction, which nav.js folds when it is long, and the list.
 const landingHtml = ({ dir, intro, list }: NonNullable<Nav["landing"]>, body: string) =>
@@ -57,13 +58,14 @@ export function titleOf(ctx: Ctx, md: MarkdownIt, env: any): { html: string; tex
   return { html: renderLinkText(md, kids, env) || esc(name), text: plain(kids) || name };
 }
 
-/** Title, subtitle, authors and date; shared by the page and the VS Code preview. */
-export function titleBlock(ctx: Ctx, md: MarkdownIt, env: any, nav?: Nav): string {
+/** Title, subtitle, authors and date; shared by the page and the VS Code preview. The page also gives
+ *  the theme toggle, which goes in the breadcrumb's row, else in the title's, else above the text. */
+export function titleBlock(ctx: Ctx, md: MarkdownIt, env: any, nav?: Nav, toggle = ""): string {
   const s = ctx.settings;
   const inline = (x: string) => renderInline(md, x, { mdplus: env?.mdplus });
   const titleHtml = s.title ? inline(s.title) : ctx.titleTokens ? md.renderer.renderInline(ctx.titleTokens, md.options, env) : esc(nav?.landing?.name ?? "");
-  const above = nav ? crumbsHtml(nav) : "";
-  if (!titleHtml) return above && `<header class="title-block bare">\n${above}</header>\n`;
+  const row = nav ? crumbRow(nav, toggle) : "", above = row || (toggle && toggle + "\n");
+  if (!titleHtml) return above && `<header class="title-block ${row ? "bare" : "empty"}">\n${above}</header>\n`;
   const authors = s.author ? (Array.isArray(s.author) ? s.author : [s.author]).map(String) : [];
   const byline = [authors.map(inline).join(", "), s.date ? esc(String(s.date)) : ""].filter(Boolean).join(" · ");
   return `<header class="title-block">\n${above}<h1 class="title">${titleHtml}</h1>\n${s.subtitle ? `<p class="subtitle">${inline(s.subtitle)}</p>\n` : ""}${byline ? `<p class="byline">${byline}</p>\n` : ""}${nav?.landing ? `<p class="byline n-about">${s.title || ctx.titleTokens ? `${esc(nav.landing.name)}/ · ` : ""}${nav.landing.about}</p>\n` : ""}</header>\n`;
@@ -80,7 +82,7 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, { reload,
   const s = ctx.settings, script = nonce ? `<script nonce="${nonce}">` : "<script>";   // a nonce where a content security policy asks for one
   // The theme picked with the toggle is kept in localStorage; the VS Code panel (the one page with a
   // nonce) sets its theme itself.
-  const header = titleBlock(ctx, md, env, nav);
+  const header = titleBlock(ctx, md, env, nav, TOGGLE);
   const titleText = (s.title ?? plain(ctx.titleTokens ?? [])) || (nav?.landing?.name ?? path.basename(ctx.file || "untitled", ".md"));
   if (nav?.landing) body = landingHtml(nav.landing, body);
   const toc = tocNav(ctx, md, env);
@@ -110,7 +112,6 @@ ${css}
 </style>
 ${nonce ? "" : `${script}try{var t=localStorage.getItem("mdplus-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>\n`}</head>
 <body>
-${TOGGLE}
 ${root}
 ${ROOT_END}
 ${script}

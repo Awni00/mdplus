@@ -1,7 +1,9 @@
 // Theme toggle, ToC highlighting, and opening <details> for printing and for links into them.
 (function () {
   var root = document.documentElement;
-  document.querySelector(".theme-toggle").addEventListener("click", function () {
+  // On the document, since the toggle is in the part of the page that serve and the panel swap.
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest(".theme-toggle")) return;
     var current = root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     var next = current === "dark" ? "light" : "dark";
     root.dataset.theme = next;

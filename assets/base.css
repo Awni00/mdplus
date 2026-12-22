@@ -56,19 +56,26 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--fo
 .with-toc > main { grid-area: main; }
 .with-toc > .toc { grid-area: toc; justify-self: end; width: 100%; max-width: 14rem; }
 
-/* The toggle sits at the right end of the title row and scrolls away with it, so it never covers
-   the text or a comment card. */
+/* The toggle is in the header and scrolls away with it. It ends at the text column's right edge: in
+   the breadcrumb's row (nav.css), else on the title's first line, which wraps clear of it, else in
+   the space above the text. */
 .theme-toggle {
-  position: absolute; top: 2.3rem; right: 12px; z-index: 10; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
-  border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--muted); cursor: pointer;
+  position: relative; flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0;
+  border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer;
 }
-.theme-toggle:hover { color: var(--fg); }
+.theme-toggle:hover { background: var(--code-bg); color: var(--fg); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.theme-toggle svg { width: 1.05rem; height: 1.05rem; }
+@media (pointer: coarse) { .theme-toggle::after { content: ""; position: absolute; inset: -0.5rem -0.35rem; } }   /* a larger target for a finger */
 .theme-toggle .icon-sun { display: var(--icon-sun); }
 .theme-toggle .icon-moon { display: var(--icon-moon); }
 
 /* Title block. */
 .title-block { margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid var(--rule); }
 .title-block .title { margin: 0; padding: 0; border: 0; font-size: 1.75rem; }
+.title-block > .theme-toggle { float: right; margin: 0.2rem -0.35rem 0 0.75rem; }
+.title-block.empty { position: relative; margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.title-block.empty > .theme-toggle { position: absolute; right: 0; bottom: 0.35rem; margin-top: 0; }
 .subtitle { margin: 0.4rem 0 0; font-size: 1.1rem; color: var(--muted); }
 .byline { margin: 0.6rem 0 0; font-family: var(--font-ui); font-size: 0.85rem; color: var(--muted); }
 
@@ -271,7 +278,7 @@ ol.bib-numbered li::before { content: "[" attr(data-n) "]"; display: inline-bloc
 @media print {
   :root { --bg: #fff; --fg: #000; --code-bg: #f4f4f4; }
   body { font-size: 11pt; }
-  .theme-toggle, .toc { display: none !important; }
+  .theme-toggle, .title-block.empty, .toc { display: none !important; }
   .layout, .layout.with-toc { display: block; max-width: none; padding: 0; }
   a { color: inherit; text-decoration: none; }
   a.ref, a.cite { background: none; }

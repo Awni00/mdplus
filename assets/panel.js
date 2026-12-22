@@ -21,7 +21,8 @@
   }
   theme();
   new MutationObserver(theme).observe(document.body, { attributes: true });
-  document.querySelector(".theme-toggle").addEventListener("click", function () {
+  document.addEventListener("click", function (e) {   // after page.js's, which sets the theme
+    if (!e.target.closest(".theme-toggle")) return;
     follow = false;
     post({ type: "theme", theme: document.documentElement.dataset.theme });
   });

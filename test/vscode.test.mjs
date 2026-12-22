@@ -272,7 +272,7 @@ test("panel: the full page under a content security policy; scripts run only wit
   assert.equal(scripts.filter((s) => s === `<script nonce="${nonce}">`).length, 1, "the page's script tag carries it");
   assert.deepEqual(scripts.filter((s) => !s.includes("nonce")), ["<script>"], "a script in the note does not");
   assert.match(web.html, /<html lang="en" data-theme="dark">/, "VS Code's theme");
-  assert.match(web.html, /<header class="title-block">\n<nav class="crumbs" [^>]*data-file="note.md">.*<\/nav>\n<h1 class="title">Note<\/h1>/);
+  assert.match(web.html, /<header class="title-block">\n<div class="crumb-row">\n<nav class="crumbs" [^>]*data-file="note.md">.*?<\/nav>\n<div class="crumb-acts"><button class="goto".*?<button class="theme-toggle".*?<\/div>\n<\/div>\n<h1 class="title">Note<\/h1>/s);
   assert.match(web.html, /<p data-l="3,4">A first sentence here\.<\/p>/);
   assert.ok(web.html.includes(`src="vscode-res:${path.join(dir, "fig.png")}"`), "local images go through the webview");
   assert.deepEqual(web.options.localResourceRoots.map((u) => u.fsPath), [dir]);
@@ -629,7 +629,7 @@ test("panel: a landing page follows its notes live; the go-to box gets the proje
   fs.writeFileSync(at("sub/new.md"), "# Brand new\n");
   assert.ok(await until(() => web.posted.some((m) => m.type === "update" && /Brand new/.test(m.root))));
   await web.receive({ type: "open", href: at("sub/b.md") });
-  assert.match(web.html, /<a href="[^"]*">sub<\/a><button/);
+  assert.match(web.html, /<a href="[^"]*">sub<\/a><\/nav>\n<div class="crumb-acts"><button class="goto"/);
   await web.receive({ type: "notes" });
   assert.ok(await until(() => web.posted.some((m) => m.type === "notes")));
   assert.deepEqual(web.posted.find((m) => m.type === "notes").list.map((n) => [n.file, n.title, n.open, n.href]).sort(),

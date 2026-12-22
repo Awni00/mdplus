@@ -418,8 +418,11 @@ scopes:
 
 - One base stylesheet built on CSS variables (colours, fonts, widths, callout colours).
 - A theme is a CSS file that overrides variables or adds rules.
-- Light and dark modes with a toggle; follows the system setting by default. The toggle sits
-  at the right end of the title row and scrolls away with it, so it never covers a comment card.
+- Light and dark modes with a toggle; follows the system setting by default. The toggle is part of
+  the header and ends at the text column's right edge, so it follows the column in every layout,
+  scrolls away with the title, and never covers the text or a comment card. With a breadcrumb it is
+  in that row, after "Go to note"; else on the title's first line, which wraps clear of it; with
+  no title either, in the space above the text.
 - Widths: `--width` (44rem) is the text column; `--min-width` (30rem) is the narrowest it gets
   to keep comment cards in the margin; `--cm-w` (13rem) and `--cm-gap` (1.25rem) are the cards
   and their gap from the text. Cards go to the margin (page and own VS Code panel) from

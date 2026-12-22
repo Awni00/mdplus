@@ -109,7 +109,7 @@ test("landing: the introduction is the first file of landing.intro that the fold
   set("landing: { intro: [n.md, index.md] }\nscopes:\n  - paths: ['s/*']\n    landing: { intro: [] }\n");
   assert.match(main(await page(root)), /<h1 class="title">A note<\/h1>/);
   html = main(await page(root, path.join(root, "s")));
-  assert.match(html, /<nav class="crumbs" aria-label="Folders"><a href="\/">mdplus-notes-\w+<\/a><\/nav>\n<h1 class="title">s<\/h1>/);
+  assert.match(html, /<nav class="crumbs" aria-label="Folders"><a href="\/">mdplus-notes-\w+<\/a><\/nav>\n<div class="crumb-acts"><button class="theme-toggle".*?<\/button><\/div>\n<\/div>\n<h1 class="title">s<\/h1>/s);
   assert.doesNotMatch(html, /n-intro/);
   assert.match(html, /href="\/s\/README.md"/);
 });
@@ -168,7 +168,7 @@ test("serve: a folder's landing pages; a link that leaves it is explained", asyn
   assert.doesNotMatch(main(top.body), /crumbs|other/);
   assert.match((await s.get("/notes/sub/")).body, /<nav class="crumbs" aria-label="Folders"><a href="\/notes\/">notes<\/a><\/nav>/);
   const note = (await s.get("/notes/a.md")).body;
-  assert.match(note, /<nav class="crumbs" aria-label="Folders" data-file="a.md"><a href="\/notes\/">notes<\/a><button class="goto"/);
+  assert.match(note, /<nav class="crumbs" aria-label="Folders" data-file="a.md"><a href="\/notes\/">notes<\/a><\/nav>\n<div class="crumb-acts"><button class="goto"/);
   assert.equal((await s.get(/<img src="([^"]+)"/.exec(note)[1])).body, "<svg/>", "an image a page uses, from anywhere");
   const out = await s.get("/other/b.md");
   assert.equal(out.status, 404);
