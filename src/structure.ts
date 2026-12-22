@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import type MarkdownIt from "markdown-it";
 import container from "markdown-it-container";
-import { type Ctx, diag, esc, renderInline } from "./types.js";
+import { type Ctx, diag, esc } from "./types.js";
 import { ICONS } from "./icons.js";
 import { onlyThreads, splitThreads } from "./comments.js";
 import { missingHint, parseInfo as fenceInfo } from "./plugins.js";
@@ -58,6 +58,20 @@ function callouts(state: any) {
     tokens.splice(i + 1, 0, token("callout_title_open", 1, {}),
       token("inline", 0, { content: meta.title, map: map && [map[0], map[0] + 1], children: [], level: tokens[i].level + 2, meta: null }),
       token("callout_title_close", -1, {}), token("callout_body_open", 1, {}));
+  }
+}
+
+// A ::: block's title is an inline token too, on the block's first line, until the numbering pass
+// runs it into the block's head.
+function blockTitles(state: any) {
+  const tokens = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "container_mdplus_open") continue;
+    const { kind, title } = parseInfo(splitThreads(tokens[i].info).info), map = tokens[i].map;
+    if (!title || kind === "references") continue;
+    const inline = new state.Token("inline", "", 0);
+    Object.assign(inline, { content: title, map: map && [map[0], map[0] + 1], children: [], block: true, level: tokens[i].level + 1, meta: { blockTitle: true } });
+    tokens.splice(i + 1, 0, inline);
   }
 }
 
@@ -217,15 +231,16 @@ function numbering(state: any) {
   };
 
   let near = 0;   // the line of the last token with one: a table cell's inline token has none
+  const place = (t: any) => {
+    for (const c of t.children ?? []) {   // (a block's title, run into its first paragraph, has its lines already)
+      if (t.map && c.meta?.pos !== undefined) c.meta.line ??= t.map[0] + 1 + (t.content.slice(0, c.meta.pos).match(/\n/g)?.length ?? 0);
+      if (c.type === "image" || c.type === "mdplus_ref" || c.type === "link_open") (c.meta ??= {}).line ??= near + 1;
+    }
+  };
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.map) near = t.map[0];
-    if (t.type === "inline") {
-      for (const c of t.children ?? []) {
-        if (t.map && c.meta?.pos !== undefined) c.meta.line = t.map[0] + 1 + (t.content.slice(0, c.meta.pos).match(/\n/g)?.length ?? 0);
-        if (c.type === "image" || c.type === "mdplus_ref" || c.type === "link_open") (c.meta ??= {}).line ??= near + 1;
-      }
-    }
+    if (t.type === "inline") place(t);
     if (t.type === "heading_open" && i !== titleIdx) {
       const inline = tokens[i + 1], lvl = +t.tag.slice(1) - top;
       let id = stripAttr(inline);
@@ -258,24 +273,28 @@ function numbering(state: any) {
         if (PREFIX_KIND[prefix] && !PREFIX_KIND[prefix].includes(info.kind))
           diag(ctx, "warning", `label {#${info.label}} is on a ${info.kind}; its prefix suggests ${PREFIX_KIND[prefix].join(" or ")}`, line(t));
       }
-      register(info.label, cap(info.kind), num, t, { title: info.title });
+      const title = tokens[i + 1]?.meta?.blockTitle ? tokens.splice(i + 1, 1)[0] : null;
+      if (title) place(title);
+      t.meta.titled = !!title?.children.length;   // not when hiding comments leaves nothing of it
+      register(info.label, cap(info.kind), num, t, { titleToken: title });
       // Run-in head: inserted at the start of the first paragraph, or as its own paragraph. A proof
       // whose first paragraph starts with "Sketch:" keeps that paragraph as its lead line, the sketch
       // muted. A folding proof's head (and sketch) is the <summary>.
       if (info.kind === "proof") glueTombstone(state, tokens, i);
-      const head = new state.Token("mdplus_head", "", 0);
-      head.meta = t.meta;
+      const open = new state.Token("mdplus_head_open", "", 1), close = new state.Token("mdplus_head_close", "", -1);
+      open.meta = close.meta = t.meta;
+      const head = [open, ...(title?.children ?? []), close];
       const first = tokens[i + 1]?.type === "paragraph_open" ? tokens[i + 2] : null;
       const sketch = info.kind === "proof" && first?.children?.[0]?.type === "text" ? /^Sketch:[ \t]*/.exec(first.children[0].content) : null;
       if (sketch) {
         first.children[0].content = first.children[0].content.slice(sketch[0].length);
         const so = new state.Token("html_inline", "", 0), sc = new state.Token("html_inline", "", 0);
         so.content = '<span class="proof-sketch">'; sc.content = "</span>";
-        first.children = [head, so, ...first.children, sc];
+        first.children = [...head, so, ...first.children, sc];
         if (fold) tokens[i + 1].tag = tokens[i + 3].tag = "summary";
-      } else if (first && !fold) first.children.unshift(head);
+      } else if (first && !fold) first.children.unshift(...head);
       else {
-        const p = new state.Token("inline", "", 0); p.children = [head]; p.content = "";
+        const p = new state.Token("inline", "", 0); p.children = head; p.content = "";
         const po = new state.Token("paragraph_open", fold ? "summary" : "p", 1), pc = new state.Token("paragraph_close", fold ? "summary" : "p", -1);
         tokens.splice(i + 1, 0, po, p, pc);
       }
@@ -335,6 +354,7 @@ export function structurePlugin(md: MarkdownIt) {
   md.use(container, "mdplus", { validate: isContainer });
   md.core.ruler.after("block", "mdplus_callouts", callouts);
   md.core.ruler.after("mdplus_callouts", "mdplus_captions", captions);
+  md.core.ruler.after("mdplus_captions", "mdplus_block_titles", blockTitles);
   md.core.ruler.push("mdplus_figures", figuresAndTasks);
   md.core.ruler.push("mdplus_numbering", numbering);
 
@@ -365,14 +385,14 @@ export function structurePlugin(md: MarkdownIt) {
     }
     return "</div>\n";
   };
-  r.mdplus_head = (tokens, idx, _o, env) => {
+  r.mdplus_head_open = (tokens, idx) => {
     const m = tokens[idx].meta;
-    const title = m.title ? renderInline(md, m.title, { mdplus: env?.mdplus }) : "";
-    if (m.kind === "proof") {
-      const chev = m.fold ? `<span class="proof-chev" aria-hidden="true"></span>` : "";
-      return `${chev}<span class="env-head">Proof${title ? ` (${title})` : ""}.</span> `;
-    }
-    return `<span class="env-head">${cap(m.kind)}${m.num ? ` ${m.num}` : ""}${title ? ` <span class="env-title">(${title})</span>` : ""}.</span> `;
+    if (m.kind === "proof") return `${m.fold ? `<span class="proof-chev" aria-hidden="true"></span>` : ""}<span class="env-head">Proof${m.titled ? " (" : ""}`;
+    return `<span class="env-head">${cap(m.kind)}${m.num ? ` ${m.num}` : ""}${m.titled ? ` <span class="env-title">(` : ""}`;
+  };
+  r.mdplus_head_close = (tokens, idx) => {
+    const m = tokens[idx].meta;
+    return `${m.titled ? (m.kind === "proof" ? ")" : ")</span>") : ""}.</span> `;
   };
   r.callout_open = (tokens, idx, _o, env) => {
     const m = tokens[idx].meta, ctx = ctxOf(env), conf = ctx?.settings.callouts[m.type];

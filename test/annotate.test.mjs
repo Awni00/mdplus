@@ -349,6 +349,44 @@ test("comments: a thread in a callout's title has its cards outside the callout,
   }
 });
 
+test("comments: a thread in a ::: block's title has its cards outside the head, a number and its line", () => {
+  const card = (n) => `<span class="cm-thread" data-a="\\d" data-t="${n}">.*?</span></span>`;
+  for (const [kind, close] of [["theorem", null], ["proof", "div"], ["proof-", "details"], ["proof+", "details"]]) {
+    const src = `Before.\n\n::: ${kind} (A {==title==}{>>@a: one<<}{>>@b: two<<} here) {#thm:x} {>>@a: three<<}\nBody {==text==}{>>@a: four<<}.\n:::\n`;
+    const { html, threads } = render(src, "", {}), root = rootOf(html);
+    const head = /<span class="env-head">(.*?)\.<\/span> /s.exec(root)[1];
+    assert.match(head, /A <mark class="cm" data-a="\d" data-t="0">title<\/mark> here\)/);
+    assert.doesNotMatch(head, /cm-thread/);
+    assert.doesNotMatch(root, /<summary>(?:(?!<\/summary>).)*cm-thread/s, "a click on a card would toggle the proof");
+    // The margin cards: the title's, then the block's, just before it.
+    assert.match(root, new RegExp(`<div class="cm-anchor">${card(0)}</div>\n<div class="cm-anchor">${card(1)}</div>\n<(div|details) class="env `));
+    // The copies for narrow pages, in the same order: after the head paragraph, or after a proof.
+    const below = `<div class="cm-below cm-below-block">${card(1)}</div>`;
+    assert.match(root, new RegExp(`${close ? `</${close}>` : "</p>"}\n<div class="cm-below">${card(0)}</div>\n${below}`));
+    // Source order, so that the page edits the right one; the block is named without its comments.
+    const name = kind === "theorem" ? "Theorem 1" : "Proof";
+    assert.deepEqual(threads.map((t) => [t.line, t.anchor]), [[3, "title"], [3, `${name} (A title here)`], [4, "text"]]);
+    assert.equal(applyEdit(src, threads, { op: "resolve", thread: 0 }, "x").src, src.replace("{==title==}{>>@a: one<<}{>>@b: two<<}", "title"));
+    assert.equal(applyEdit(src, threads, { op: "reply", thread: 0, text: "ok" }, "x").src, src.replace("two<<}", "two<<}{>>@x: ok<<}"));
+    assert.equal(applyEdit(src, threads, { op: "resolve", thread: 1 }, "x").src, src.replace(" {>>@a: three<<}", ""));
+    const hidden = rootOf(render(src, "", { set: ["comments=hide"] }).html);
+    assert.doesNotMatch(hidden, /class="cm|cm-on|three|\bone\b/);
+    assert.match(hidden, /A title here\)/);
+  }
+  // Nothing left of a title: no empty parentheses.
+  assert.match(render("::: theorem ({++New++}{>>@a:<<})\nText.\n:::\n", "", { set: ["comments=hide"] }).html, /<span class="env-head">Theorem 1\.<\/span>/);
+  // Alone, it does not mark the block; the same comment twice on the line: each is edited in its place.
+  assert.doesNotMatch(rootOf(render("::: theorem ({==T==}{>>x<<})\nText.\n:::\n", "", {}).html), /cm-on/);
+  const twice = "::: theorem (T{>>@a: x<<}) {>>@a: x<<}\nText.\n:::\n", { threads } = render(twice, "", {});
+  assert.equal(applyEdit(twice, threads, { op: "resolve", thread: 0 }, "x").src, "::: theorem (T) {>>@a: x<<}\nText.\n:::\n");
+  assert.equal(applyEdit(twice, threads, { op: "resolve", thread: 1 }, "x").src, "::: theorem (T{>>@a: x<<})\nText.\n:::\n");
+});
+
+test("::: titles: references in them are checked, at the line of the title", () => {
+  const { diags } = render("Text.\n\n::: theorem (After @thm:none)\nOne\ntwo.\n:::\n", "", {});
+  assert.deepEqual(diags.map((d) => [d.line, d.message]), [[3, "undefined reference @thm:none"]]);
+});
+
 test("comments: a display or ::: block lists the numbers of its threads, for the hover link", () => {
   const src = "A {==word==}{>>@a: one<<}.\n\n$$\na=b\n$$ {>>@b: two<<} {>>@c: three<<}\n\n::: theorem {>>@a: four<<}\nText.\n:::\n";
   const { html } = render(src, "", {});

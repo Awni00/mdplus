@@ -83,7 +83,7 @@ td .cm-thread, th .cm-thread { display: none; }
    by its head; pointing at either lights up the other. */
 .cm-anchor { height: 0; }
 .cm-anchor > .cm-thread { margin-top: 1rem; }
-.cm-anchor:has(+ .env) > .cm-thread { margin-top: 1.4rem; }
+.cm-anchor:has(+ .env, + .cm-anchor + .env) > .cm-thread { margin-top: 1.4rem; }   /* the second: threads in the title, before those on the block */
 .math-display.cm-on { background: color-mix(in srgb, var(--cm-hl) 55%, transparent); border-radius: 7px; margin-inline: -0.55rem; padding: 0.3rem 0.55rem; transition: background 0.12s; }
 .env.cm-on > :is(p, summary):first-child > .env-head { background: var(--cm-hl); border-radius: 2px; padding: 0.08em 0.15em; margin-left: -0.15em; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.12s; }
 /* Blocks: .cm-hot as for highlights; the neighbour selectors below reach the margin copy only. */

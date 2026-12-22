@@ -107,9 +107,8 @@ function renderRefs(md: MarkdownIt, ctx: Ctx, items: Item[], env: any): string {
       }
       drawing.add(first.id);
       // Unnumbered target: a section by its title, a block by its name and title.
-      const text = first.type === "sec" && (first as any).titleToken
-        ? renderLinkText(md, (first as any).titleToken.children, env)
-        : `${first.name}${first.title ? ` (${renderLinkText(md, md.parseInline(first.title, { mdplus: env?.mdplus })[0]?.children ?? [], { mdplus: env?.mdplus })})` : ""}`;
+      const title = first.titleToken && renderLinkText(md, first.titleToken.children, env);
+      const text = first.type === "sec" && first.titleToken ? title : `${first.name}${title ? ` (${title})` : ""}`;
       drawing.delete(first.id);
       return link(first, text);
     }

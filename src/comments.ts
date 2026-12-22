@@ -157,26 +157,30 @@ function figureThreads(state: any) {
   }
 }
 
-// After inline parsing: the threads in a callout's title move into an anchor just before the callout;
-// their marks stay in the title. The title is a flex box, which would grow to hold a card floated
-// inside it, and in a callout that folds it is the <summary>, where a click on a card would toggle it.
-function calloutThreads(state: any) {
+// After inline parsing: the threads in a callout's or a ::: block's title move into an anchor just
+// before it; their marks stay in the title. A callout's title is a flex box, which would grow to hold
+// a card floated inside it, and in one that folds (a proof too) it is the <summary>, where a click on
+// a card would toggle it. A ::: block's title is in its head, at the start of its first paragraph.
+function titleThreads(state: any) {
   const tokens: any[] = state.tokens;
   for (let i = 0; i < tokens.length; i++) {
-    if (tokens[i].type !== "callout_open") continue;
-    const title = tokens[i + 2], cards: any[] = [], rest: any[] = [];
-    let on = false;
+    const block = tokens[i], callout = block.type === "callout_open", title = tokens[i + 2];
+    if (!callout && !(block.type === "container_mdplus_open" && title?.children?.[0]?.type === "mdplus_head_open")) continue;
+    const cards: any[] = [], rest: any[] = [];
+    let on = false, inTitle = true;
     for (const c of title.children ?? []) {
-      if (c.type === "mdplus_cm_thread_open") on = true;
+      if (c.type === "mdplus_head_close") inTitle = false;
+      if (inTitle && c.type === "mdplus_cm_thread_open") on = true;
       (on ? cards : rest).push(c);
       if (c.type === "mdplus_cm_thread_close") on = false;
     }
     if (!cards.length) continue;
     title.children = rest;
-    const inline = new state.Token("inline", "", 0);
-    Object.assign(inline, { content: title.content, map: title.map, children: cards });
-    tokens.splice(i, 0, ...anchor(state, inline, tokens[i].level));
-    inline.meta = { callout: tokens[i + 3] };
+    const inline = new state.Token("inline", "", 0), map = callout ? title.map : block.map && [block.map[0], block.map[0] + 1];
+    Object.assign(inline, { content: block.meta.title, map, children: cards, meta: callout ? { callout: block } : { titleOf: block } });
+    // Before the anchor of the threads on the whole block, which come after the title in the source.
+    const at = tokens[i - 2]?.meta?.block === block ? i - 3 : i;
+    tokens.splice(at, 0, ...anchor(state, inline, block.level));
     i += 3;
   }
 }
@@ -204,6 +208,17 @@ function belowBlock(tokens: any[], b: number): number {
   return c;
 }
 
+/** Source text as written: without comments and marks, and with a suggestion's old text. */
+function sourceAsWritten(s: string): string {
+  let out = "";
+  for (let i = 0; i < s.length;) {
+    const t = scanThread(s, i, s.length), keep = t && (t.kind === "hl" ? t.mark : t.old);
+    out += t ? (keep ? sourceAsWritten(s.slice(...keep)) : "") : s[i];
+    i = t ? t.end : i + 1;
+  }
+  return out;
+}
+
 /** How `mdplus comments` names a block a thread is on. */
 function blockName(t: any): string {
   if (t.type === "mdplus_math_block") {
@@ -213,7 +228,8 @@ function blockName(t: any): string {
   const m = t.meta ?? {}, short = (s: string) => (s.length > 60 ? s.slice(0, 60) + "…" : s);
   if (t.type === "figure_open") return `Figure${m.num ? ` ${m.num}` : ""} (${short(m.img?.content ?? "")})`;
   if (t.type === "capfig_open") return `${m.kind === "fig" ? "Figure" : "Table"}${m.num ? ` ${m.num}` : ""}${m.caption ? ` (${short(m.caption)})` : ""}`;
-  return `${m.kind ? m.kind[0].toUpperCase() + m.kind.slice(1) : "Block"}${m.num ? ` ${m.num}` : ""}${m.title ? ` (${m.title})` : ""}`;
+  const title = sourceAsWritten(m.title ?? "").trim();
+  return `${m.kind ? m.kind[0].toUpperCase() + m.kind.slice(1) : "Block"}${m.num ? ` ${m.num}` : ""}${title ? ` (${title})` : ""}`;
 }
 
 /** Why a suggestion mark starting here is not one, if it is not: for `mdplus check`. */
@@ -298,14 +314,14 @@ function below(state: any) {
   if (state.inlineMode) return;
   const tokens: any[] = state.tokens, ctx: Ctx | undefined = state.env?.mdplus;
   figureThreads(state);
-  calloutThreads(state);
+  titleThreads(state);
   for (let i = tokens.length - 1; i >= 0; i--) {
     let kids: any[] | null = tokens[i].type === "inline" ? tokens[i].children : null;
     if (!kids?.some((c) => c.type === "mdplus_cm_thread_open")) continue;
     // A block's threads: no point marks (the block is the anchor), and the block names the thread.
     const onBlock = tokens[i].meta?.blockThread ? tokens.indexOf(tokens[i].meta.block) : -1;
     if (onBlock >= 0) kids = tokens[i].children = kids.filter((c) => c.type !== "mdplus_cm_open" && c.type !== "mdplus_cm_close");
-    const copy: any[] = [];
+    const copy: any[] = [], found: any[] = [];
     for (let k = 0, on = false; k < kids!.length; k++) {
       if (kids![k].type === "mdplus_cm_thread_open") {
         on = true;
@@ -313,12 +329,14 @@ function below(state: any) {
         let m = i;   // a table cell's text has no line of its own: its row has
         while (m > 0 && !tokens[m].map) m--;
         const line = (tokens[m].map?.[0] ?? 0) + tokens[i].content.slice(0, pos).split("\n").length;
-        ctx?.threads.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, ...(sg ? { sg } : {}), token: kids![k], mark: onBlock >= 0 ? null : mark, block: onBlock >= 0 ? tokens[onBlock] : null } as any);
+        found.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, ...(sg ? { sg } : {}), token: kids![k], mark: onBlock >= 0 ? null : mark, block: onBlock >= 0 ? tokens[onBlock] : null });
       }
       if (on) copy.push(kids![k]);
       if (kids![k].type === "mdplus_cm_thread_close") on = false;
     }
-    let j = onBlock >= 0 ? belowBlock(tokens, onBlock) : tokens[i].meta?.callout ? belowCallout(tokens, tokens[i].meta.callout) : Math.min(i + 1, tokens.length - 1);
+    ctx?.threads.unshift(...found);   // blocks are visited last to first
+    const titled = tokens[i].meta?.titleOf;
+    let j = onBlock >= 0 ? belowBlock(tokens, onBlock) : titled ? belowBlock(tokens, tokens.indexOf(titled)) : tokens[i].meta?.callout ? belowCallout(tokens, tokens[i].meta.callout) : Math.min(i + 1, tokens.length - 1);
     const cell = onBlock < 0 && /^t[dh]_close$/.test(tokens[j].type);
     if (cell) while (j < tokens.length - 1 && tokens[j].type !== "table_close") j++;
     const t = new state.Token("mdplus_cm_below", "div", 0);
@@ -339,7 +357,7 @@ function below(state: any) {
     }
   }
   delete state.env.mdplusBad;
-  ctx.threads.sort((a, b) => a.line - b.line);   // blocks are visited last to first
+  ctx.threads.sort((a, b) => a.line - b.line);
   // Each thread carries its number, as does its highlight (a block lists the numbers of all its
   // threads, and takes the author colour of its first): the page links a highlight to whichever
   // copy of its card shows (comments-hover.js), and serve edits a thread by its number.

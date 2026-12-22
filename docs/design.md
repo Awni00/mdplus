@@ -155,6 +155,10 @@ Plain GitHub Markdown stays valid. Additions:
     just before the callout, level with the title. Inside the title it would stretch the callout (a
     flex box grows to hold a float), and a click on it would toggle a callout that folds. On narrow
     pages the card goes after the title, or after the whole callout when it folds.
+  - **In a `:::` block's title.** `::: theorem (A {==title==}{>>...<<} here)`. The highlight stays in
+    the head, and the card floats from an anchor just before the block, so a
+    click on it does not toggle a folding proof. On narrow pages the card goes where one on the
+    whole block goes. With both kinds, the title's cards come first, as in the source.
   - Each author gets one of five colours, chosen from the name.
   - `comments: hide` (a setting like any other, e.g. `--set comments=hide`) renders a clean
     page for sharing: the comments are dropped and the highlighted text stays.
