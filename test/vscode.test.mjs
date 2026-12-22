@@ -481,3 +481,19 @@ test("panel: the zoom keys work only in the preview, so the window zoom works ev
   assert.deepEqual(zoomKeys.filter((k) => k.mac === "cmd+=" || k.mac === "cmd+-" || k.mac === "cmd+0").map((k) => k.key), ["ctrl+=", "ctrl+-", "ctrl+0"]);
   assert.ok(cmds.some((c) => c.command === "mdplus.resetZoom"));
 });
+
+test("vscode: the built-in preview draws plugins' blocks once loaded, and leaves browser plugins' to VS Code", async () => {
+  await ext.pluginsReady();
+  const html = preview("```upper\nhi\n```\n\n: Big {#fig:big}\n\n```glow\nx\n```\n");
+  assert.match(html, /<figure class="figure" id="fig:big"[^>]*>\n<div class="drawn drawn-upper"><svg/);
+  assert.match(html, /<pre><code class="language-glow">x/);
+});
+
+test("panel: a plugin's block is drawn, and a browser plugin's script runs with the nonce", async (t) => {
+  await ext.pluginsReady();
+  const { web } = await openPanel(t, "```glow\nx\n```\n\n```upper\nhi\n```\n");
+  const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(web.html)[1];
+  assert.equal(web.html.match(new RegExp(`<script nonce="${nonce}">`, "g")).length, 2, "the page's scripts, then the plugin's");
+  assert.match(web.html, new RegExp(`<script nonce="${nonce}">\\n// Marks each glow`));
+  assert.match(web.html, /<div class="drawn drawn-upper"><svg/);
+});

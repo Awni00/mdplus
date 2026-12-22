@@ -5,8 +5,10 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type MarkdownIt from "markdown-it";
+import { clientScripts } from "./plugins.js";
 import { type Ctx, assetDir, diag, esc, renderInline } from "./types.js";
 
+const ROOT_END = "<!--/mdplus-root-->";
 const assets = new Map<string, string>();
 const asset = (name: string) => {
   if (!assets.has(name)) assets.set(name, fs.readFileSync(path.join(assetDir(), name), "utf8"));
@@ -63,6 +65,9 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: 
   }).join("\n");
   const hasMath = body.includes('class="katex') || header.includes('class="katex');
   const tips = / data-tip[\s>]/.test(root);
+  // Browser plugins' scripts, only on pages with their blocks; their names are part of the style key,
+  // so serve and the panel load the whole page again when the set changes.
+  const clients = [...(ctx.clients ?? [])], scripts = clientScripts(clients);
   const css = `${hasMath ? katexCss(root) + "\n" : ""}${asset("base.css")}\n${tips ? asset("tips.css") + "\n" : ""}${marks ? asset("comments.css") + "\n" : ""}${theme}`;
   const html = `<!doctype html>
 <html lang="en">
@@ -78,17 +83,19 @@ ${nonce ? "" : `${script}try{var t=localStorage.getItem("mdplus-theme");if(t==="
 <body>
 ${TOGGLE}
 ${root}
+${ROOT_END}
 ${script}
 ${asset("page.js")}${tips ? asset("tips.js") : ""}${threads ? asset("comments-hover.js") : ""}${reload ? "\n" + reload : ""}
 </script>
-</body>
+${scripts.map((s) => `${script}\n${s}\n</script>\n`).join("")}</body>
 </html>
 `;
-  return { html, styleKey: createHash("sha1").update(css).digest("hex") };
+  return { html, styleKey: createHash("sha1").update(css).update(clients.map((p) => "\0" + p.name).join("")).digest("hex") };
 }
 
-/** The part of a page that serve swaps in place on each update. */
+/** The part of a page that serve swaps in place on each update. It ends at the last marker: one
+ *  written in the note comes before it, and in plugins' scripts, after it, "<!--" is escaped. */
 export const rootOf = (html: string) => {
-  const a = html.indexOf('<div id="mdplus-root"'), b = html.lastIndexOf("</div>\n<script");
+  const a = html.indexOf('<div id="mdplus-root"'), b = html.lastIndexOf(`</div>\n${ROOT_END}`);
   return html.slice(html.indexOf(">", a) + 1, b);
 };

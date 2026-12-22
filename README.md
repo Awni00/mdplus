@@ -93,6 +93,7 @@ mdplus check notes/        # errors with file:line; exit 1 if any; writes nothin
 mdplus comments note.md    # the comment threads, with their lines
 mdplus config note.md      # the settings that apply and where each comes from
 mdplus vscode              # install or update the VS Code extension
+mdplus plugin add mermaid  # draw ```mermaid blocks (also graphviz, csv)
 ```
 
 `-o out.html` picks the output file, and `--set key=value` overrides a setting (e.g.
@@ -142,6 +143,9 @@ By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
   changes that you accept or reject on the page.
 - **Multi-file notes:** a line `[Methods](sections/methods.md){.include}` puts that file's text
   in its place, as LaTeX's `\input` does; references and numbering work across files.
+- **Diagrams and data tables** through plugins: ```` ```dot ````, ```` ```mermaid ```` and
+  ```` ```csv ```` blocks become numbered figures and tables (`mdplus plugin add graphviz`). See
+  [docs/plugins.md](docs/plugins.md), also for writing your own.
 - **Also:** figures and tables with captions, footnotes, task lists, a table of contents, and
   code highlighting.
 

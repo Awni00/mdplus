@@ -1,0 +1,1 @@
+{ "name": "@test/mdplus-plugin-rows", "type": "module", "main": "index.mjs", "mdplus": { "api": 1, "langs": ["rows"], "kind": "tab" } }

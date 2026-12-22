@@ -7,6 +7,18 @@
     root.dataset.theme = next;
     try { localStorage.setItem("mdplus-theme", next); } catch (e) {}
   });
+  // Plugins' scripts read the theme from mdplus.theme() and redraw on "mdplus:theme" (its detail:
+  // "light" or "dark"), fired however it changes: the toggle, the system, the VS Code panel.
+  var dark = matchMedia("(prefers-color-scheme: dark)");
+  function shown() { return root.dataset.theme || (dark.matches ? "dark" : "light"); }
+  var last = shown();
+  function changed() {
+    var t = shown();
+    if (t !== last) { last = t; dispatchEvent(new CustomEvent("mdplus:theme", { detail: t })); }
+  }
+  new MutationObserver(changed).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  if (dark.addEventListener) dark.addEventListener("change", changed);
+  window.mdplus = { theme: shown };
   function update() {
     var links = document.querySelectorAll(".toc a");
     if (!links.length) return;

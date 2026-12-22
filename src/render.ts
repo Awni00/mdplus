@@ -8,6 +8,7 @@ import { resolveSettings } from "./config.js";
 import { loadMacros } from "./macros.js";
 import { markdown } from "./markdown.js";
 import { page } from "./page.js";
+import { langsIn, loadPlugins, pluginProblems } from "./plugins.js";
 import { referencesHtml } from "./refs.js";
 import type { Ctx, Diag, Settings, Thread } from "./types.js";
 
@@ -32,6 +33,7 @@ export interface RenderResult {
   config: string | null;
   styleKey: string;  // changes when the page's stylesheets change (serve reloads then)
   spliced: Spliced;  // the source the page was drawn from, includes spliced in; its line maps
+  pending: boolean;  // a block's plugin was not loaded yet: draw again once loadPlugins() is done
 }
 
 /** Builds the per-render context: settings, macros, bibliography. Shared with VS Code. */
@@ -53,6 +55,11 @@ export function makeContext(file: string, src: string, opts: RenderOptions = {})
   return { ctx, res };
 }
 
+/** Loads the plugins a note's fenced blocks need (includes spliced in): await it before render(). */
+export async function prepare(src: string, file: string, opts: { read?: (abs: string) => string } = {}): Promise<void> {
+  await loadPlugins(langsIn(splice(src, file, opts.read).src));
+}
+
 export function render(src: string, file: string, opts: RenderOptions = {}): RenderResult {
   const spliced = splice(src, file, opts.read);
   src = spliced.src;
@@ -64,6 +71,7 @@ export function render(src: string, file: string, opts: RenderOptions = {}): Ren
     ctx.diags.push(...spliced.diags);
     ctx.dirAt = (line) => { const o = spliced.origin(line); return o ? path.dirname(o.file) : ctx.dir; };
   }
+  for (const p of pluginProblems()) ctx.diags.push({ level: "warning", message: p });
   const env = { mdplus: ctx };
   const md = markdown();
   let body = md.render(src, env);
@@ -75,7 +83,7 @@ export function render(src: string, file: string, opts: RenderOptions = {}): Ren
     const o = !d.file && d.line ? spliced.origin(d.line - 1) : null;
     if (o) { d.file = o.file; d.line = o.line + 1; }
   }
-  return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config, spliced };
+  return { html: out.html, styleKey: out.styleKey, diags: ctx.diags, threads: ctx.threads, deps: [...ctx.deps], settings: ctx.settings, sources: res.sources, config: res.config, spliced, pending: !!ctx.pending };
 }
 
 export function renderFile(file: string, opts: RenderOptions = {}): RenderResult {

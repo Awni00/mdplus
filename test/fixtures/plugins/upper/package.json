@@ -1,0 +1,1 @@
+{ "name": "mdplus-plugin-upper", "type": "module", "main": "index.mjs", "mdplus": { "api": 1, "langs": ["upper"] } }

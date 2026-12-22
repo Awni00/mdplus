@@ -43,15 +43,16 @@ Further rules:
   - installing writes nothing to projects (one global install; no `node_modules/` or
     `package.json` in project repos);
   - no hidden folders, caches or temp files.
-- **Maintenance budget:** core of about 3,000 lines (raised from 1,500, which the core had
-  outgrown before includes); under ten runtime dependencies, counting bundled libraries.
+- **Maintenance budget:** core of about 3,500 lines (raised from 1,500, which the core had
+  outgrown before includes, then from 3,000 for plugins); under ten runtime dependencies, counting bundled libraries.
 
 ## Scope
 
 | | Contents |
 |---|---|
 | **v1** | GitHub Markdown; multi-file notes (includes); callouts (Obsidian syntax); math with LaTeX macros from `.sty` files; front-matter title block; ToC; section numbering; theorem-like blocks with labels and cross-references (`sec`, `thm`, `eq`, `fig`, ...); figures and tables with captions; citations from `.bib` (two styles); hover tips for references and citations; footnotes; comments and suggested edits (CriticMarkup); code highlighting; themes (light/dark toggle, print CSS); commands `render`, `serve`, `check`, `comments`, `config`; VS Code extension; an agent skill |
-| **Possible later** | Interactive figures and simple built-in charts; data includes; a section file that names its note (`root:`), so its preview shows the whole note; wide and margin figures; tabsets; mermaid; a multi-page site from a folder; wiki links and backlinks |
+| **Since v1** | Plugins that draw fenced blocks, with starter plugins for Graphviz, Mermaid and CSV tables; captions on any fenced block; command `plugin` |
+| **Possible later** | Interactive figures and simple built-in charts; data includes; a section file that names its note (`root:`), so its preview shows the whole note; wide and margin figures; tabsets; plugins for `:::` blocks (dot-tasks task `plugin-block-kinds`); pseudocode blocks; a multi-page site from a folder; wiki links and backlinks |
 | **Non-goals** | Code execution; LaTeX, Word or PDF output (beyond printing the page); slides |
 
 ## Syntax
@@ -77,7 +78,8 @@ Plain GitHub Markdown stays valid. Additions:
   :::
   ```
   Kinds: theorem, proposition, lemma, corollary, claim, conjecture, definition, example,
-  remark, exercise (numbered, shared counter by default), plus proof and unnumbered kinds
+  remark, exercise (numbered, shared counter by default; from 1 in each section when sections are
+  numbered, else through the whole note), plus proof and unnumbered kinds
   (intuition, note). Starred kinds are unnumbered.
 - **Folding proofs:** `::: proof-` starts closed and `::: proof+` open, as `-`/`+` do for
   callouts; `proofs: { fold: none | open | closed }` sets it for unmarked proofs (default
@@ -103,7 +105,8 @@ Plain GitHub Markdown stays valid. Additions:
   - sections: `## Chain rule {#sec:chain-rule}`;
   - equations: `$$ ... $$ {#eq:chain-rule}`;
   - figures: `![Caption](path){#fig:curves}`;
-  - tables: a caption line after the table, `: Caption {#tab:results}`.
+  - tables: a caption line after the table, `: Caption {#tab:results}`;
+  - fenced blocks: the same caption line after the block, drawn by a plugin or not (see Plugins).
 - **References:** `@thm:chain-rule` renders as "Theorem 2" with a link (cleveref style).
   `@key` and `[@key, p. 3]` without a known type prefix are citations (Pandoc syntax).
 - **Comments:** CriticMarkup, so comments live in the source, where people and agents both
@@ -309,6 +312,7 @@ the note's source, after which the page updates like after any other save.
 | `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment, at the file the thread is in. For agents and for a quick review; includes comments the settings hide. Writes nothing. Included files are listed as for `check`. |
 | `mdplus vscode [--editor <command>]` | Installs or updates the VS Code extension from the `.vsix` shipped in the package, by running the editor's own command (`code --install-extension`). The CLI never prompts for this. |
 | `mdplus config <note.md>` | Prints the settings that apply to a note and which file or scope each came from. |
+| `mdplus plugin add <name or folder>`, `list`, `remove <name>` | Installs, lists and removes plugins in `~/.config/mdplus/plugins/` by running npm there (with `mdplus vscode`, the only commands that start another program). `add` takes a starter plugin's name, an npm package or a folder of your own, which is linked. |
 
 ## Configuration
 
@@ -324,7 +328,7 @@ the note's source, after which the page updates like after any other save.
   settings to parts of the repo.
 - **Precedence (lowest first):** built-in defaults, config, matching scopes in order,
   front matter, command-line flags.
-- **Merging:** settings with named entries (`macros.define`, `callouts`, `theme`) merge
+- **Merging:** settings with named entries (`macros.define`, `callouts`, `theme`, `plugins`) merge
   key by key; lists (`macros.sty`) replace.
 - **Not included:** `extends:` between configs (scopes cover the need).
 
@@ -344,6 +348,7 @@ callouts:
 numbering: { sections: true, theorems: shared }
 toc: true
 proofs: { fold: closed }          # unmarked proofs fold, closed; none (default) | open | closed
+plugins: { mermaid: false }       # installed plugins are on; this one is off here
 
 scopes:
   - paths: ['plans/**']
@@ -379,6 +384,53 @@ scopes:
   belong in the manuscript.
 - A reference list at the end of the page, or where `::: references` is placed.
 
+## Plugins
+
+A plugin draws fenced blocks that mdplus does not know (```` ```dot ````, ```` ```mermaid ````,
+```` ```csv ````); mdplus keeps the frame. Using and writing plugins: [plugins.md](plugins.md).
+Decided in December 2026 (dot-tasks task `plugin-hook`):
+
+- **Scope:** fenced blocks only. A plugin turns a block's source into SVG or HTML; the caption,
+  number, label, references, comments and scroll sync stay with the core, so every plugin gets
+  them. Plugins for `:::` blocks may follow (task `plugin-block-kinds`); inline syntax and
+  page-level changes are not planned.
+- **Sync drawing, lazy loading:** `render()` stays sync. A plugin's optional `async load()` runs
+  once per process; `render` and `check` first load just the plugins the note's fences need
+  (`prepare()`, after includes are spliced), `serve` and VS Code load every installed plugin at
+  start. Async-only libraries (Vega, D2) would draw in the browser; an async pre-pass can be
+  added later behind a new API version.
+- **The manifest in `package.json`** (`mdplus: { api, langs, kind }`) tells which languages a
+  plugin claims without loading it; a note without them pays only for reading the manifests.
+- **Where plugins live:** installed per user, never per project, so a cloned repository never
+  brings code that runs. Installed means on; a config, scope or front matter can only switch a
+  plugin off (`plugins: { name: false }`). The user config is a fallback, not merged with a
+  project's, which is why installing is what turns a plugin on.
+- **The bare language draws** (```` ```dot ````), as GitHub does for ```` ```mermaid ````;
+  ```` ```dot {.code} ```` shows the source.
+- **Captions:** a `: Caption {#fig:x}` line after any fenced block makes a numbered figure,
+  or a table for a plugin of kind `tab` (or a `tab:` label on code nothing draws). So
+  references resolve where the plugin is missing, and captioned code listings come for free.
+  A figure's caption is below, a table's above, as before.
+- **Errors** at the note's line; a block that fails shows as code under a red line, as bad math
+  shows in red. Problems loading a plugin are errors at each block that needs it. `check` warns
+  when a captioned block in a starter plugin's language has nothing to draw it, naming the
+  command; other captioned code is a listing and stays silent.
+- **Drawings in the page's colours:** SVG goes in inline, so plugins draw with `currentColor`
+  and the theme's variables; mdplus prefixes element ids per block. A plugin's own `<style>`
+  can follow the toggle with `:root[data-theme=dark]`.
+- **Browser plugins** list scripts in `client`: inlined in pages that use them (each in its own
+  `<script>`, escaped, with the panel's nonce), redrawing on `mdplus:update` and the new
+  `mdplus:theme` event; their names are part of `styleKey`, so the page reloads when the set
+  changes. VS Code's built-in preview runs none and leaves those blocks to VS Code.
+- **Drawings are cached** in memory by plugin, language, attributes, folder and source, and the
+  modification times of the files a plugin read, so a live update redraws only what changed.
+- **Starter plugins** live in `plugins/`, one npm package each, published on their own: graphviz
+  (WebAssembly, about 35 ms to load and 10 ms a diagram), mermaid and csv, plus a template.
+  Mermaid 13 draws without a browser, so the mermaid plugin draws at render time (about 0.2 s
+  to load): no 2.7 MB script in the page, errors in `check`, and it works in the built-in
+  preview. It draws each block in Mermaid's light and dark themes and shows the one matching
+  the page, since Mermaid's own `auto` theme leaves some light fills in the dark.
+
 ## VS Code extension
 
 - Contributes the same markdown-it plugins and stylesheet to VS Code's built-in preview
@@ -390,6 +442,9 @@ scopes:
   - Keeps VS Code's scroll sync, double-click to source, and updates as you type.
   - Includes are not spliced in (VS Code builds that page from one document): an include line
     shows as a plain link to the file.
+  - Plugins are loaded when the extension starts, and the preview refreshes once they are in.
+    Plugins that draw at render time draw here; browser plugins' blocks are left to VS Code
+    (its own Mermaid draws ```` ```mermaid ````).
 - **Own preview panel** ("mdplus: Open preview to the side"): a webview with exactly the page
   `render` writes, for the document as it stands in the editor, unsaved changes included.
   - **Updates** as on the serve page: each change is rendered again (debounced by 50 ms) and
@@ -410,6 +465,8 @@ scopes:
     and updates as you type in one; a comment on their text is an edit of that file's
     document; an included file's editor scrolls its part of the page and back, and a double
     click on that part opens the file at that line.
+  - Plugins as on the serve page. A page drawn before the plugins were loaded is drawn again
+    once they are.
   - Scripts run only with the panel's nonce (content security policy), so none from a note's
     own HTML; images load through the webview from the note's folder and the workspace.
   - **As an editor.** The same page is registered as a custom editor for `*.md` ("mdplus
@@ -429,6 +486,10 @@ scopes:
   parser and highlight.js, all bundled at build time. No file-watcher library (`fs.watch`),
   no WebSocket library (server-sent events), no argument parser.
 - **Tests:** golden-file tests (Markdown in, HTML out) per feature; a speed benchmark;
-  `check` tests on broken inputs.
+  `check` tests on broken inputs. Every test runs with `XDG_CONFIG_HOME` in a temporary folder
+  holding fixture plugins (`test/setup.mjs`), so the machine's own config and plugins never
+  change a result. `npm run test:plugins` runs the starter plugins' own tests.
+- **Plugins** (`plugins/`) are plain ES modules with no build step, each its own package with
+  its own dependencies; none is part of the core or counts toward its budget.
 - **Agent skill:** `skill/mdplus/SKILL.md`, about 60 lines on syntax, commands and config,
   so a coding agent can write, check and show notes.

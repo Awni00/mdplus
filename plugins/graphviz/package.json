@@ -1,0 +1,14 @@
+{
+  "name": "@awni/mdplus-plugin-graphviz",
+  "version": "0.1.0",
+  "description": "mdplus plugin: draws ```dot blocks with Graphviz (WebAssembly), as SVG in the page's colours",
+  "keywords": ["mdplus", "mdplus-plugin", "graphviz", "dot", "diagram"],
+  "license": "MIT",
+  "publishConfig": { "access": "public" },
+  "repository": { "type": "git", "url": "git+https://github.com/Awni00/mdplus.git", "directory": "plugins/graphviz" },
+  "type": "module",
+  "main": "index.mjs",
+  "files": ["index.mjs", "README.md"],
+  "mdplus": { "api": 1, "langs": ["dot", "graphviz"] },
+  "dependencies": { "@hpcc-js/wasm-graphviz": "^1.32.1" }
+}

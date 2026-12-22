@@ -3,3 +3,4 @@ dist/
 vscode/dist/
 *.vsix
 .tasks/
+plugins/*/package-lock.json

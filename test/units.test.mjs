@@ -266,3 +266,10 @@ test("include: line maps, and an edit of the spliced source mapped to one file",
   assert.equal(r.toFile({ start: at("Second"), end: at("End."), text: "" }), null, "across files");
   assert.deepEqual(r.toFile({ start: at("a.\n\n\n\n") , end: at("a.\n\n\n\n") + 2, text: "A" }), { file: "/n/a.md", start: 16, end: 18, text: "A" });
 });
+
+test("numbering: runs through the note, or starts over in each section when sections are numbered", () => {
+  const part = (k) => `## Part ${k}\n\n::: lemma {#lem:${k}}\nx\n:::\n\n| a |\n|---|\n| 1 |\n\n: T {#tab:${k}}\n\n$$ x $$ {#eq:${k}}\n\n`;
+  const refs = (set) => render(`# N\n\n${part("a")}${part("b")}See @lem:a, @lem:b, @tab:a, @tab:b, @eq:a, @eq:b.\n`, "", { set }).html.match(/<p>See (.*?)<\/p>/)[1].replace(/<[^>]+>/g, "");
+  assert.equal(refs([]), "Lemma 1, Lemma 2, Table 1, Table 2, Equation (1), Equation (2).");
+  assert.equal(refs(["numbering.sections=true"]), "Lemma 1.1, Lemma 2.1, Table 1.1, Table 2.1, Equation (1.1), Equation (2.1).");
+});

@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { splice } from "./include.js";
-import { render } from "./render.js";
+import { pluginsDir, rescan, scan, shortName, starterPackage } from "./plugins.js";
+import { prepare, render } from "./render.js";
 import { serve } from "./serve.js";
 import { type Diag, assetDir } from "./types.js";
 
@@ -20,6 +21,9 @@ usage:
   mdplus check <files or folders...>              report errors; exit 1 if any; writes nothing
   mdplus comments <files or folders...>           list the comment threads with their lines
   mdplus config <note.md>                         show the settings for a note and their sources
+  mdplus plugin add <name | folder>               install a plugin (graphviz, mermaid, csv, an npm
+                                                  package, or a folder of your own)
+  mdplus plugin list | remove <name>              the installed plugins; uninstall one
   mdplus vscode [--editor <command>]              install or update the VS Code extension
 
 options:
@@ -77,8 +81,9 @@ async function main(argv: string[]): Promise<number> {
   if (cmd === "render") {
     if (files.length !== 1) throw new Error("render takes one note");
     const t0 = performance.now();
-    const file = path.resolve(files[0]);
-    const r = render(fs.readFileSync(file, "utf8"), file, opts);
+    const file = path.resolve(files[0]), src = fs.readFileSync(file, "utf8");
+    await prepare(src, file);
+    const r = render(src, file, opts);
     const out = o.output ?? file.replace(/\.(md|markdown|txt)$/i, "") + ".html";
     if (out === "-") process.stdout.write(r.html);
     else {
@@ -91,7 +96,9 @@ async function main(argv: string[]): Promise<number> {
     if (!files.length) throw new Error("check needs files or folders");
     let errors = 0, warnings = 0, n = 0;
     for (const file of notes(files)) {
-      const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, images: "check", fragment: false });
+      const src = fs.readFileSync(file, "utf8");
+      await prepare(src, file);
+      const r = render(src, file, { ...opts, images: "check", fragment: false });
       errors += report(file, r.diags);
       warnings += r.diags.filter((d) => d.level === "warning").length;
       n++;
@@ -147,11 +154,62 @@ async function main(argv: string[]): Promise<number> {
     if (r.status === 0) run(["--uninstall-extension", "local.mdplus-preview"], "ignore");   // its id before it had a publisher
     return r.status ?? 1;
   }
+  if (cmd === "plugin") return plugin(files);
   if (cmd === "serve") {
     await serve(files[0] ?? ".", { ...opts, port: o.port ? +o.port : 4500, author: o.author });
     return -1;
   }
   throw new Error(`unknown command "${cmd}"`);
+}
+
+// mdplus plugin add | list | remove: npm, run in the plugins folder (the only time mdplus uses npm).
+function plugin([sub, arg, ...rest]: string[]): number {
+  const dir = pluginsDir();
+  const npm = (...args: string[]) => {
+    const r = spawnSync("npm", [...args, "--prefix", dir, "--no-audit", "--no-fund"], { stdio: "inherit", shell: process.platform === "win32" });
+    if (r.error) throw new Error(`cannot run npm, which installs plugins (${r.error.message}); install Node.js with npm, or put npm on the PATH`);
+    return r.status ?? 1;
+  };
+  const describe = (p: ReturnType<typeof scan>["all"][number]) =>
+    `${p.name}  ${p.langs.map((l) => "```" + l).join(" ")}${p.kind === "tab" ? "  (tables)" : ""}${p.problem ? `  problem: ${p.problem}` : ""}`;
+  if (sub === "list" && !arg) {
+    const s = scan();
+    for (const p of s.all) console.log(describe(p));
+    for (const m of s.problems) console.log(`problem: ${m}`);
+    if (!s.all.length && !s.problems.length) console.error(`no plugins installed (in ${rel(dir)}); add one with: mdplus plugin add graphviz`);
+    return s.problems.length || s.all.some((p) => p.problem) ? 1 : 0;
+  }
+  if ((sub === "add" || sub === "remove") && arg && !rest.length) {
+    fs.mkdirSync(dir, { recursive: true });
+    const manifest = path.join(dir, "package.json");
+    if (!fs.existsSync(manifest)) fs.writeFileSync(manifest, JSON.stringify({ private: true, description: "mdplus plugins (mdplus plugin add | list | remove)", dependencies: {} }, null, 2) + "\n");
+    const before = new Set(scan().all.map((p) => p.pkg)), knew = new Set(scan().problems);
+    if (sub === "remove") {
+      // Among all that is installed, not only what loads as a plugin, so a broken one can go too.
+      const installed = Object.keys(JSON.parse(fs.readFileSync(manifest, "utf8")).dependencies ?? {});
+      const pkg = installed.find((q) => q === arg) ?? installed.find((q) => shortName(q) === arg);
+      if (!pkg) throw new Error(`no installed plugin is called ${arg} (see mdplus plugin list)`);
+      const code = npm("uninstall", pkg);
+      rescan();
+      if (!code) console.error(`removed ${shortName(pkg)}; running previews (mdplus serve, VS Code) keep it until they restart`);
+      return code;
+    }
+    // A folder of your own (linked, so edits to it count), a starter plugin's name, or an npm package.
+    // npm reads a bare a/b as the GitHub repository a/b, so that is taken as a folder and nothing else.
+    const local = /^[./~]/.test(arg) || path.isAbsolute(arg) || /^[^@:/\\][^:/\\]*[/\\]/.test(arg);
+    const spec = local ? path.resolve(arg.replace(/^~(?=\/)/, process.env.HOME ?? "~")) : starterPackage(arg) ?? arg;
+    if (local && !fs.existsSync(path.join(spec, "package.json"))) throw new Error(`${arg} is not a plugin folder: it has no package.json`);
+    const code = npm("install", "--save", spec);
+    rescan();
+    if (code) return code;
+    const added = scan().all.filter((p) => !before.has(p.pkg));
+    for (const p of added) console.error(`added ${describe(p)}`);
+    const broken = scan().problems.filter((m) => !knew.has(m));
+    for (const m of broken) console.error(`problem: ${m}`);
+    if (added.length) console.error("running previews (mdplus serve, VS Code) use it once they restart");
+    return broken.length || added.some((p) => p.problem) ? 1 : 0;
+  }
+  throw new Error("usage: mdplus plugin add <name | folder> | plugin list | plugin remove <name>");
 }
 
 main(process.argv.slice(2)).then(

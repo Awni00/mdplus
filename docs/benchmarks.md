@@ -39,6 +39,31 @@ Medians of 7 runs. The spread of each cell, from fastest to slowest run, stays w
 - **Output size.** mdplus pages are larger because the math is already typeset, and KaTeX's markup is verbose, and the KaTeX fonts a page uses are inlined, which is most of the short page's 340 KB. In return the page works offline and opens without layout shifts. Quarto's page is small, but it needs `note_files/` (about 900 KB) and network access.
 - **Cold means a fresh process, not a first launch.** Every cell has one untimed warm-up run, so each tool's files are in the disk cache, and the cold times above are a best case for every tool. A first launch of Quarto took 8.1 s on a short page.
 
+## Plugins
+
+A plugin is loaded only for a note with one of its blocks, so a note without one costs what it
+did. Measured on 2026-12-21 with the starter plugins installed: small notes with one block each,
+medians of 7 cold runs (after a warm-up), and of 20 warm renders in one process, each with a
+changed block so the drawing cache does not answer.
+
+| Note | Cold render | Warm render | HTML |
+|---|---:|---:|---:|
+| no plugin block (one formula) | 51 ms | – | 201 KB |
+| ```` ```dot ```` (graphviz) | 85 ms | 0.4 ms | 25 KB |
+| ```` ```mermaid ```` (mermaid) | 237 ms | 0.8 ms | 28 KB |
+| ```` ```csv ```` (csv) | 43 ms | 0.1 ms | 23 KB |
+| all three | 271 ms | – | 31 KB |
+
+- **Loading** is most of the cold cost: Graphviz's WebAssembly about 35 ms, Mermaid's 41 diagram
+  types and all its themes about 200 ms. `serve` and VS Code pay it once, at start.
+- **Drawing** a small diagram takes under a millisecond warm; larger ones take longer. Mermaid
+  draws each block twice, for the light and the dark theme.
+- **Pages stay small:** the drawings are SVG with no script; the page without a plugin is larger
+  only because of its KaTeX font.
+- Machine: Apple M5 Pro (18 cores), macOS 27.3, Node v22.23.5; load 3.0; an empty Node process
+  22 ms. Script: [`bench/plugins.mjs`](../bench/plugins.mjs), given the repository, a config
+  folder with the starter plugins installed (as `XDG_CONFIG_HOME`) and a scratch folder.
+
 ## Method
 
 - **Notes.** The real `test/fixtures/typical/typical.md` uses project macros from `.sty` files with starred and optional-argument forms (`\Prob*`, `\Lnorm<2>[P]`) that no other tool can parse. So the script generates portable notes in standard LaTeX:

@@ -1,0 +1,26 @@
+# @awni/mdplus-plugin-mermaid
+
+Draws ```` ```mermaid ```` blocks in [mdplus](https://github.com/Awni00/mdplus) notes with
+[Mermaid](https://mermaid.js.org) 13, which draws without a browser: the page gets an SVG, not a
+script, so it stays small and works offline. Each block is drawn in Mermaid's light and dark
+themes, and the page shows the one that matches its theme toggle.
+
+```bash
+mdplus plugin add mermaid
+```
+
+````markdown
+```mermaid
+flowchart LR
+  A[Lemma 2] --> C{Theorem 5}
+  B[Lemma 3] -->|needs μ > 0| C
+```
+
+: How the results depend on each other {#fig:deps}
+````
+
+- Every diagram type Mermaid 13 draws: flowcharts, sequence, class, state, ER, Gantt, pie,
+  mind maps, timelines, XY charts and more.
+- **Errors** (`mdplus check`) name the line in the note.
+- Loading takes about 0.2 s, once per process; a diagram then takes a few ms (twice, one per theme).
+- Clickable nodes and tooltips (which need a script) are not supported.
