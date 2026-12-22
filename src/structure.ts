@@ -187,8 +187,9 @@ function numbering(state: any) {
   const first = tokens.findIndex((t: any) => t.type !== "front_matter" && !(t.type === "html_block" && /^<!--/.test(t.content)));
   let titleIdx = -1;
   if (tokens[first]?.type === "heading_open" && tokens[first].tag === "h1" && !ctx.settings.title) {
+    ctx.titleTokens = tokens[first + 1].children;
     if (ctx.fragment) titleIdx = first; // VS Code: keep it as a heading, but unnumbered
-    else { ctx.titleTokens = tokens[first + 1].children; tokens.splice(first, 3); }
+    else tokens.splice(first, 3);
   }
   const levels = tokens.filter((t: any, i: number) => t.type === "heading_open" && i !== titleIdx).map((t: any) => +t.tag.slice(1));
   const top = levels.length ? Math.min(...levels) : 1;

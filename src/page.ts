@@ -31,15 +31,42 @@ const TOGGLE = `<button class="theme-toggle" type="button" aria-label="Toggle li
 <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
 </button>`;
 
+/** What serve and the VS Code panel add to a page: the folders above it, and on a folder's landing
+ *  page the list of its notes, with the folder's name, a line about it and the introduction's file. */
+export interface Nav {
+  crumbs: { name: string; href: string }[];
+  file?: string;      // a note: its path from the root, for the "go to note" box
+  landing?: { name: string; dir: string; list: string; about: string; intro?: { name: string; href: string; about: string } };
+}
+
+const crumbsHtml = (nav: Nav) => !nav.crumbs.length && !nav.file ? "" :
+  `<nav class="crumbs" aria-label="Folders"${nav.file ? ` data-file="${esc(nav.file)}"` : ""}>${nav.crumbs.map((c) => `<a href="${esc(c.href)}">${esc(c.name)}</a>`).join("<i>/</i>")}${nav.file ? `<button class="goto" type="button">Go to note <kbd>/</kbd></button>` : ""}</nav>\n`;
+
+// A landing page's body: the introduction, which nav.js folds when it is long, and the list.
+const landingHtml = ({ dir, intro, list }: NonNullable<Nav["landing"]>, body: string) =>
+  `${intro ? `<section class="n-intro"><div class="n-body">\n${body}</div>\n<p class="n-foot"><button class="n-more" type="button" data-name="${esc(intro.name)}">Show all of ${esc(intro.name)}</button><a href="${esc(intro.href)}">Open ${esc(intro.name)}${intro.about}</a></p></section>\n` : ""}<div class="n-list" data-dir="${esc(dir)}">
+<div class="n-bar"><input type="search" placeholder="Filter by title or folder" aria-label="Filter notes"><div class="n-sort" role="group" aria-label="Order"><button type="button" data-k="folder" aria-pressed="true">Folder</button><button type="button" data-k="recent" aria-pressed="false">Recent</button><button type="button" data-k="open" aria-pressed="false">Comments</button></div></div>
+${list}
+</div>
+`;
+
+/** The note's title, else its file's name, as HTML that can go in a link and as plain text. */
+export function titleOf(ctx: Ctx, md: MarkdownIt, env: any): { html: string; text: string } {
+  const t = ctx.settings.title, name = path.basename(ctx.file || "untitled").replace(/\.(md|markdown)$/i, "");
+  const kids = t ? md.parseInline(String(t), { mdplus: env?.mdplus })[0]?.children ?? [] : ctx.titleTokens ?? [];
+  return { html: renderLinkText(md, kids, env) || esc(name), text: plain(kids) || name };
+}
+
 /** Title, subtitle, authors and date; shared by the page and the VS Code preview. */
-export function titleBlock(ctx: Ctx, md: MarkdownIt, env: any): string {
+export function titleBlock(ctx: Ctx, md: MarkdownIt, env: any, nav?: Nav): string {
   const s = ctx.settings;
   const inline = (x: string) => renderInline(md, x, { mdplus: env?.mdplus });
-  const titleHtml = s.title ? inline(s.title) : ctx.titleTokens ? md.renderer.renderInline(ctx.titleTokens, md.options, env) : "";
-  if (!titleHtml) return "";
+  const titleHtml = s.title ? inline(s.title) : ctx.titleTokens ? md.renderer.renderInline(ctx.titleTokens, md.options, env) : esc(nav?.landing?.name ?? "");
+  const above = nav ? crumbsHtml(nav) : "";
+  if (!titleHtml) return above && `<header class="title-block bare">\n${above}</header>\n`;
   const authors = s.author ? (Array.isArray(s.author) ? s.author : [s.author]).map(String) : [];
   const byline = [authors.map(inline).join(", "), s.date ? esc(String(s.date)) : ""].filter(Boolean).join(" · ");
-  return `<header class="title-block">\n<h1 class="title">${titleHtml}</h1>\n${s.subtitle ? `<p class="subtitle">${inline(s.subtitle)}</p>\n` : ""}${byline ? `<p class="byline">${byline}</p>\n` : ""}</header>\n`;
+  return `<header class="title-block">\n${above}<h1 class="title">${titleHtml}</h1>\n${s.subtitle ? `<p class="subtitle">${inline(s.subtitle)}</p>\n` : ""}${byline ? `<p class="byline">${byline}</p>\n` : ""}${nav?.landing ? `<p class="byline n-about">${s.title || ctx.titleTokens ? `${esc(nav.landing.name)}/ · ` : ""}${nav.landing.about}</p>\n` : ""}</header>\n`;
 }
 
 /** The ToC sidebar (empty unless toc is on); shared by the page and the VS Code preview. */
@@ -49,16 +76,17 @@ export function tocNav(ctx: Ctx, md: MarkdownIt, env: any): string {
     `<li class="toc-l${h.level}"><a href="#${esc(h.id)}">${h.num ? `<span class="sec-num">${h.num}</span>` : ""}${renderLinkText(md, h.token.children, env)}</a></li>`).join("\n")}\n</ol>\n</nav>\n`;
 }
 
-export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: string, nonce?: string): { html: string; styleKey: string } {
+export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, { reload, nonce, nav }: { reload?: string; nonce?: string; nav?: Nav } = {}): { html: string; styleKey: string } {
   const s = ctx.settings, script = nonce ? `<script nonce="${nonce}">` : "<script>";   // a nonce where a content security policy asks for one
   // The theme picked with the toggle is kept in localStorage; the VS Code panel (the one page with a
   // nonce) sets its theme itself.
-  const header = titleBlock(ctx, md, env);
-  const titleText = (s.title ?? plain(ctx.titleTokens ?? [])) || path.basename(ctx.file || "untitled", ".md");
+  const header = titleBlock(ctx, md, env, nav);
+  const titleText = (s.title ?? plain(ctx.titleTokens ?? [])) || (nav?.landing?.name ?? path.basename(ctx.file || "untitled", ".md"));
+  if (nav?.landing) body = landingHtml(nav.landing, body);
   const toc = tocNav(ctx, md, env);
   const sections = s.numbering.sections ? " numbered" : "";
   const threads = body.includes('<span class="cm-thread'), marks = threads || body.includes('<mark class="cm');   // (a thread on a whole block has no <mark>)
-  const root = `<div id="mdplus-root" class="layout${toc ? " with-toc" : ""}${sections}${threads ? " has-cm" : ""}">\n${header}${toc}<main>\n${body}</main>\n</div>`;
+  const root = `<div id="mdplus-root" class="layout${toc ? " with-toc" : ""}${nav?.landing ? " landing" : ""}${sections}${threads ? " has-cm" : ""}">\n${header}${toc}<main>\n${body}</main>\n</div>`;
 
   const theme = s.theme.css.map((f) => {
     try { ctx.deps.add(f); return fs.readFileSync(f, "utf8"); }
@@ -69,7 +97,7 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, reload?: 
   // Browser plugins' scripts, only on pages with their blocks; their names are part of the style key,
   // so serve and the panel load the whole page again when the set changes.
   const clients = [...(ctx.clients ?? [])], scripts = clientScripts(clients);
-  const css = `${hasMath ? katexCss(root) + "\n" : ""}${asset("base.css")}\n${tips ? asset("tips.css") + "\n" : ""}${marks ? asset("comments.css") + "\n" : ""}${theme}`;
+  const css = `${hasMath ? katexCss(root) + "\n" : ""}${asset("base.css")}\n${tips ? asset("tips.css") + "\n" : ""}${marks ? asset("comments.css") + "\n" : ""}${nav ? asset("nav.css") + "\n" : ""}${theme}`;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -86,7 +114,7 @@ ${TOGGLE}
 ${root}
 ${ROOT_END}
 ${script}
-${asset("page.js")}${tips ? asset("tips.js") : ""}${threads ? asset("comments-hover.js") : ""}${reload ? "\n" + reload : ""}
+${asset("page.js")}${tips ? asset("tips.js") : ""}${threads ? asset("comments-hover.js") : ""}${reload ? "\n" + reload : ""}${nav ? "\n" + asset("nav.js") : ""}
 </script>
 ${scripts.map((s) => `${script}\n${s}\n</script>\n`).join("")}</body>
 </html>

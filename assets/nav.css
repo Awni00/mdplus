@@ -1,0 +1,63 @@
+/* Moving between notes, in serve and the VS Code panel: the breadcrumb and the "go to note" box,
+   and a folder's landing page (its introduction, folded when long, and the list of its notes). */
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.45rem; margin: -0.9rem 0 0.7rem; min-height: 1.6rem; font: 0.84rem var(--font-ui); color: var(--muted); }
+.crumbs a { color: inherit; text-decoration: none; }
+.crumbs a:hover { color: var(--accent); }
+.crumbs i { font-style: normal; opacity: 0.6; }
+.goto { padding: 0.2rem 0.5rem; border: 1px solid var(--rule); border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 0.78rem; cursor: pointer; }
+.goto:hover { color: var(--fg); }
+.goto kbd { margin-left: 0.15rem; padding: 0 0.3rem; border: 1px solid var(--rule); border-radius: 4px; font: 0.72rem var(--font-ui); }
+.title-block.bare { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+@media (max-width: 960px) { .crumbs { padding-right: 2.6rem; } }   /* clear of the theme toggle */
+
+.go { width: min(38rem, calc(100vw - 2rem)); max-height: min(30rem, 75vh); margin: 12vh auto auto; padding: 0; overflow: hidden; border: 1px solid var(--rule); border-radius: 10px; background: var(--bg); color: var(--fg); box-shadow: 0 12px 40px rgb(0 0 0 / 0.33); }
+.go[open] { display: flex; flex-direction: column; }
+.go::backdrop { background: rgb(0 0 0 / 0.27); }
+.go input { flex: none; padding: 0.8rem 1rem; border: 0; border-bottom: 1px solid var(--rule); background: transparent; color: var(--fg); font: 1rem var(--font-ui); outline: 0; }
+.go ol { list-style: none; margin: 0; padding: 0.35rem; overflow-y: auto; }
+.go li { margin: 0; }
+.go li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: baseline; padding: 0.35rem 0.65rem; border-radius: 6px; color: var(--fg); text-decoration: none; font-size: 0.95rem; line-height: 1.4; }
+.go li[aria-selected="true"] a { background: var(--code-bg); }
+.go small { font: 0.78rem var(--font-ui); color: var(--muted); }
+.go p { margin: 1rem; font: 0.9rem var(--font-ui); color: var(--muted); }
+
+.layout.landing { max-width: 48rem; }
+.landing .title-block { margin-bottom: 1.25rem; }
+.n-intro { margin-bottom: 1.75rem; }
+.n-body > :first-child { margin-top: 0; }
+.n-body > :last-child { margin-bottom: 0; }
+.n-foot { display: flex; gap: 1.25rem; margin: 0.9rem 0 0; font: 0.82rem var(--font-ui); }
+.n-foot a { color: var(--muted); }
+.n-more { display: none; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.n-intro.long .n-more { display: inline; }
+.n-intro.long:not(.open) .n-body { max-height: 13rem; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.n-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-bottom: 1.25rem; font: 0.84rem var(--font-ui); color: var(--muted); }
+.n-bar input { flex: 1 1 12rem; min-width: 0; padding: 0.4rem 0.65rem; border: 1px solid var(--rule); border-radius: 6px; background: transparent; color: var(--fg); font: inherit; }
+.n-sort { display: flex; gap: 0.15rem; }
+.n-sort button { padding: 0.3rem 0.55rem; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.n-sort button:hover { color: var(--fg); }
+.n-sort button[aria-pressed="true"] { background: var(--code-bg); color: var(--fg); }
+:is(.n-bar input, .n-sort button, .n-more, .goto, .note a):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.landing .n-list h2 { display: flex; align-items: baseline; gap: 0.6rem; margin: 1.6rem 0 0.3rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--rule); font-size: 0.95rem; }
+.n-list h2 a { color: inherit; text-decoration: none; }
+.n-list h2 a:hover { color: var(--accent); }
+.n-list h2 span { font-weight: 400; font-size: 0.8rem; color: var(--muted); }
+.n-list ol { list-style: none; margin: 0; padding: 0; }
+/* Left-aligned also under a theme that justifies list items. */
+.layout.landing li.note { display: grid; grid-template-columns: minmax(0, 1fr) 2.6rem auto; column-gap: 0.6rem; align-items: baseline; margin: 0 -0.5rem; padding: 0.3rem 0.5rem; border-radius: 5px; line-height: 1.4; text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+li.note:hover { background: var(--code-bg); }
+.note a { color: var(--fg); text-decoration: none; }
+.note:hover .n-title { color: var(--accent); }
+.note .katex { font-size: 1em; }
+.n-sub, .n-dir { font: 0.84rem var(--font-ui); color: var(--muted); }
+.n-groups .n-dir, .n-flat .n-sub { display: none; }
+.n-open, .note time { font: 0.8rem var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.n-open { color: var(--c-warning); }
+.n-open svg { margin-right: 0.3em; vertical-align: -0.15em; }
+.note time { min-width: 3.4rem; color: var(--muted); }
+.n-none { font: 0.9rem var(--font-ui); color: var(--muted); }
+.n-list [hidden] { display: none !important; }
+@media print {
+  .crumbs, .go, .n-bar, .n-foot { display: none !important; }
+  .n-intro.long:not(.open) .n-body { max-height: none; -webkit-mask-image: none; mask-image: none; }
+}

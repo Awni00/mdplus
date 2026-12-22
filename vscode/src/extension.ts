@@ -6,7 +6,7 @@ import os from "node:os";
 import * as vscode from "vscode";
 import { markdown, mdplusPlugin } from "../../src/markdown.js";
 import { makeContext } from "../../src/render.js";
-import { openPreview, pluginsReady, previewEditor, zoom } from "./panel.js";
+import { back, openNotes, openPreview, pluginsReady, previewEditor, zoom } from "./panel.js";
 export { pluginsReady };   // for the tests
 
 // Rules of other preview plugins that render the same syntax as mdplus; mdplus takes precedence
@@ -92,6 +92,8 @@ export function activate(context?: vscode.ExtensionContext) {
   context?.subscriptions.push(vscode.commands.registerCommand("mdplus.addComment", addComment),
     vscode.commands.registerCommand("mdplus.suggestChange", suggestChange),
     vscode.commands.registerCommand("mdplus.openPreview", () => openPreview(author)),
+    vscode.commands.registerCommand("mdplus.openNotes", (folder?: vscode.Uri) => openNotes(author, folder?.fsPath ? folder : undefined)),
+    vscode.commands.registerCommand("mdplus.back", back),
     vscode.commands.registerCommand("mdplus.zoomIn", () => zoom("in")),
     vscode.commands.registerCommand("mdplus.zoomOut", () => zoom("out")),
     vscode.commands.registerCommand("mdplus.resetZoom", () => zoom("reset")),

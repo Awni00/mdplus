@@ -14,8 +14,8 @@ VS Code's, not those of the page `mdplus render` writes. Its text is 17px at VS 
 ## The mdplus preview panel
 
 **mdplus: Open preview to the side** (the book button in a Markdown editor's title bar, or
-`Cmd+Alt+V` / `Ctrl+Alt+V`) opens a panel with exactly the page `mdplus render` writes: title block, ToC sidebar, and comment
-cards in the margin when the panel is wide enough.
+`Cmd+Alt+V` / `Ctrl+Alt+V`) opens a panel with the page `mdplus render` writes (title block, ToC sidebar, and comment
+cards in the margin when the panel is wide enough), and with links to the other notes above the title.
 
 - It shows the document as it stands in the editor, saved or not, and updates as you type,
   and when the config, a macro file, the bibliography or a theme stylesheet changes.
@@ -28,13 +28,26 @@ cards in the margin when the panel is wide enough.
   at the top; the layout changes where it would at that browser zoom (the ToC and comment cards
   go to the text when it no longer fits beside them). One zoom for all previews, kept in the setting
   `mdplus.preview.zoom` (`0.5` to `2`); also **mdplus: Zoom in / Zoom out / Reset zoom**.
-- Links within the page work; web links open in the browser, links to local files in VS Code.
-- One panel per document. Scripts in a note's own HTML do not run in the panel.
+- Links within the page work; web links open in the browser, links to notes and folders in the panel
+  (see below), and links to other local files in VS Code.
+- One panel per note. Scripts in a note's own HTML do not run in the panel.
 
 The same page is also an editor of its own: **Reopen Editor With... → mdplus Preview** shows it
 in the note's tab, in place of the text editor, and **Set Default for '\*.md'** there makes it
 what opens for every Markdown file. Reopen with **Text Editor** to edit, or double-click the page
 to open the text beside it.
+
+Moving between notes:
+
+- **mdplus: Open notes** (also in the menu of a folder in the Explorer) shows a folder's landing
+  page, with its `index.md` or `README.md` and a list of its notes that you can filter and sort. It
+  opens the active note's folder, else the project's.
+- In a note, the folders above the title lead to their landing pages, and **Go to note** (or `/`
+  while the page has the focus) opens a box to pick another note by title or path.
+- A note opens in the same panel, and the arrow in the panel's title bar goes back. `Cmd`+click
+  (`Ctrl`+click) opens a new panel. The text editor stays where it is until you double-click the page.
+- In the **mdplus Preview** editor, another note opens in a tab of its own and a folder in a panel,
+  so there is no Back.
 
 To put the panel on VS Code's own preview shortcut, add this to `keybindings.json`:
 
@@ -55,7 +68,8 @@ your user name.
 In the mdplus preview panel you can also comment on the page itself, as on a page shown by
 `mdplus serve`: select text and press **Comment** or **Suggest**; **Reply** and **Resolve** are at
 the foot of each card (**Accept**, **Reject** and **Reply** on a suggestion), and **Edit** (your own) and **Delete** show when you point at a comment. Each is an ordinary edit of the document, which you can undo and which is
-written when you save.
+written when you save. In a note that no editor shows, it is written to the file at once, and cannot
+be undone from VS Code.
 
 ## Conflicts with other preview extensions
 
