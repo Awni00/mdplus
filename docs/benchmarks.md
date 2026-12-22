@@ -55,7 +55,7 @@ changed block so the drawing cache does not answer.
 | all three | 271 ms | – | 31 KB |
 
 - **Loading** is most of the cold cost: Graphviz's WebAssembly about 35 ms, Mermaid's 41 diagram
-  types and two themes about 190 ms. `serve` and VS Code pay it once, at start.
+  types and all its themes about 200 ms. `serve` and VS Code pay it once, at start.
 - **Drawing** a small diagram takes under a millisecond warm; larger ones take longer. Mermaid
   draws each block twice, for the light and the dark theme.
 - **Pages stay small:** the drawings are SVG with no script; the page without a plugin is larger
