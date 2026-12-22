@@ -1,4 +1,5 @@
-// Theme toggle, ToC highlighting, and opening <details> for printing and for links into them.
+// Theme toggle, ToC highlighting, printing (in light, with every <details> open), and opening
+// <details> for links into them.
 (function () {
   var root = document.documentElement;
   // On the document, since the toggle is in the part of the page that serve and the panel swap.
@@ -45,9 +46,18 @@
   }, true);
   addEventListener("hashchange", function () { reveal(location.hash.slice(1)); });
   if (location.hash) reveal(location.hash.slice(1));
-  var opened = [];
+  // Paper is light. The theme itself changes for the print, so that themes' and plugins' own rules for
+  // dark follow, as well as the page's.
+  var opened = [], before = null;
   addEventListener("beforeprint", function () {
+    if (!before) before = { theme: root.dataset.theme };
+    root.dataset.theme = "light";
     document.querySelectorAll("details:not([open])").forEach(function (d) { d.open = true; opened.push(d); });
   });
-  addEventListener("afterprint", function () { opened.forEach(function (d) { d.open = false; }); opened = []; });
+  addEventListener("afterprint", function () {
+    if (before && before.theme) root.dataset.theme = before.theme; else if (before) delete root.dataset.theme;
+    before = null;
+    opened.forEach(function (d) { d.open = false; });
+    opened = [];
+  });
 })();

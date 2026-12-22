@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import vm from "node:vm";
 import katex from "katex";
 import { convertSty, globToRegExp, loadMacros, parseBib, render, resolveSettings, splice } from "../dist/index.js";
 
@@ -322,4 +323,20 @@ test("references: a title that refers back to itself is drawn once, with a warni
   assert.deepEqual(show("# T\n\n## One @thm:a {#sec:one}\n\n" + thm("a", "A @sec:one")).text, ["One Theorem (A One Theorem)", "Theorem (A One Theorem (A Section)). x"]);
   // Titles that refer to others without a loop are drawn in full, as often as they are used.
   assert.deepEqual(show("# T\n\n## One {#sec:one}\n\n## Two @sec:one {#sec:two}\n\nSee @sec:two and @sec:two.\n"), { text: ["One", "Two One", "See Two One and Two One."], warned: [] });
+});
+
+test("page: it prints in light, then goes back to the theme it had", () => {
+  const script = fs.readFileSync(path.join(import.meta.dirname, "../assets/page.js"), "utf8");
+  for (const theme of ["dark", "light", undefined]) {
+    const on = {}, dataset = theme ? { theme } : {}, listen = (type, f) => { on[type] = f; };
+    vm.runInNewContext(script, {
+      window: {}, location: { hash: "" }, addEventListener: listen, matchMedia: () => ({ matches: true }), MutationObserver: class { observe() {} },
+      document: { documentElement: { dataset }, addEventListener() {}, querySelectorAll: () => [] },
+    });
+    on.beforeprint();
+    on.beforeprint();   // twice without an afterprint between: the reader's theme is still known
+    assert.equal(dataset.theme, "light");
+    on.afterprint();
+    assert.deepEqual(dataset, theme ? { theme } : {});
+  }
 });

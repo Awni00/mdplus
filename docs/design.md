@@ -433,7 +433,8 @@ scopes:
   Media queries cannot read variables: a theme that changes `--min-width` or `--cm-w` adds its
   own `@media screen and (min-width: …)` rules with these sums (copy the two from
   `comments.css`).
-- Print CSS so a page prints cleanly to PDF.
+- Print CSS so a page prints cleanly to PDF. It prints in light whatever the toggle or the system
+  says: `page.js` sets `data-theme="light"` for the print, so custom themes and plugins follow.
 
 ## Citations
 
