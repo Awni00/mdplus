@@ -10,6 +10,7 @@
 // note opens as an editor of its own in the same column.
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import * as vscode from "vscode";
 import { applyEdit, changeOf } from "../../src/annotate.js";
@@ -78,6 +79,7 @@ export function openNotes(author: () => string, folder?: vscode.Uri) {
   const dir = folder?.fsPath ?? h?.dir() ?? (doc?.uri.scheme === "file" && isNote(doc.uri.fsPath) ? path.dirname(doc.uri.fsPath) : top && projectOf(top));
   if (!dir) return vscode.window.showInformationMessage("mdplus: open a note or a folder first.");
   if (h) return h.go(dir, "");
+  if (tooWide(dir)) return;
   const open = panels.get(vscode.Uri.file(dir).toString());
   if (open) return open.panel.reveal();
   newPanel(author, { viewColumn: vscode.ViewColumn.Active }).open(dir);
@@ -116,6 +118,8 @@ interface Host {
   dir(): string | undefined;              // the folder of the page shown
 }
 const urlOf = (f: string) => (path.sep === "\\" ? "/" : "") + f.split(path.sep).map(encodeURIComponent).join("/").replace(/^\/([A-Za-z])%3A/, "/$1:") + (isNote(f) ? "" : "/");
+// The home folder and those above it are not folders of notes: listing them would read the whole disk.
+const tooWide = (dir: string) => !path.relative(dir, os.homedir()).startsWith("..") && (vscode.window.showInformationMessage(`mdplus: ${dir} is too large a folder to list.`), true);
 const indexes = new Map<string, NoteIndex>();
 const indexOf = (root: string) => { if (!indexes.has(root)) indexes.set(root, noteIndex(root)); return indexes.get(root)!; };
 
@@ -179,6 +183,7 @@ function host(panel: vscode.WebviewPanel, author: () => string, column: vscode.V
     go(abs, hash, side) {
       const uri = vscode.Uri.file(abs), key = uri.toString(), place = hash ? { hash } : undefined;
       if (key === page?.uri.toString()) return hash && h.jump(hash);
+      if (!isNote(abs) && tooWide(abs)) return;
       const other = panels.get(key);
       if (other) { other.panel.reveal(); return hash && other.jump(hash); }
       if (custom && isNote(abs) && !side) {

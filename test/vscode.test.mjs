@@ -571,6 +571,11 @@ test("panel: other links: a folder, a label here, a file that is no note, a note
   assert.deepEqual([ran.at(-1)[0], ran.at(-1)[1].fsPath, heading(web)], ["vscode.open", at("gone.md"), "A"]);
   await web.receive({ type: "open", href: "a.md#x%20y" });
   assert.deepEqual(web.posted.at(-1), { type: "jump", hash: "x y" });
+  for (const wide of [os.homedir(), path.dirname(os.homedir()), "/"]) {
+    informed.length = 0;
+    await web.receive({ type: "open", href: wide });
+    assert.deepEqual([/too large a folder/.test(informed[0]), heading(web)], [true, "A"], wide);
+  }
   await web.receive({ type: "open", href: "sub" });
   assert.ok(await until(() => heading(web) === "sub"));
   assert.match(web.html, /<nav class="crumbs" aria-label="Folders"><a href=/);
