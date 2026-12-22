@@ -41,8 +41,8 @@ export const pluginsDir = () =>
 /** "@mdplus/plugin-graphviz" → "graphviz": the name in settings and messages. */
 export const shortName = (pkg: string) => pkg.replace(/^@[^/]+\//, "").replace(/^(mdplus-)?plugin-/, "");
 
-/** The npm package of a starter plugin named on the command line (`mdplus plugin add graphviz`). */
-export const starterPackage = (name: string) => `@mdplus/plugin-${name}`;
+/** The npm package of a starter plugin named on the command line (`mdplus plugin add graphviz`), else null. */
+export const starterPackage = (name: string) => (Object.values(STARTERS).includes(name) ? `@mdplus/plugin-${name}` : null);
 
 interface Scan { dir: string; all: Plugin[]; byLang: Map<string, Plugin[]>; problems: string[] }
 let scanned: Scan | null = null;
@@ -135,6 +135,14 @@ export function missingHint(lang: string): string | null {
 const cache = new Map<string, { out: Drawn; files: [string, number][] }>();
 const mtime = (f: string) => { try { return fs.statSync(f).mtimeMs; } catch { return -1; } };
 
+/** A block's readFile(): from its file's folder, noted as a dependency (and in `files`, for the cache). */
+const reader = (dir: string, deps: Set<string>, files: [string, number][] = []) => (rel: string) => {
+  const abs = path.resolve(dir, rel);
+  deps.add(abs); files.push([abs, mtime(abs)]);
+  try { return fs.readFileSync(abs, "utf8"); }
+  catch { throw new Error(`cannot read ${rel}`); }
+};
+
 function draw(p: Plugin, src: string, info: string, block: Omit<Block, "readFile">, dir: string, deps: Set<string>): Drawn {
   const key = [p.name, info, dir, src].join("\0"), hit = cache.get(key);
   if (hit && hit.files.every(([f, t]) => mtime(f) === t)) {
@@ -142,13 +150,7 @@ function draw(p: Plugin, src: string, info: string, block: Omit<Block, "readFile
     return hit.out;
   }
   const files: [string, number][] = [];
-  const readFile = (rel: string) => {
-    const abs = path.resolve(dir, rel);
-    deps.add(abs); files.push([abs, mtime(abs)]);
-    try { return fs.readFileSync(abs, "utf8"); }
-    catch { throw new Error(`cannot read ${rel}`); }
-  };
-  const out = p.mod!.render(src, { ...block, readFile }) ?? {};
+  const out = p.mod!.render(src, { ...block, readFile: reader(dir, deps, files) }) ?? {};
   if (cache.size > 500) cache.clear();
   cache.set(key, { out, files });
   return out;
@@ -204,7 +206,7 @@ export function pluginsPlugin(md: MarkdownIt) {
     const dir = ctx.dirAt ? ctx.dirAt(line - 1) : ctx.dir, block = { lang: t.meta.lang, attrs: t.meta.attrs, classes: t.meta.classes, line };
     try {
       out = draw(p, t.content, t.info, block, dir, ctx.deps);
-      if (ctx.images === "check" && p.mod.check) out = { ...out, diags: [...(out.diags ?? []), ...(p.mod.check(t.content, { ...block, readFile: () => "" }) ?? [])] };
+      if (ctx.images === "check" && p.mod.check) out = { ...out, diags: [...(out.diags ?? []), ...(p.mod.check(t.content, { ...block, readFile: reader(dir, ctx.deps) }) ?? [])] };
     } catch (e: any) { return failed(`plugin ${p.name}: ${e?.message ?? e}`); }
     let error = "";
     for (const d of out.diags ?? []) {

@@ -130,7 +130,7 @@ function addToBlock(src: string, e: Extract<Edit, { op: "add" }>, c: string): { 
   if (!Number.isInteger(l0) || !Number.isInteger(l1) || l0 < 0 || l1 <= l0) fail("bad block lines");
   const n = e.block === "env" ? l0 : l1 - 1, a = lineStart(src, n), nl = src.indexOf("\n", a);
   const line = src.slice(a, nl === -1 ? src.length : nl).trimEnd(), first = src.slice(lineStart(src, l0), a + line.length);
-  const looks = e.block === "math" ? /\$\$|\\\]/.test(line) : e.block === "env" ? /^\s*:::/.test(line) : (e.block === "fig" ? /^\s*!\[/ : /^\s*:\s/).test(first);
+  const looks = e.block === "math" ? /\$\$|\\\]/.test(line) : e.block === "env" ? /^\s*:::/.test(line) : (e.block === "fig" ? /^\s*(!\[|:\s)/ : /^\s*:\s/).test(first);   // a drawn figure's is its caption line
   if (!looks) fail("the block is not in the source");
   // A space before it: a comment right after another one would be a reply to it.
   return { src: src.slice(0, a + line.length) + " " + c + src.slice(a + line.length), exact: true };

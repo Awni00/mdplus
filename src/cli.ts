@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { splice } from "./include.js";
-import { pluginsDir, rescan, scan, starterPackage } from "./plugins.js";
+import { pluginsDir, rescan, scan, shortName, starterPackage } from "./plugins.js";
 import { prepare, render } from "./render.js";
 import { serve } from "./serve.js";
 import { type Diag, assetDir } from "./types.js";
@@ -185,16 +185,19 @@ function plugin([sub, arg, ...rest]: string[]): number {
     if (!fs.existsSync(manifest)) fs.writeFileSync(manifest, JSON.stringify({ private: true, description: "mdplus plugins (mdplus plugin add | list | remove)", dependencies: {} }, null, 2) + "\n");
     const before = new Set(scan().all.map((p) => p.pkg)), knew = new Set(scan().problems);
     if (sub === "remove") {
-      const p = scan().all.find((q) => q.name === arg || q.pkg === arg);
-      if (!p) throw new Error(`no installed plugin is called ${arg} (see mdplus plugin list)`);
-      const code = npm("uninstall", p.pkg);
+      // Among all that is installed, not only what loads as a plugin, so a broken one can go too.
+      const installed = Object.keys(JSON.parse(fs.readFileSync(manifest, "utf8")).dependencies ?? {});
+      const pkg = installed.find((q) => q === arg) ?? installed.find((q) => shortName(q) === arg);
+      if (!pkg) throw new Error(`no installed plugin is called ${arg} (see mdplus plugin list)`);
+      const code = npm("uninstall", pkg);
       rescan();
-      if (!code) console.error(`removed ${p.name}; running previews (mdplus serve, VS Code) keep it until they restart`);
+      if (!code) console.error(`removed ${shortName(pkg)}; running previews (mdplus serve, VS Code) keep it until they restart`);
       return code;
     }
-    // A folder of your own (linked, so edits to it count), an npm package, or a starter plugin's name.
-    const local = /^[./~]/.test(arg) || path.isAbsolute(arg);
-    const spec = local ? path.resolve(arg.replace(/^~(?=\/)/, process.env.HOME ?? "~")) : /^[\w-]+$/.test(arg) && !arg.includes("plugin") ? starterPackage(arg) : arg;
+    // A folder of your own (linked, so edits to it count), a starter plugin's name, or an npm package.
+    // npm reads a bare a/b as the GitHub repository a/b, so that is taken as a folder and nothing else.
+    const local = /^[./~]/.test(arg) || path.isAbsolute(arg) || /^[^@:/\\][^:/\\]*[/\\]/.test(arg);
+    const spec = local ? path.resolve(arg.replace(/^~(?=\/)/, process.env.HOME ?? "~")) : starterPackage(arg) ?? arg;
     if (local && !fs.existsSync(path.join(spec, "package.json"))) throw new Error(`${arg} is not a plugin folder: it has no package.json`);
     const code = npm("install", "--save", spec);
     rescan();

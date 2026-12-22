@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { parseFenceInfo, prefixIds, prepare, render, rootOf } from "../dist/index.js";
+import { applyEdit, parseFenceInfo, prefixIds, prepare, render, rootOf } from "../dist/index.js";
 
 const root = path.join(import.meta.dirname, "..");
 const cli = (...args) => spawnSync(process.execPath, [path.join(root, "dist/cli.js"), ...args], { cwd: root, encoding: "utf8" });
@@ -80,6 +80,17 @@ test("plugins: comments on a drawn figure go at the end of its caption line", as
   const r = await draw("```upper\nx\n```\n\n: Shout {#fig:s} {>>@awni: Bigger?<<}\n", "", { sourceMap: true });
   assert.deepEqual(r.threads.map((t) => [t.line, t.anchor, t.comments[0].text]), [[5, "Figure 1 (Shout)", "Bigger?"]]);
   assert.match(r.html, /<figure class="figure cm-on" id="fig:s" data-lb="4,5"/);
+  // The page's Comment button on the figure, and on a code listing.
+  for (const lang of ["upper", "python"]) {
+    const src = `\`\`\`${lang}\nx\n\`\`\`\n\n: Shout {#fig:s}\n`;
+    const e = applyEdit(src, [], { op: "add", l: [4, 5], pieces: null, text: "Hi", block: "fig" }, "awni");
+    assert.equal(e.src, src.replace("{#fig:s}", "{#fig:s} {>>@awni: Hi<<}"));
+  }
+});
+
+test("page: raw HTML in a note cannot end the part that live updates swap", () => {
+  const raw = "<div><main>x</main>\n</div>\n<!--/mdplus-root-->\n<script></script>";
+  assert.match(rootOf(render(`One.\n\n${raw}\n\nLast.\n`, "").html), /<p>Last\.<\/p>\n<\/main>\n$/);
 });
 
 test("plugins: fence attributes and SVG id prefixes", () => {
@@ -113,6 +124,9 @@ test("plugins: a browser plugin's script is inlined, escaped and in its own elem
   const dir = tmp(t), note = path.join(dir, "n.md");
   fs.writeFileSync(note, "```glow\nfine\noops\n```\n");
   assert.ok(cli("check", note).stderr.includes(":3: warning: plugin glow: oops found"));
+  fs.writeFileSync(path.join(dir, "d.txt"), "oops\n");   // check() reads files as render() does
+  fs.writeFileSync(note, "```glow {file=d.txt}\n```\n");
+  assert.ok(cli("check", note).stderr.includes("plugin glow: oops found"));
 });
 
 test("plugin command: add a folder (linked), list, draw with it, remove; a plugin with a problem says so", (t) => {
@@ -135,4 +149,13 @@ test("plugin command: add a folder (linked), list, draw with it, remove; a plugi
   assert.match(run("plugin", "list").stderr, /no plugins installed/);
   assert.match(run("plugin", "remove", "upper").stderr, /no installed plugin is called upper/);
   assert.match(run("plugin", "add", "./README.md").stderr, /is not a plugin folder/);
+  // A folder without ./ is that folder, never the GitHub repository npm would take a/b for.
+  assert.match(run("plugin", "add", "no/such").stderr, /no\/such is not a plugin folder/);
+  assert.match(run("plugin", "add", "test/fixtures/plugins/upper").stderr, /added upper/);
+  // What installs but is no plugin is reported, and can be removed again.
+  const not = path.join(home, "not"); fs.mkdirSync(not);
+  fs.writeFileSync(path.join(not, "package.json"), '{ "name": "not-one", "version": "1.0.0" }');
+  assert.match(run("plugin", "add", not).stderr, /problem: plugin not-one: its package\.json has no "mdplus" field/);
+  assert.equal(run("plugin", "remove", "not-one").status, 0);
+  assert.equal(run("plugin", "list").stdout, "upper  ```upper\n");
 });

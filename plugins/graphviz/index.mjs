@@ -18,7 +18,7 @@ export default {
   render(src, block) {
     const engine = block.attrs.engine ?? "dot";
     if (!ENGINES.includes(engine)) return { diags: [{ level: "error", message: `unknown engine "${engine}" (one of ${ENGINES.join(", ")})` }] };
-    const input = src.replace(/^(\s*(?:strict\s+)?(?:di)?graph\b[^{]*\{)/i, `$1${DEFAULTS}`);
+    const input = src.replace(/^(\s*(?:strict\s+)?(?:di)?graph\b(?:[^{"]|"(?:\\[\s\S]|[^"\\])*")*\{)/i, `$1${DEFAULTS}`);
     let svg;
     try { svg = gv.layout(input, "svg", engine); }
     catch (e) {
@@ -29,14 +29,37 @@ export default {
   },
 };
 
-/** Graphviz's black and white in the page's colours, and its comments out. A node or cluster filled
- *  with a colour keeps Graphviz's black text, which the page's light text would not read on. */
+/** Graphviz's black in the page's colours, its white background and its comments out. What lies on a
+ *  fill the author chose (a filled node or cluster, a bgcolor) keeps Graphviz's black: the page's
+ *  light text would not read there. So does a black fill with a label on it. */
 export function themed(svg) {
+  const texts = [...svg.matchAll(/<text\b[^>]*>/g)].map((m) => box(m[0]));
+  const fills = [];   // the author's fills so far: Graphviz draws what is on top later
+  let first = true;
   return svg
     .replace(/<!--[\s\S]*?-->\n?/g, "")
-    .replace(/<polygon fill="white" stroke="none"/, '<polygon fill="none" stroke="none"')   // the background
-    .replace(/(fill|stroke)="black"/g, '$1="currentColor"')
-    .replace(/<g id="[^"]*" class="(?:node|cluster)">[\s\S]*?<\/g>/g, (g) =>
-      /<(?:ellipse|polygon|path) fill="(?!none"|currentColor")[^"]+"/.test(g) ? g.replace(/<text (?![^>]*\bfill=)/g, '<text fill="black" ') : g)
+    .replace(/<(polygon|ellipse|path|polyline|text)\b[^>]*>/g, (tag, name) => {
+      if (first) {
+        first = false;
+        if (tag.startsWith('<polygon fill="white" stroke="none"')) return tag.replace('"white"', '"none"');   // the background
+      }
+      const b = box(tag), over = fills.some((f) => within(b, f)), fill = /\bfill="([^"]*)"/.exec(tag)?.[1];
+      if (name === "text") return fill || !over ? tag.replace('fill="black"', over ? 'fill="black"' : 'fill="currentColor"') : tag.replace("<text ", '<text fill="black" ');
+      const chosen = fill && fill !== "none" && fill !== "transparent" && (fill !== "black" || texts.some((t) => within(t, b)));
+      if (chosen) fills.push(b);
+      return over ? tag : tag.replace(/\b(fill|stroke)="black"/g, (m, k) => (k === "fill" && chosen ? m : `${k}="currentColor"`));
+    })
     .replace(/<svg /, '<svg fill="currentColor" ');   // text without a colour of its own
 }
+
+/** A tag's bounding box [x0, y0, x1, y1] (a text's is its anchor point). */
+function box(tag) {
+  const n = (k) => +(new RegExp(`\\b${k}="([^"]*)"`).exec(tag)?.[1] ?? 0);
+  if (tag.startsWith("<text")) return [n("x"), n("y"), n("x"), n("y")];
+  if (tag.startsWith("<ellipse")) return [n("cx") - n("rx"), n("cy") - n("ry"), n("cx") + n("rx"), n("cy") + n("ry")];
+  const c = (/\s(?:points|d)="([^"]*)"/.exec(tag)?.[1].match(/-?[\d.]+(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+  let b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 1 < c.length; i += 2) b = [Math.min(b[0], c[i]), Math.min(b[1], c[i + 1]), Math.max(b[2], c[i]), Math.max(b[3], c[i + 1])];
+  return b;
+}
+const within = (a, b) => a[0] >= b[0] - 0.5 && a[1] >= b[1] - 0.5 && a[2] <= b[2] + 0.5 && a[3] <= b[3] + 0.5;

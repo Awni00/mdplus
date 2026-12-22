@@ -8,6 +8,7 @@ import type MarkdownIt from "markdown-it";
 import { clientScripts } from "./plugins.js";
 import { type Ctx, assetDir, diag, esc, renderInline } from "./types.js";
 
+const ROOT_END = "<!--/mdplus-root-->";
 const assets = new Map<string, string>();
 const asset = (name: string) => {
   if (!assets.has(name)) assets.set(name, fs.readFileSync(path.join(assetDir(), name), "utf8"));
@@ -82,6 +83,7 @@ ${nonce ? "" : `${script}try{var t=localStorage.getItem("mdplus-theme");if(t==="
 <body>
 ${TOGGLE}
 ${root}
+${ROOT_END}
 ${script}
 ${asset("page.js")}${tips ? asset("tips.js") : ""}${threads ? asset("comments-hover.js") : ""}${reload ? "\n" + reload : ""}
 </script>
@@ -91,8 +93,9 @@ ${scripts.map((s) => `${script}\n${s}\n</script>\n`).join("")}</body>
   return { html, styleKey: createHash("sha1").update(css).update(clients.map((p) => "\0" + p.name).join("")).digest("hex") };
 }
 
-/** The part of a page that serve swaps in place on each update. */
+/** The part of a page that serve swaps in place on each update. It ends at the last marker: one
+ *  written in the note comes before it, and in plugins' scripts, after it, "<!--" is escaped. */
 export const rootOf = (html: string) => {
-  const a = html.indexOf('<div id="mdplus-root"'), b = html.indexOf("</main>\n</div>\n<script", a);
-  return html.slice(html.indexOf(">", a) + 1, b + "</main>\n".length);
+  const a = html.indexOf('<div id="mdplus-root"'), b = html.lastIndexOf(`</div>\n${ROOT_END}`);
+  return html.slice(html.indexOf(">", a) + 1, b);
 };

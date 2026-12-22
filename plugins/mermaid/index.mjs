@@ -7,14 +7,17 @@ import mermaid from "mermaid";
 // Which of the two drawings shows; the same few rules with every block.
 const SWITCH = "<style>.mm-dark{display:none}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .mm-dark{display:block}:root:not([data-theme=light]) .mm-light{display:none}}:root[data-theme=dark] .mm-dark{display:block}:root[data-theme=dark] .mm-light{display:none}</style>";
 
+// A diagram may name its own theme (front matter or %%{init}%%), which then holds in light and dark.
+const THEMES = ["default", "dark", "base", "forest", "neutral", "neo", "neo-dark", "redux", "redux-dark", "redux-color", "redux-dark-color", "classic", "classic-dark", "auto", "null"];
+
 export default {
-  // Every diagram type Mermaid has, and both themes, loaded once (about 0.2 s), so drawing can be sync.
+  // Every diagram type and theme Mermaid has, loaded once (about 0.2 s), so drawing can be sync.
   async load() {
     const types = [];
     for (const { id } of mermaid.getRegisteredDiagramsMetadata()) {
       try { await mermaid.preload({ types: [id] }); types.push(id); } catch { /* not a drawable type */ }
     }
-    await mermaid.preload({ types, themes: ["default", "dark"] });
+    await mermaid.preload({ types, themes: THEMES });
   },
 
   render(src) {
