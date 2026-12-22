@@ -8,7 +8,7 @@
 <p align="center"><b>Rich documents from simple Markdown, in real time.</b></p>
 
 <p align="center">
-  Math · Theorems · Cross-references · Citations · Callouts<br>
+  Math · Theorems · Cross-references · Citations · Callouts · Diagrams<br>
   Real-time preview · In-page annotations · Single-file output · VS Code extension · Agent skill
 </p>
 
@@ -16,6 +16,7 @@
   <a href="#install">Install</a> ·
   <a href="#use">Use</a> ·
   <a href="#syntax">Syntax</a> ·
+  <a href="#plugins">Plugins</a> ·
   <a href="#comments">Comments</a> ·
   <a href="#configuration">Configuration</a>
 </p>
@@ -93,7 +94,7 @@ mdplus check notes/        # errors with file:line; exit 1 if any; writes nothin
 mdplus comments note.md    # the comment threads, with their lines
 mdplus config note.md      # the settings that apply and where each comes from
 mdplus vscode              # install or update the VS Code extension
-mdplus plugin add mermaid  # draw ```mermaid blocks (also graphviz, csv)
+mdplus plugin add mermaid  # install a plugin (see Plugins)
 ```
 
 `-o out.html` picks the output file, and `--set key=value` overrides a setting (e.g.
@@ -143,13 +144,44 @@ By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
   changes that you accept or reject on the page.
 - **Multi-file notes:** a line `[Methods](sections/methods.md){.include}` puts that file's text
   in its place, as LaTeX's `\input` does; references and numbering work across files.
-- **Diagrams and data tables** through plugins: ```` ```dot ````, ```` ```mermaid ```` and
-  ```` ```csv ```` blocks become numbered figures and tables (`mdplus plugin add graphviz`). See
-  [docs/plugins.md](docs/plugins.md), also for writing your own.
 - **Also:** figures and tables with captions, footnotes, task lists, a table of contents, and
   code highlighting.
 
 The full syntax is in [skill/mdplus/SKILL.md](skill/mdplus/SKILL.md).
+
+## Plugins
+
+`mdplus` has a plugin system that works through fenced code blocks. A plugin claims a block
+language, such as `mermaid`, and turns the text of each such block into a drawing, a table or
+other HTML. `mdplus` does the rest: the result can have a caption, a number, `@` references and
+comments, like any other figure or table.
+
+````markdown
+```mermaid
+flowchart LR
+  data[(Data)] --> train[Train] --> eval{Good enough?}
+  eval -->|no| train
+  eval -->|yes| done[Report]
+```
+
+: The training loop. {#fig:loop}
+
+@fig:loop shows when a run stops.
+````
+
+This can be used for diagrams, charts, tables built from data files, or blocks specific to your
+own project. There are a few plugins I made that you can install:
+
+```bash
+mdplus plugin add mermaid    # flowcharts, sequence diagrams, Gantt charts, ...
+mdplus plugin add graphviz   # graphs in the DOT language
+mdplus plugin add csv        # tables from CSV data, in the note or in a file
+```
+
+[This demo note](demo/plugins/batch-size.md) uses all three. You can also make your own: a plugin
+is a small npm package with a function that takes a block's text and returns SVG or HTML.
+[docs/plugins.md](docs/plugins.md) explains how, and [plugins/template](plugins/template) is a
+starting point to copy.
 
 ## Comments
 
