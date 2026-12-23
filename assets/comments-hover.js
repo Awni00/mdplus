@@ -147,7 +147,7 @@
       c.classList.add("cm-folded");
     });
     var one = cs.filter(function (c, i) { return cards[i].long; })[0], h = one ? one.offsetHeight : 0;
-    var is = cs.map(function (c) { return has(opened, c.getAttribute("data-t")); });
+    var is = cs.map(function (c) { return has(opened, c.getAttribute("data-t")) || c.classList.contains("cm-busy"); });   // busy: a reply or an edit is being written (comments.js)
     crowded(cards, h, rem / 2, 1.25 * rem).forEach(function (f, i) {
       var c = cs[i], open = is[i];
       if (!f || open) c.classList.remove("cm-folded");
@@ -189,6 +189,7 @@
       return;
     }
     var t = at(e.target);
+    if (t === null && document.querySelector(".cm-thread.cm-busy")) return;   // its draft stays beside its card
     if (t === opened && t !== null) t = null;        // a second click on the same highlight lets go
     if (t !== opened) show(t, t === null ? null : e.target);
     if (t !== pinned) pin(t);
