@@ -105,7 +105,8 @@ export function onlyThreads(kids: any[]): boolean {
   return threads > 0;
 }
 
-/** An anchor: an empty div just before a block, whose cards float into the margin. */
+/** An anchor: a div without height just before a block, whose cards float into the margin, in one box:
+ *  a float of its own for each would push down the head of an open proof, a float after them. */
 function anchor(state: any, inline: any, level: number): any[] {
   const open = new state.Token("mdplus_cm_anchor_open", "div", 1), close = new state.Token("mdplus_cm_anchor_close", "div", -1);
   open.block = close.block = true; open.level = close.level = level; inline.level = level + 1;
@@ -178,10 +179,9 @@ function titleThreads(state: any) {
     title.children = rest;
     const inline = new state.Token("inline", "", 0), map = callout ? title.map : block.map && [block.map[0], block.map[0] + 1];
     Object.assign(inline, { content: block.meta.title, map, children: cards, meta: callout ? { callout: block } : { titleOf: block } });
-    // Before the anchor of the threads on the whole block, which come after the title in the source.
-    const at = tokens[i - 2]?.meta?.block === block ? i - 3 : i;
-    tokens.splice(at, 0, ...anchor(state, inline, block.level));
-    i += 3;
+    // With threads on the whole block, in their anchor, before them, as in the source.
+    if (tokens[i - 2]?.meta?.block === block) { inline.level = block.level + 1; tokens.splice(i - 2, 0, inline); i++; }
+    else { tokens.splice(i, 0, ...anchor(state, inline, block.level)); i += 3; }
   }
 }
 
@@ -209,7 +209,7 @@ function belowBlock(tokens: any[], b: number): number {
 }
 
 /** Source text as written: without comments and marks, and with a suggestion's old text. */
-function sourceAsWritten(s: string): string {
+export function sourceAsWritten(s: string): string {
   let out = "";
   for (let i = 0; i < s.length;) {
     const t = scanThread(s, i, s.length), keep = t && (t.kind === "hl" ? t.mark : t.old);
@@ -329,7 +329,7 @@ function below(state: any) {
         let m = i;   // a table cell's text has no line of its own: its row has
         while (m > 0 && !tokens[m].map) m--;
         const line = (tokens[m].map?.[0] ?? 0) + tokens[i].content.slice(0, pos).split("\n").length;
-        found.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, ...(sg ? { sg } : {}), token: kids![k], mark: onBlock >= 0 ? null : mark, block: onBlock >= 0 ? tokens[onBlock] : null });
+        found.push({ line, anchor: onBlock >= 0 ? blockName(tokens[onBlock]) : anchor, head, comments, ...(sg ? { sg } : {}), token: kids![k], mark: onBlock >= 0 ? null : mark, block: onBlock >= 0 ? tokens[onBlock] : null, late: onBlock >= 0 && tokens[onBlock].type === "capfig_open" });
       }
       if (on) copy.push(kids![k]);
       if (kids![k].type === "mdplus_cm_thread_close") on = false;
@@ -347,17 +347,22 @@ function below(state: any) {
   // Suggestion marks that are not ones (commentRule noted them with their text): warnings.
   const bad: { src: string; pos: number; why: string }[] = state.env.mdplusBad ?? [], seen = new Set<string>();
   if (bad.length) for (let i = 0; i < tokens.length; i++) {
-    if (tokens[i].type !== "inline") continue;
+    // The anchor of a title's or a figure's threads has the text of another token. A ::: block's
+    // title, run into its head, has none left: the block has its text.
+    const t = tokens[i], box = t.type === "container_mdplus_open";
+    if (!box && (t.type !== "inline" || t.meta?.callout || t.meta?.titleOf || t.meta?.block?.type === "figure_open")) continue;
+    const text = box ? t.meta?.title : t.content;
     let m = i;
     while (m > 0 && !tokens[m].map) m--;
     for (const b of bad) {
-      if (b.src !== tokens[i].content || seen.has(`${i}:${b.pos}`)) continue;   // (the rule may see a place twice)
+      if (b.src !== text || seen.has(`${i}:${b.pos}`)) continue;   // (the rule may see a place twice)
       seen.add(`${i}:${b.pos}`);
-      ctx.diags.push({ level: "warning", message: b.why, line: (tokens[m].map?.[0] ?? 0) + tokens[i].content.slice(0, b.pos).split("\n").length });
+      ctx.diags.push({ level: "warning", message: b.why, line: (tokens[m].map?.[0] ?? 0) + b.src.slice(0, b.pos).split("\n").length });
     }
   }
   delete state.env.mdplusBad;
-  ctx.threads.sort((a, b) => a.line - b.line);
+  // Within a line, those on a whole table or figure come last, as in its caption line.
+  ctx.threads.sort((a: any, b: any) => a.line - b.line || +a.late - +b.late);
   // Each thread carries its number, as does its highlight (a block lists the numbers of all its
   // threads, and takes the author colour of its first): the page links a highlight to whichever
   // copy of its card shows (comments-hover.js), and serve edits a thread by its number.
@@ -366,7 +371,7 @@ function below(state: any) {
     t.mark?.attrSet("data-t", String(n));
     t.block?.attrSet("data-t", t.block.attrGet("data-t") ? `${t.block.attrGet("data-t")} ${n}` : String(n));
     if (t.block && !t.block.attrGet("data-a") && t.token.attrGet("data-a")) t.block.attrSet("data-a", t.token.attrGet("data-a"));   // its first thread's colour
-    delete t.token; delete t.mark; delete t.block;
+    delete t.token; delete t.mark; delete t.block; delete t.late;
   });
   // serve: text blocks carry their source lines, for edits from the page.
   // Displays and ::: blocks get theirs too, for a comment on the whole block (data-lb on a ::: block,
@@ -392,8 +397,8 @@ export function commentsPlugin(md: MarkdownIt) {
   md.core.ruler.before("inline", "mdplus_block_threads", blockThreads);
   md.core.ruler.push("mdplus_comments_below", below);
   const r = md.renderer.rules;
-  r.mdplus_cm_anchor_open = () => `<div class="cm-anchor">`;
-  r.mdplus_cm_anchor_close = () => `</div>\n`;
+  r.mdplus_cm_anchor_open = () => `<div class="cm-anchor"><div class="cm-cards">`;
+  r.mdplus_cm_anchor_close = () => `</div></div>\n`;
   r.mdplus_cm_c_open = (tokens, idx, o, _env, self) => {
     const { by, verb } = tokens[idx].meta ?? {};
     // A suggestion's first comment names what it suggests after its author (alone, without one).

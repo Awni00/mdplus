@@ -374,3 +374,8 @@ test("comments: a draft that closes, or gives way to the next, has the threads f
   assert.match(src, /nextPop\(o\.busy \|\| \[\]\);\s+rect = rect\(\);/, "its place is measured after the fold");
   assert.match(read("comments-hover.js"), /addEventListener\("mdplus:draft", function \(\) \{ fold\(\);/);
 });
+
+test("tasks: a ::: block's title right after a bullet is no checkbox", () => {
+  assert.doesNotMatch(render("- ::: theorem ([x] done)\n  Text.\n  :::\n", "", {}).html, /type="checkbox"/);
+  assert.match(render("- [x] done\n", "", {}).html, /type="checkbox"/);
+});

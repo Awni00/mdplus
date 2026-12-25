@@ -181,11 +181,13 @@ details.env-proof[open]:has(> summary:hover) { border-left-color: var(--muted); 
 /* Open, without a sketch: the head runs into the first paragraph, as in a proof that does not fold. */
 details.env-proof[open] > summary:not(:has(.proof-sketch)):has(+ p) { float: left; margin: 0 0.3em 0 0; }
 details.env-proof[open] > summary:not(:has(.proof-sketch)) + p { margin-top: 0; }
-details.env-proof:not([open]) > summary::after { content: "\25A0"; float: right; color: var(--muted); }
+/* (Placed, not floated: a float would go down beside the comment cards before it. The last word carries its room.) */
+details.env-proof:not([open]) > summary::after { content: "\25A0"; position: absolute; right: 0; bottom: 0.1rem; color: var(--muted); }
+details.env-proof:not([open]) > summary > .proof-sketch::after { content: "\2060"; padding-left: 1.4em; }
 details.env-proof:not([open])::after { content: none; }
 details.env-proof:not([open]) > summary { margin-bottom: 0; }
 details.env-proof:not([open]) > summary:not(:has(.proof-sketch)) > .env-head::after {
-  content: "\22EF"; margin-left: 0.45em; font-family: var(--font-ui); font-style: normal; color: var(--muted); }
+  content: "\22EF"; margin-left: 0.45em; padding-right: 1.4em; font-family: var(--font-ui); font-style: normal; color: var(--muted); }
 .proof-chev { position: absolute; top: 0; left: calc(-1 * var(--proof-gut) - 0.5rem); width: 1rem; text-align: center; background: var(--bg); }
 details.env-proof[open] > summary > .proof-chev { left: calc(-0.5rem - 1px); }
 .proof-chev::before { content: "\203A"; display: inline-block; font-family: var(--font-ui); font-size: 1.05em; line-height: 1; color: var(--muted); transition: transform 0.15s; }

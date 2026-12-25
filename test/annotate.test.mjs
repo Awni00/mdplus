@@ -338,7 +338,7 @@ test("comments: a thread in a callout's title has its cards outside the callout,
     const title = /class="callout-title">(.*?)<\/(?:summary|div)>/s.exec(html)[1];
     assert.match(title, /<mark class="cm" data-a="\d" data-t="0">Title<\/mark>/);
     assert.doesNotMatch(title, /cm-thread/);
-    assert.match(html, /<div class="cm-anchor"><span class="cm-thread" data-a="\d" data-t="0">.*?<\/span><\/div>\n<(details|div) class="callout /, "the margin card, in an anchor just before the callout");
+    assert.match(html, /<div class="cm-anchor"><div class="cm-cards"><span class="cm-thread" data-a="\d" data-t="0">.*?<\/span><\/div><\/div>\n<(details|div) class="callout /, "the margin card, in an anchor just before the callout");
     // The copy for narrow pages: after a callout that folds, which would hide it; else after the title.
     assert.match(html, fold ? /<\/div><\/details>\n<div class="cm-below"><span class="cm-thread" data-a="\d" data-t="0">/ : /<\/span><\/div><div class="cm-below"><span class="cm-thread" data-a="\d" data-t="0">.*?<\/div>\n<div class="callout-body">/);
     assert.deepEqual(threads.map((t) => [t.line, t.anchor]), [[3, "Title"], [4, "text"]]);
@@ -358,8 +358,9 @@ test("comments: a thread in a ::: block's title has its cards outside the head, 
     assert.match(head, /A <mark class="cm" data-a="\d" data-t="0">title<\/mark> here\)/);
     assert.doesNotMatch(head, /cm-thread/);
     assert.doesNotMatch(root, /<summary>(?:(?!<\/summary>).)*cm-thread/s, "a click on a card would toggle the proof");
-    // The margin cards: the title's, then the block's, just before it.
-    assert.match(root, new RegExp(`<div class="cm-anchor">${card(0)}</div>\n<div class="cm-anchor">${card(1)}</div>\n<(div|details) class="env `));
+    // The margin cards: the title's, then the block's, just before it, in one box (one float: each of
+    // two would push down the head of an open proof, a float after them).
+    assert.match(root, new RegExp(`<div class="cm-anchor"><div class="cm-cards">${card(0)}${card(1)}</div></div>\n<(div|details) class="env `));
     // The copies for narrow pages, in the same order: after the head paragraph, or after a proof.
     const below = `<div class="cm-below cm-below-block">${card(1)}</div>`;
     assert.match(root, new RegExp(`${close ? `</${close}>` : "</p>"}\n<div class="cm-below">${card(0)}</div>\n${below}`));
@@ -398,4 +399,46 @@ test("comments: a display or ::: block lists the numbers of its threads, for the
   assert.match(only, /class="layout has-cm"/);
   assert.match(only, /\.cm-thread \{/);
   assert.match(only, /\.cm-hot/);
+});
+
+test("annotate: a line break in a suggestion is refused where it would end the line's block", () => {
+  const revise = (src) => applyEdit(src, render(src, "", { sourceMap: true }).threads, { op: "revise", thread: 0, text: "two\nlines" }, "x").src;
+  const sg = "a {~~old~>new~~}{>>@a: why<<} b";
+  for (const src of [`Text.\n\n## ${sg}\n`, `::: theorem (${sg}) {#thm:a}\nText.\n:::\n`, `> [!note] ${sg}\n> Text.\n`, `- > [!note]- ${sg}\n  > Text.\n`, `| h |\n|---|\n| ${sg} |\n`])
+    assert.throws(() => revise(src), /a line break would end/, src);
+  assert.equal(revise(`${sg}\n`), "a {~~old~>two\nlines~~}{>>@a: why<<} b\n");
+});
+
+test("annotate: threads with the same text on one line: each edit reaches its own", () => {
+  // [source, the thread on the page, what a reply to it gives]
+  const same = "{>>@a: c<<}", to = "{>>@x: ok<<}";
+  for (const [src, places] of [
+    [`| h | i |\n|---|---|\n| {==T==}${same} | {==T==}${same} |\n`, [`{==T==}${same} |`, `| {==T==}${same} |\n`]],
+    [`| h |\n|---|\n| 1 |\n\n: Cap${same} more {#tab:x} ${same}\n`, [`Cap${same}`, `} ${same}\n`]],                 // the caption's, then the table's
+    [`::: theorem ({==T==}${same}) ${same}\nText.\n:::\n`, [`T==}${same}`, `) ${same}`]],                         // one is the end of the other
+    [`A${same}{>>@b: d<<} and B${same}.\n`, [`A${same}{>>@b: d<<}`, `B${same}`]],                                 // or its start
+  ]) {
+    const { threads } = render(src, "", {});
+    assert.equal(threads.length, 2);
+    places.forEach((place, n) => {
+      const at = src.indexOf(place) + place.lastIndexOf("<<}") + 3;
+      assert.equal(applyEdit(src, threads, { op: "reply", thread: n, text: "ok" }, "x").src, src.slice(0, at) + to + src.slice(at), `${src} ${n}`);
+    });
+  }
+});
+
+test("comments: a mark that is no suggestion is reported once, in titles and captions too", () => {
+  const t = "{==T==}{>>@a: c<<}";
+  for (const src of [`> [!note] {~~x~~} ${t}\n`, "> [!note] {~~x~~}\n", `::: theorem (A {~~x~~} ${t})\nb\n:::\n`, "::: theorem (A {~~x~~})\nb\n:::\n", `::: theorem (A) {>>@a: {~~x~~}<<}\nb\n:::\n`, `Text {~~x~~} ${t}.\n`])
+    assert.deepEqual(render(src, "", {}).diags.map((d) => [d.line, /is no suggestion/.test(d.message)]), [[1, true]], src);
+});
+
+test("callouts: a title that is only a comment, or that hiding comments empties, keeps the default one", () => {
+  const title = (src, set = []) => /class="callout-title">.*?<span>(.*?)<\/span><\/div>/s.exec(render(src, "", { set }).html)[1];
+  const src = "> [!note] {>>@a: c<<}\n> Text.\n", hide = ["comments=hide"];
+  assert.match(title(src), /^Note <mark class="cm cm-point"/);
+  assert.equal(title(src, hide), "Note");
+  assert.equal(title("> [!note] {++New++}\n> Text.\n", hide), "Note");
+  assert.match(title("> [!note] Own {>>@a: c<<}\n> Text.\n"), /^Own <mark/);
+  assert.equal(applyEdit(src, render(src, "", {}).threads, { op: "resolve", thread: 0 }, "x").src, "> [!note]\n> Text.\n");
 });

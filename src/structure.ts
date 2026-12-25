@@ -7,7 +7,7 @@ import type MarkdownIt from "markdown-it";
 import container from "markdown-it-container";
 import { type Ctx, diag, esc } from "./types.js";
 import { ICONS } from "./icons.js";
-import { onlyThreads, splitThreads } from "./comments.js";
+import { blockSuffix, onlyThreads, sourceAsWritten, splitThreads } from "./comments.js";
 import { missingHint, parseInfo as fenceInfo } from "./plugins.js";
 
 export const NUMBERED = ["theorem", "proposition", "lemma", "corollary", "claim", "conjecture", "definition", "example", "remark", "exercise"];
@@ -39,7 +39,10 @@ function callouts(state: any) {
     if (!m) continue;
     const type = m[1].toLowerCase(), conf = ctx?.settings.callouts[type];
     if (!CALLOUTS[type] && !conf && ctx) diag(ctx, "warning", `unknown callout type "${type}" (define it under callouts: in the config)`, (tokens[i].map?.[0] ?? 0) + 1);
-    const meta = { type, fold: m[2], title: m[3].trim() || conf?.title || cap(type) };
+    // A title that is only a comment keeps the default one, as does one of which hiding comments leaves nothing.
+    const own = m[3].trim(), named = conf?.title || cap(type), hide = ctx?.settings.comments === "hide";
+    const title = hide && !sourceAsWritten(own).trim() ? named : blockSuffix(own)?.threads.length ? `${named} ${own}` : own || named;
+    const meta = { type, fold: m[2], title };
     inline.content = inline.content.slice(m[0].length);
     // What is left of the paragraph starts on the next line.
     const map: [number, number] | null = inline.map;
@@ -154,7 +157,7 @@ function figuresAndTasks(state: any) {
         tokens[i + 2].type = "figure_close"; tokens[i + 2].tag = "figure"; tokens[i + 2].meta = meta;
       }
     }
-    if (t.type === "list_item_open" && tokens[i + 2]?.type === "inline") {
+    if (t.type === "list_item_open" && tokens[i + 1].type === "paragraph_open" && tokens[i + 2]?.type === "inline") {
       const first = tokens[i + 2].children?.[0];
       const m = first?.type === "text" && /^\[([ xX])\]\s/.exec(first.content);
       if (m) {

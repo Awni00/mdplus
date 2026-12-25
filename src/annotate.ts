@@ -41,9 +41,13 @@ const comment = (author: string, text: string) => `{>>@${author.replace(/[^\w.-]
 function locate(src: string, threads: Thread[], n: number) {
   const t = threads[n] ?? fail("no such thread");
   const a = lineStart(src, t.line - 1), nl = src.indexOf("\n", a), line = src.slice(a, nl === -1 ? src.length : nl);
-  const earlier = threads.slice(0, n).filter((x) => x.line === t.line && x.head === t.head).length;
-  let at = -1;
-  for (let k = 0; k <= earlier; k++) { at = line.indexOf(t.head, at + 1); if (at === -1) fail("cannot find the thread in the source"); }
+  // The same text may also be part of another thread: its first comments, or those after its highlight.
+  const whole = (at: number) => {
+    const s = scanThread(src, a + at, src.length);
+    return !!s && src.slice(a + at, s.end).split("\n")[0] === t.head && !(t.head.startsWith("{>>") && /(==|\+\+|--|~~|<<)\}$/.test(line.slice(0, at)));
+  };
+  let at = -1, earlier = threads.slice(0, n).filter((x) => x.line === t.line && x.head === t.head).length;
+  do { at = line.indexOf(t.head, at + 1); if (at === -1) fail("cannot find the thread in the source"); } while (!whole(at) || earlier-- > 0);
   const found = scanThread(src, a + at, src.length);
   if (!found || !(found.comments.length || (found.kind && found.kind !== "hl"))) fail("cannot find the thread in the source");
   return { start: a + at, ...found! };
@@ -158,7 +162,7 @@ const MARKER = /\{(==|\+\+|--|~~|>>)|(==|\+\+|--|~~|<<)\}|~>/;
 function suggestion(old: string, neu: string, line: string): { pre: string; mark: string; post: string } {
   if (MARKER.test(neu)) fail("the new text cannot contain CriticMarkup ({++, {--, {~~, ~>, {>> …)");
   if (/\n[ \t]*\n/.test(neu)) fail("the new text cannot hold a blank line: a suggestion stays within one paragraph");
-  if (/\n/.test(neu) && /^\s*(#{1,6}\s|\|)/.test(line)) fail("a line break would end the heading or table row");
+  if (/\n/.test(neu) && /^(?:[\s>]|[-*+]\s|\d+[.)]\s)*(#{1,6}\s|\||:::|\[!)/.test(line)) fail("a line break would end the heading, title or table row");
   if (/\n[ \t]*([-*+]\s|>|#{1,6}\s|\d+[.)]\s|\||```|~~~|:::|\$\$)|\n[ \t]*(=+|-+|\*+|_+)[ \t]*(\n|$)/.test(neu)) fail("a line of the new text would start a new block (a list, quote, heading …)");
   // An odd ` or $ would pair with one elsewhere in the paragraph and swallow the mark.
   const odd = (c: string) => (neu.replace(/\\./g, "").split(c).length - 1) % 2 === 1;

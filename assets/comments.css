@@ -100,11 +100,12 @@ td .cm-thread, th .cm-thread { display: none; }
 /* Copies of a block in tooltips carry no comments. */
 .mdplus-tip .cm-thread, .mdplus-tip .cm-below { display: none; }
 
-/* Threads on a whole block (a display, a ::: block): the cards sit in an empty anchor just before it,
-   lowered to the block's own top margin. A display is highlighted as a whole, a ::: block
+/* Threads on a whole block (a display, a ::: block): the cards sit in an anchor without height just before
+   it, in one box in the margin, lowered to the block's own top margin. A display is highlighted as a whole, a ::: block
    by its head; pointing at either lights up the other. */
 .cm-anchor { height: 0; }
-.cm-anchor > .cm-thread { margin-top: 1rem; }
+.cm-cards { display: var(--cm-inline, none); float: right; clear: right; width: var(--cm-w); margin: 1rem calc(-1 * (var(--cm-w) + var(--cm-gap) + var(--cm-x, 0px))) 0 0; }
+.cm-cards > .cm-thread { float: none; width: auto; margin: 0 0 0.5rem; }
 .math-display.cm-on { background: color-mix(in srgb, var(--cm-hl) 55%, transparent); border-radius: 7px; margin-inline: -0.55rem; padding: 0.3rem 0.55rem; transition: background 0.12s; }
 .env.cm-on > :is(p, summary):first-child > .env-head { background: var(--cm-hl); border-radius: 2px; padding: 0.08em 0.15em; margin-left: -0.15em; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.12s; }
 /* Blocks: .cm-hot as for highlights; the neighbour selectors below reach the margin copy only. */
@@ -112,28 +113,37 @@ td .cm-thread, th .cm-thread { display: none; }
 .math-display.cm-on:hover, .cm-anchor:has(.cm-thread:hover) + .math-display.cm-on, .math-display.cm-on:has(+ .cm-below-block .cm-thread:hover),
 .env.cm-on > :is(p, summary):first-child > .env-head:hover, .cm-anchor:has(.cm-thread:hover) + .env.cm-on > :is(p, summary):first-child > .env-head,
 .env.cm-on:has(.cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head, .env.cm-on:has(+ .cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head { background: var(--cm-hl-on); }
-.cm-anchor:has(+ .math-display.cm-on:hover) > .cm-thread, .cm-anchor:has(+ .env.cm-on > :is(p, summary):first-child > .env-head:hover) > .cm-thread { box-shadow: var(--cm-shadow-on); }
-/* Threads on a ::: block or in its title (whose anchor comes first when there are both), or in a
-   callout's title: the anchor has the block's top margin, the card its padding, so the card is level
-   with the head or title. */
+.cm-anchor:has(+ .math-display.cm-on:hover) .cm-thread, .cm-anchor:has(+ .env.cm-on > :is(p, summary):first-child > .env-head:hover) .cm-thread { box-shadow: var(--cm-shadow-on); }
+/* Threads on a ::: block or in its title, or in a callout's title: the anchor has the block's top
+   margin, the cards its padding, so the first is level with the head or title. */
 .cm-anchor:has(+ .callout) { margin-top: 1.2rem; }
-.cm-anchor:has(+ .callout) > .cm-thread { margin-top: 0.55rem; }
-.cm-anchor:has(+ .env, + .cm-anchor + .env) { margin-top: 1.4rem; }
-.env > .cm-anchor:has(+ .env, + .cm-anchor + .env) { margin-top: 1rem; }
-.cm-anchor:has(+ .env, + .cm-anchor + .env) > .cm-thread { margin-top: 0.1rem; }
+.cm-anchor:has(+ .callout) > .cm-cards { margin-top: 0.55rem; }
+.cm-anchor:has(+ .env) { margin-top: 1.4rem; }
+.env > .cm-anchor:has(+ .env) { margin-top: 1rem; }
+.cm-anchor:has(+ .env) > .cm-cards { margin-top: 0.1rem; }
 /* Before a block that comes first, the anchor is the first child: both take that place's margin. */
-:is(main, .env) > .cm-anchor:first-child:has(+ .callout, + .env, + .cm-anchor + .env), :is(main, .env) > .cm-anchor:first-child + :is(.callout, .env, .cm-anchor), :is(main, .env) > .cm-anchor:first-child + .cm-anchor + .env { margin-top: 0; }
-.callout-body > .cm-anchor:first-child:has(+ .callout, + .env, + .cm-anchor + .env), .callout-body > .cm-anchor:first-child + :is(.callout, .env, .cm-anchor), .callout-body > .cm-anchor:first-child + .cm-anchor + .env { margin-top: 0.35rem; }
+main > .cm-anchor:first-child:has(+ .callout, + .env), main > .cm-anchor:first-child + :is(.callout, .env) { margin-top: 0; }
+.callout-body > .cm-anchor:first-child:has(+ .callout, + .env), .callout-body > .cm-anchor:first-child + :is(.callout, .env) { margin-top: 0.35rem; }
+/* The copies below a block's last text are its last children, also on wide pages, where they do not
+   show: that text ends the block all the same, and a proof's keeps the tombstone. */
+.env > :nth-last-child(1 of :not(.cm-below)):not(.env) { margin-bottom: 0; }
+.callout-body > :nth-last-child(1 of :not(.cm-below)) { margin-bottom: 0.1rem; }
+:is(.env, .callout-body) > :nth-last-child(1 of :not(.cm-below)):not(.env) + .cm-below { margin-top: 0.8rem; }
+.env-proof:has(> p + .cm-below:last-child)::after { content: none; }
+.env-proof > p:has(+ .cm-below:last-child) { position: relative; }
+.env-proof > p:has(+ .cm-below:last-child)::before { content: "\25A0"; position: absolute; right: 0; bottom: 0; color: var(--muted); }
+.env-proof > p:has(+ .cm-below:last-child) .qed-end { white-space: nowrap; }
+.env-proof > p:has(+ .cm-below:last-child) .qed-end::after, .env-proof > p:has(+ .cm-below:last-child):not(:has(.qed-end))::after { content: "\2060"; padding-left: 1.4em; }
 /* A figure or table is highlighted by its label. A figure's anchor sits between the image and the
    caption, a table's before the table, whose caption is on top: the card is level with the label. */
-figure > .cm-anchor > .cm-thread { margin-top: 0.45rem; }
-.cm-anchor:has(+ figure.table) > .cm-thread { margin-top: 0; }
+figure > .cm-anchor > .cm-cards { margin-top: 0.45rem; }
+.cm-anchor:has(+ figure.table) > .cm-cards { margin-top: 0; }
 figure.cm-on[data-a] .fig-label { --cm-hl: color-mix(in srgb, var(--cm-c) 17%, transparent); --cm-hl-on: color-mix(in srgb, var(--cm-c) 36%, transparent); }
 figure.cm-on .fig-label { background: var(--cm-hl); border-radius: 2px; padding: 0.08em 0.15em; margin-left: -0.15em; transition: background 0.12s; }
 figure.cm-on.cm-hot .fig-label, figure.cm-on .fig-label:hover, figure.cm-on:has(> .cm-anchor .cm-thread:hover) .fig-label, .cm-anchor:has(.cm-thread:hover) + figure.cm-on .fig-label,
 figure.cm-on:has(+ .cm-below-block .cm-thread:hover) .fig-label { background: var(--cm-hl-on); }
 main:has(.cm-hot) figure.cm-on:not(.cm-hot) .fig-label { background: none; }
-figure.cm-on:has(.fig-label:hover) > .cm-anchor > .cm-thread, .cm-anchor:has(+ figure.cm-on .fig-label:hover) > .cm-thread { box-shadow: var(--cm-shadow-on); }
+figure.cm-on:has(.fig-label:hover) > .cm-anchor .cm-thread, .cm-anchor:has(+ figure.cm-on .fig-label:hover) .cm-thread { box-shadow: var(--cm-shadow-on); }
 .mdplus-tip .cm-anchor { display: none; }
 .mdplus-tip figure.cm-on .fig-label { background: none; padding: 0; margin: 0; }
 .mdplus-tip .math-display.cm-on { background: none; margin-inline: 0; padding: 0.15rem 0; }

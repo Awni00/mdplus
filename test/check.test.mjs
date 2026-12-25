@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { render, renderFile } from "../dist/index.js";
 
 const root = path.join(import.meta.dirname, "..");
 const cli = (...args) => spawnSync(process.execPath, [path.join(root, "dist/cli.js"), ...args], { cwd: root, encoding: "utf8" });
@@ -226,6 +227,17 @@ test("check: a problem in an included file is reported at its own file and line"
   const r = cli("check", path.join(dir, "main.md"));
   assert.equal(r.status, 1);
   assert.match(r.stderr, /s\/sec\.md:3: error: undefined reference @thm:none/);
+});
+
+test("paths are rewritten once in what is drawn twice: a comment's two cards, a title and its reference", (t) => {
+  const dir = splitNote(t, "Fine {==here==}{>>@a: see [k](k.md)<<}.\n");
+  fs.writeFileSync(path.join(dir, "s", "k.md"), "K\n");
+  const main = path.join(dir, "main.md"), links = [...renderFile(main).html.matchAll(/href="([^"]*k\.md)"/g)].map((m) => m[1]);
+  assert.deepEqual(links, ["s/k.md", "s/k.md"]);
+  fs.writeFileSync(path.join(dir, "i.png"), "x");
+  const { html, diags } = render("::: definition* (An ![i](i.png)) {#def:u}\nText.\n:::\n\nSee @def:u.\n", main, { images: "serve", serveFile: (abs) => "/served/" + path.basename(abs) });
+  assert.deepEqual(diags, []);
+  assert.equal(html.match(/src="\/served\/i\.png"/g)?.length, 2);
 });
 
 test("comments: threads in included files are listed once, at their own file and line", (t) => {

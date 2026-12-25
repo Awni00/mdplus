@@ -151,8 +151,9 @@ Plain GitHub Markdown stays valid. Additions:
     ```
     Nothing enters the TeX or the title, so KaTeX never sees a comment: CriticMarkup inside a
     formula cannot work (TeX braces), and KaTeX output has no map back to TeX positions. The
-    display is highlighted as a whole, a `:::` block by its head; the cards float from an empty
-    anchor just before the block. On narrow pages the card goes after the display, after the
+    display is highlighted as a whole, a `:::` block by its head; the cards float from an
+    anchor just before the block, in one box, since a float of its own for each would push down the
+    head of an open proof (a float too). On narrow pages the card goes after the display, after the
     head paragraph of a block, and after the whole block for a proof (the tombstone wants the last
     paragraph last) or a folding proof. A figure or table is highlighted by its "Figure 1." label,
     and its cards sit level with it: a figure's anchor is between the image and the caption, a
@@ -162,11 +163,15 @@ Plain GitHub Markdown stays valid. Additions:
   - **In a callout's title.** The highlight stays in the title, and the card floats from an anchor
     just before the callout, level with the title. Inside the title it would stretch the callout (a
     flex box grows to hold a float), and a click on it would toggle a callout that folds. On narrow
-    pages the card goes after the title, or after the whole callout when it folds.
+    pages the card goes after the title, or after the whole callout when it folds. A title that is
+    only a comment keeps the default one: `> [!note] {>>...<<}` is "Note" with a comment.
   - **In a `:::` block's title.** `::: theorem (A {==title==}{>>...<<} here)`. The highlight stays in
     the head, and the card floats from an anchor just before the block, level with the head, so a
     click on it does not toggle a folding proof. On narrow pages the card goes where one on the
     whole block goes. With both kinds, the title's cards come first, as in the source.
+  - **At the end of a block.** The narrow pages' card after a callout's, `:::` block's or proof's last
+    paragraph is its last child, also where it does not show. The block's spacing and the tombstone
+    go by the last text instead, so a comment changes neither.
   - Each author gets one of five colours, chosen from the name.
   - `comments: hide` (a setting like any other, e.g. `--set comments=hide`) renders a clean
     page for sharing: the comments are dropped and the highlighted text stays.
