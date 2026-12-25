@@ -25,7 +25,7 @@ export interface Settings {
 
 export type TipKind = "citations" | "theorems" | "equations" | "figures" | "tables" | "sections";
 
-export interface Label { id: string; type: string; name: string; num: string | null; title?: string; line?: number }
+export interface Label { id: string; type: string; name: string; num: string | null; titleToken?: any; line?: number }
 export interface TocEntry { level: number; id: string; num: string | null; token: any }
 
 /** One comment thread in the source: its line, the highlighted source text ("" at a point; a
