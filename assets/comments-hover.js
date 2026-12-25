@@ -198,6 +198,8 @@
     if (e.key === "Escape" && (pinned !== null || opened !== null) && !(e.target.closest && e.target.closest("#cm-pop"))) close();
   });
   addEventListener("resize", function () { fold(); slide(); });
+  // A draft was closed or begun: a thread let go of meanwhile had stayed open for it (cm-busy).
+  addEventListener("mdplus:draft", function () { fold(); slide(); });
   addEventListener("mdplus:update", function () {
     cur = null; on = [];
     if (opened !== null && textOf(opened) !== okey) opened = null;

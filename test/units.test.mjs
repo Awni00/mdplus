@@ -356,3 +356,21 @@ test("comments: a long thread folds only where it would push the next card away 
   assert.deepEqual(folds(card(0, 300), card(10, 300), card(400, 60)), [true, false, false], "the first one's fold leaves room for the second");
   assert.deepEqual(folds(card(0, 400, true, true), card(900, 60, false, true)), [true, false], "narrow pages: every long one");
 });
+
+test("comments: a draft that closes, or gives way to the next, has the threads fold again before the next opens", () => {
+  const read = (f) => fs.readFileSync(path.join(import.meta.dirname, "../assets", f), "utf8"), src = read("comments.js");
+  const [next] = /function nextPop\(busy\) \{[^]*?\n  \}\n/.exec(src), [close] = /function closePop\(\) \{.*\n/.exec(src);
+  const log = [], card = (name) => ({ classList: { add: (c) => log.push(`${name} +${c}`), remove: (c) => log.push(`${name} -${c}`) } });
+  const { nextPop, closePop } = vm.runInNewContext(`var pop = { remove() {} }, popOf = {}; ${next} ${close} ({ nextPop, closePop })`, {
+    window: {}, document: { querySelectorAll: (q) => (q === ".cm-busy" ? [card("old")] : []) },
+    Event: class { constructor(type) { this.type = type; } }, dispatchEvent: (e) => log.push(e.type),
+  });
+  closePop();
+  assert.deepEqual(log.splice(0), ["old -cm-busy", "mdplus:draft"]);
+  closePop();
+  assert.deepEqual(log, [], "no draft open: nothing to do");
+  nextPop([card("new")]);
+  assert.deepEqual(log, ["new +cm-busy", "mdplus:draft"]);
+  assert.match(src, /nextPop\(o\.busy \|\| \[\]\);\s+rect = rect\(\);/, "its place is measured after the fold");
+  assert.match(read("comments-hover.js"), /addEventListener\("mdplus:draft", function \(\) \{ fold\(\);/);
+});

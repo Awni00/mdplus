@@ -168,6 +168,7 @@
   }
 
   // One composer, floating under what it comments on, so a page update does not take it away.
+  // rect() is where; o.busy, the thread and comment it is on, which stay open and lit for it.
   // o = { aria, placeholder, label, value, target }; send(text, done) posts the edit. With
   // o.suggest = { old, ins } it is the Suggest composer: the replacement (o.value, in source) and
   // a reason (o.why); send(text, why, done). It can be sent once the
@@ -175,15 +176,22 @@
   // ({ find() }) finds what the composer is for again when the page is drawn anew while it is open
   // (the note changed: an agent replied, the editor was typed in), so the text can still be saved.
   var pop = null, popOf = null;
-  function closePop() {
-    if (!pop) return;
-    pop.remove(); pop = popOf = null;
-    if (window.CSS && CSS.highlights) CSS.highlights.delete("mdplus-sel");
-    document.querySelectorAll(".cm-busy").forEach(function (t) { t.classList.remove("cm-busy"); });
-    document.querySelectorAll(".cm-pending").forEach(function (t) { t.classList.remove("cm-pending"); });
+  // Ends the draft, if there is one, and marks what the next is on. comments-hover.js then folds a
+  // thread that only the old draft kept open.
+  function nextPop(busy) {
+    if (pop) {
+      pop.remove(); pop = popOf = null;
+      if (window.CSS && CSS.highlights) CSS.highlights.delete("mdplus-sel");
+      document.querySelectorAll(".cm-busy").forEach(function (t) { t.classList.remove("cm-busy"); });
+      document.querySelectorAll(".cm-pending").forEach(function (t) { t.classList.remove("cm-pending"); });
+    }
+    busy.forEach(function (t) { t.classList.add("cm-busy"); });
+    dispatchEvent(new Event("mdplus:draft"));
   }
+  function closePop() { if (pop) nextPop([]); }
   function compose(rect, o, send) {
-    closePop();
+    nextPop(o.busy || []);
+    rect = rect();   // now that the threads have folded, which on a narrow page moves the text
     var sg = o.suggest;
     pop = el("div", { id: "cm-pop", class: sg ? "sg-pop" : "", role: "dialog", "aria-label": o.aria },
       (sg ? '<div class="sg-lab">Replace with<span class="sg-hint"></span></div><textarea class="sg-src" rows="1" placeholder="(delete)" spellcheck="false"></textarea>' +
@@ -320,7 +328,7 @@
         getSelection().removeAllRanges();
         var at = blockTarget(blockOf(p.range.startContainer));
         if (b.getAttribute("data-do") === "suggest") return suggestOn(p, at);
-        compose(lastRect(p.range) || p.range.getBoundingClientRect(), NEW(at), function (text, done) { post({ op: "add", rev: E.rev, l: at.l, pieces: p.d.pieces, frac: p.d.frac, block: p.d.block, text: text }, done); });
+        compose(function () { return lastRect(p.range) || p.range.getBoundingClientRect(); }, NEW(at), function (text, done) { post({ op: "add", rev: E.rev, l: at.l, pieces: p.d.pieces, frac: p.d.frac, block: p.d.block, text: text }, done); });
       });
       document.body.appendChild(pill);
     }
@@ -338,7 +346,7 @@
   function suggestOn(p, at) {
     post({ op: "source", rev: E.rev, l: at.l, pieces: p.d.pieces, frac: p.d.frac }, function (r) {
       if (!r.ok) { if (window.CSS && CSS.highlights) CSS.highlights.delete("mdplus-sel"); toast(r.error || "The selection cannot be found in the note."); return; }
-      compose(lastRect(p.range) || p.range.getBoundingClientRect(), { aria: "Suggest a change", label: "Suggest", value: r.text, suggest: { old: r.text }, target: at }, function (text, why, done) {
+      compose(function () { return lastRect(p.range) || p.range.getBoundingClientRect(); }, { aria: "Suggest a change", label: "Suggest", value: r.text, suggest: { old: r.text }, target: at }, function (text, why, done) {
         post({ op: "suggest", rev: E.rev, l: at.l, pieces: p.d.pieces, frac: p.d.frac, old: r.text, text: text, why: why }, done);
       });
     });
@@ -371,10 +379,13 @@
     bbtn = el("button", { id: "cm-blk", class: "cm-btn", type: "button", title: "Comment on this " + ({ math: "equation", fig: "figure", tab: "table" }[b.block] || "block") }, I_MSG + "Comment");
     bbtn.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
     bbtn.addEventListener("click", function () {
-      var t = bfor, r = t.box.getBoundingClientRect(), at = blockTarget(t.box);
+      var t = bfor, at = blockTarget(t.box);
       hideBlockBtn();
       t.mark.classList.add("cm-pending");
-      compose({ left: Math.max(r.left, r.right - 336), bottom: (t.block === "math" ? r : t.mark.getBoundingClientRect()).bottom }, NEW(at), function (text, done) {
+      compose(function () {
+        var r = t.box.getBoundingClientRect();
+        return { left: Math.max(r.left, r.right - 336), bottom: (t.block === "math" ? r : t.mark.getBoundingClientRect()).bottom };
+      }, NEW(at), function (text, done) {
         post({ op: "add", rev: E.rev, l: at.l, pieces: null, block: t.block, text: text }, done);
       });
     });
@@ -426,28 +437,23 @@
     var b = e.target.closest && e.target.closest(".cm-acts [data-act], .cm-cacts [data-act]");
     if (!b) return;
     var t = b.closest(".cm-thread"), n = +t.getAttribute("data-t"), act = b.getAttribute("data-act");
-    var c = b.closest(".cm-c"), k = c ? commentsOf(t).indexOf(c) : -1, r;
+    var c = b.closest(".cm-c"), k = c ? commentsOf(t).indexOf(c) : -1;
+    var under = function () { return (act === "reply" ? t : c).getBoundingClientRect(); };
     if (act === "reply") {
       var at = threadTarget(t);
-      r = t.getBoundingClientRect();
-      compose({ left: r.left, bottom: r.bottom }, { aria: "Reply", placeholder: "Reply…", label: "Reply", target: at }, function (text, done) {
+      compose(under, { aria: "Reply", placeholder: "Reply…", label: "Reply", target: at, busy: [t] }, function (text, done) {
         post({ op: "reply", rev: E.rev, thread: at.n, text: text }, done);
       });
-      t.classList.add("cm-busy");
     } else if (act === "edit" && k === 0 && t.hasAttribute("data-new")) {   // your suggestion: its new text and reason
       var it = threadTarget(t), old = t.getAttribute("data-old");
-      r = c.getBoundingClientRect();
-      compose({ left: r.left, bottom: r.bottom }, { aria: "Edit suggestion", label: "Save", value: t.getAttribute("data-new"), why: c.getAttribute("data-src") || "", suggest: { old: old, ins: !old }, target: it }, function (text, why, done) {
+      compose(under, { aria: "Edit suggestion", busy: [t, c], label: "Save", value: t.getAttribute("data-new"), why: c.getAttribute("data-src") || "", suggest: { old: old, ins: !old }, target: it }, function (text, why, done) {
         post({ op: "revise", rev: E.rev, thread: it.n, text: text, why: why }, done);
       });
-      t.classList.add("cm-busy"); c.classList.add("cm-busy");
     } else if (act === "edit") {
       var on = threadTarget(t);
-      r = c.getBoundingClientRect();
-      compose({ left: r.left, bottom: r.bottom }, { aria: "Edit comment", placeholder: "Comment…", label: "Save", value: c.getAttribute("data-src") || "", target: on }, function (text, done) {
+      compose(under, { aria: "Edit comment", busy: [t, c], placeholder: "Comment…", label: "Save", value: c.getAttribute("data-src") || "", target: on }, function (text, done) {
         post({ op: "edit", rev: E.rev, thread: on.n, comment: k, text: text }, done);
       });
-      t.classList.add("cm-busy"); c.classList.add("cm-busy");
     } else if (act === "accept" || act === "reject") {   // one click: the change shows in the text at once
       if (b.disabled) return;
       b.disabled = true;   // (a second click would find the note already changed)
