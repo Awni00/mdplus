@@ -111,9 +111,9 @@ td .cm-thread, th .cm-thread { display: none; }
 /* Blocks: .cm-hot as for highlights; the neighbour selectors below reach the margin copy only. */
 .math-display.cm-on.cm-hot, .env.cm-on.cm-hot > :is(p, summary):first-child > .env-head,
 .math-display.cm-on:hover, .cm-anchor:has(.cm-thread:hover) + .math-display.cm-on, .math-display.cm-on:has(+ .cm-below-block .cm-thread:hover),
-.env.cm-on > :is(p, summary):first-child > .env-head:hover, .cm-anchor:has(.cm-thread:hover) + .env.cm-on > :is(p, summary):first-child > .env-head,
+.env.cm-on > :is(p, summary):first-child > .env-head:hover, .cm-anchor:has(.cm-thread:not(.cm-title):hover) + .env.cm-on > :is(p, summary):first-child > .env-head,
 .env.cm-on:has(.cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head, .env.cm-on:has(+ .cm-below-block .cm-thread:hover) > :is(p, summary):first-child > .env-head { background: var(--cm-hl-on); }
-.cm-anchor:has(+ .math-display.cm-on:hover) .cm-thread, .cm-anchor:has(+ .env.cm-on > :is(p, summary):first-child > .env-head:hover) .cm-thread { box-shadow: var(--cm-shadow-on); }
+.cm-anchor:has(+ .math-display.cm-on:hover) .cm-thread, .cm-anchor:has(+ .env.cm-on > :is(p, summary):first-child > .env-head:hover) .cm-thread:not(.cm-title) { box-shadow: var(--cm-shadow-on); }
 /* Threads on a ::: block or in its title, or in a callout's title: the anchor has the block's top
    margin, the cards its padding, so the first is level with the head or title. */
 .cm-anchor:has(+ .callout) { margin-top: 1.2rem; }

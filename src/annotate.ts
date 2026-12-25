@@ -41,10 +41,16 @@ const comment = (author: string, text: string) => `{>>@${author.replace(/[^\w.-]
 function locate(src: string, threads: Thread[], n: number) {
   const t = threads[n] ?? fail("no such thread");
   const a = lineStart(src, t.line - 1), nl = src.indexOf("\n", a), line = src.slice(a, nl === -1 ? src.length : nl);
-  // The same text may also be part of another thread: its first comments, or those after its highlight.
+  // The same text may also be part of another thread: its first comments, or those after its mark or
+  // after another comment (of a thread that starts before them on the line, or on a line above).
   const whole = (at: number) => {
     const s = scanThread(src, a + at, src.length);
-    return !!s && src.slice(a + at, s.end).split("\n")[0] === t.head && !(t.head.startsWith("{>>") && /(==|\+\+|--|~~|<<)\}$/.test(line.slice(0, at)));
+    if (!s || src.slice(a + at, s.end).split("\n")[0] !== t.head) return false;
+    const pre = line.slice(0, at), end = t.head.startsWith("{>>") && /(==|\+\+|--|~~|<<)\}$/.exec(pre);
+    if (!end) return true;
+    if (!pre.includes(end[1] === "<<" ? "{>>" : "{" + end[1])) return false;
+    for (let k = pre.indexOf("{"); k !== -1; k = pre.indexOf("{", k + 1)) if (scanThread(src, a + k, src.length)?.comments.some(([c]) => c === a + at + 3)) return false;
+    return true;
   };
   let at = -1, earlier = threads.slice(0, n).filter((x) => x.line === t.line && x.head === t.head).length;
   do { at = line.indexOf(t.head, at + 1); if (at === -1) fail("cannot find the thread in the source"); } while (!whole(at) || earlier-- > 0);

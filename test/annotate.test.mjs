@@ -350,7 +350,7 @@ test("comments: a thread in a callout's title has its cards outside the callout,
 });
 
 test("comments: a thread in a ::: block's title has its cards outside the head, a number and its line", () => {
-  const card = (n) => `<span class="cm-thread" data-a="\\d" data-t="${n}">.*?</span></span>`;
+  const card = (n) => `<span class="cm-thread${n ? "" : " cm-title"}" data-a="\\d" data-t="${n}">.*?</span></span>`;
   for (const [kind, close] of [["theorem", null], ["proof", "div"], ["proof-", "details"], ["proof+", "details"]]) {
     const src = `Before.\n\n::: ${kind} (A {==title==}{>>@a: one<<}{>>@b: two<<} here) {#thm:x} {>>@a: three<<}\nBody {==text==}{>>@a: four<<}.\n:::\n`;
     const { html, threads } = render(src, "", {}), root = rootOf(html);
@@ -417,6 +417,8 @@ test("annotate: threads with the same text on one line: each edit reaches its ow
     [`| h |\n|---|\n| 1 |\n\n: Cap${same} more {#tab:x} ${same}\n`, [`Cap${same}`, `} ${same}\n`]],                 // the caption's, then the table's
     [`::: theorem ({==T==}${same}) ${same}\nText.\n:::\n`, [`T==}${same}`, `) ${same}`]],                         // one is the end of the other
     [`A${same}{>>@b: d<<} and B${same}.\n`, [`A${same}{>>@b: d<<}`, `B${same}`]],                                 // or its start
+    [`A {~~x~~}${same} and B${same}.\n`, [`A {~~x~~}${same}`, `B${same}`]],                                        // after a mark that is no suggestion
+    [`A {==long\ntext==}${same} and B${same}.\n`, [`text==}${same}`, `B${same}`]],                                 // after one from the line above
   ]) {
     const { threads } = render(src, "", {});
     assert.equal(threads.length, 2);
@@ -441,4 +443,10 @@ test("callouts: a title that is only a comment, or that hiding comments empties,
   assert.equal(title("> [!note] {++New++}\n> Text.\n", hide), "Note");
   assert.match(title("> [!note] Own {>>@a: c<<}\n> Text.\n"), /^Own <mark/);
   assert.equal(applyEdit(src, render(src, "", {}).threads, { op: "resolve", thread: 0 }, "x").src, "> [!note]\n> Text.\n");
+});
+
+test("comments: a folding callout's cards for narrow pages come after it, also when it holds another", () => {
+  const root = rootOf(render("> [!note]- {==Outer==}{>>@a: one<<}\n> Text.\n>\n> > [!tip]- {==Inner==}{>>@a: two<<}\n> > Text.\n\nAfter.\n", "", {}).html);
+  const after = [...root.matchAll(/<\/details>\n<div class="cm-below"><span class="cm-thread" data-a="\d" data-t="(\d)"/g)].map((m) => m[1]);
+  assert.deepEqual(after, ["1", "0"]);
 });

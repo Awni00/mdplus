@@ -179,8 +179,12 @@ function titleThreads(state: any) {
     title.children = rest;
     const inline = new state.Token("inline", "", 0), map = callout ? title.map : block.map && [block.map[0], block.map[0] + 1];
     Object.assign(inline, { content: block.meta.title, map, children: cards, meta: callout ? { callout: block } : { titleOf: block } });
-    // With threads on the whole block, in their anchor, before them, as in the source.
-    if (tokens[i - 2]?.meta?.block === block) { inline.level = block.level + 1; tokens.splice(i - 2, 0, inline); i++; }
+    // With threads on the whole block, in their anchor, before them, as in the source (marked, since
+    // only the others go with the head).
+    if (tokens[i - 2]?.meta?.block === block) {
+      for (const c of cards) if (c.type === "mdplus_cm_thread_open") c.attrJoin("class", "cm-title");
+      inline.level = block.level + 1; tokens.splice(i - 2, 0, inline); i++;
+    }
     else { tokens.splice(i, 0, ...anchor(state, inline, block.level)); i += 3; }
   }
 }
