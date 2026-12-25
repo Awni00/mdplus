@@ -17,11 +17,13 @@
 // far). The two move together in one animation, as a smooth scroll would not keep time with the
 // slide's transition; the transition is off meanwhile (--cm-slide-t).
 //
-// A long thread that would push the next card away from its text folds to one line: its first author
-// and words, and how many comments it has, in the colour of whoever wrote the last. Pinning opens it,
-// over the cards below, which stay where they are; letting go folds it. On narrow pages, where cards
-// push the text itself apart, every long thread folds, and a click opens it as well. Without the
-// script, and in print, all threads are open.
+// Every thread folds to one line: its first author and words, and a switch with the number of comments,
+// in the colour of whoever wrote the last. On an open card the switch is at the end of the first name
+// row, in the same place, so a second click undoes the first. A long thread has a second one at its
+// bottom. A page starts with the long threads folded that would push the next card away from its text
+// (on narrow pages, where cards push the text itself apart, all long ones); from then on a thread stays
+// as it was set, also when the page is drawn anew. Clicking a highlight unfolds its thread.
+// Without the script, and in print, all threads are open and there are no switches.
 (function () {
   var cur = null, on = [], pinned = null, key = "", anim = 0;
   function mine(e) { return !e.closest(".toc, .mdplus-tip"); }
@@ -90,7 +92,7 @@
     slide(still && ts !== null);
     light(ts);
   }
-  // Which cards fold, from the top down: { top: where its text is, open: its height, long, below: on a
+  // Which cards start folded, from the top down: { top: where its text is, open: its height, long, below: on a
   // narrow page }. A long card stays open while the next one keeps its place, give or take a line.
   function crowded(cards, folded, gap, line) {
     var y = -Infinity;
@@ -101,115 +103,180 @@
       return f;
     });
   }
-  var opened = null, okey = "";   // the threads clicked open, and what they are on (as `key` for the pin)
   function has(ts, t) { return ts !== null && ts.split(" ").indexOf(t) >= 0; }
   function shown() {
     return [].filter.call(document.querySelectorAll(".cm-thread[data-t]"), function (c) { return mine(c) && c.offsetParent !== null && (!c.checkVisibility || c.checkVisibility()); });
   }
-  function textOf(ts) { var a = ts === null ? null : anchorOf(first(ts)); return a ? a.textContent : ""; }
-  function name(c) { var b = c.querySelector(":scope > .cm-by"), n = b && b.firstChild; return n && n.nodeType === 3 ? n.textContent.trim() : ""; }
-  function span(cls, text) { var e = document.createElement("span"); e.className = cls; if (text) e.textContent = text; return e; }
-  // The line a folded card shows, and the button that folds an open one.
+  function el(tag, cls, inner) { var e = document.createElement(tag); e.className = cls; if (inner) e.append(inner); return e; }
+  function chevron(d) {
+    var t = document.createElement("template");
+    t.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+    return t.content;
+  }
+  function name(c) { var b = c.querySelector(":scope > .cm-by"), n = b && [].find.call(b.childNodes, function (x) { return x.nodeType === 3; }); return n ? n.textContent.trim() : ""; }
+  function comments(t) { return t.querySelectorAll(":scope > .cm-c"); }
+  function button(cls, open, title) {
+    var b = el("button", cls);
+    b.type = "button"; b.title = title; b.setAttribute("data-fold", ""); b.setAttribute("aria-expanded", String(open));
+    return b;
+  }
+  // The switch: the number of comments, if there are several, and an arrow.
+  function count(e, t, open) {
+    var cs = comments(t), last = cs[cs.length - 1];
+    e.classList.add("cm-n");
+    if (cs.length > 1) e.append(String(cs.length)); else e.classList.add("cm-n1");
+    if (last && last.hasAttribute("data-a")) e.setAttribute("data-a", last.getAttribute("data-a"));
+    e.append(chevron(open ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"));
+    return e;
+  }
+  // The line a folded card shows. All of it is the button.
   function line(t) {
-    var cs = t.querySelectorAll(":scope > .cm-c"), last = cs[cs.length - 1], by = name(cs[0]), end = name(last);
-    var b = document.createElement("button"), text = cs[0].cloneNode(true), row = text.querySelector(":scope > .cm-by"), verb = row && row.querySelector(".sg-verb");
-    b.type = "button"; b.className = "cm-fold"; b.setAttribute("aria-expanded", "false");
-    b.title = cs.length > 1 ? cs.length + " comments" + (end ? ", the last by " + end : "") : "Show the whole comment";
-    if (row) row.remove();
-    text.querySelectorAll(".cm-cacts").forEach(function (x) { x.remove(); });
-    text.querySelectorAll("a").forEach(function (x) { x.replaceWith.apply(x, x.childNodes); });   // a click opens the thread
-    if (by) b.appendChild(span("cm-fold-by", by));
-    var cut = b.appendChild(span("cm-fold-text"));
-    if (verb) { cut.appendChild(span("sg-verb", verb.textContent)); cut.append(" "); }
-    while (text.firstChild) cut.appendChild(text.firstChild);
-    if (cs.length > 1) { var n = b.appendChild(span("cm-fold-n", String(cs.length))); if (last.hasAttribute("data-a")) n.setAttribute("data-a", last.getAttribute("data-a")); }
+    var cs = comments(t), c = cs[0] || t, by = name(c), end = cs.length > 1 ? name(cs[cs.length - 1]) : "";
+    var b = button("cm-fold", false, "Unfold thread" + (cs.length > 1 ? " (" + cs.length + " comments" + (end ? ", the last by " + end : "") + ")" : ""));
+    var verb = c.querySelector(":scope > .cm-by > .sg-verb"), text = cs[0] ? cs[0].cloneNode(true) : el("span", "");
+    text.querySelectorAll(".cm-by, .cm-tools").forEach(function (x) { x.remove(); });
+    text.querySelectorAll("a").forEach(function (x) { x.replaceWith.apply(x, x.childNodes); });   // a click unfolds the thread
+    if (by) b.append(el("span", "cm-fold-by", by));
+    var words = b.appendChild(el("span", "cm-fold-text"));
+    if (verb) words.append(el("span", "sg-verb", verb.textContent), " ");
+    words.append.apply(words, text.childNodes);
+    b.append(count(el("span", ""), t, false));
     return b;
   }
-  function closer() {
-    var b = document.createElement("button");
-    b.type = "button"; b.className = "cm-close"; b.title = "Fold this thread"; b.setAttribute("aria-label", b.title);
-    b.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 10 4-4 4 4"/></svg>';
-    return b;
+  // Gives a card its folded line and its switches: one in its first name row (without a name, in the
+  // first line), after Edit and Delete (comments.js), and one at the bottom, which shows on a long
+  // card without a footer (in the footer, comments.js has its own).
+  function dress(t, anew) {
+    if (anew) t.querySelectorAll(":scope > .cm-fold, .cm-sw, :scope > .cm-end").forEach(function (x) { x.remove(); });
+    else if (t.querySelector(":scope > .cm-fold")) return;
+    var c = comments(t)[0] || t, row = c.querySelector(":scope > .cm-by") || c, tools = row.querySelector(":scope > .cm-tools");
+    t.prepend(line(t));
+    if (!tools) { tools = el("span", "cm-tools"); row.insertBefore(tools, row === t ? row.children[1] : row.firstChild); }
+    var sw = tools.appendChild(count(button("cm-sw", true, "Fold thread"), t, true)), n = comments(t).length;
+    sw.setAttribute("aria-label", n > 1 ? "Fold thread (" + n + " comments)" : "Fold thread");   // (its text is the number alone)
+    var end = button("cm-end-fold", true, "Fold thread");
+    end.append("Fold", chevron("m4 10 4-4 4 4"));
+    t.append(el("span", "cm-end", end));
   }
+
+  // The threads set by hand, by number: { open, said: the first comment, on: what the thread is on }.
+  var set = {};
+  function said(t) {
+    var c = comments(t)[0], x;
+    if (!c) return "";
+    if (c.hasAttribute("data-src")) return c.getAttribute("data-src");
+    x = c.cloneNode(true);
+    x.querySelectorAll(".cm-by, .cm-tools").forEach(function (y) { y.remove(); });
+    return x.textContent;
+  }
+  function choose(card, open) {
+    var t = card.getAttribute("data-t"), a = anchorOf(t);
+    set[t] = { open: open, said: said(card), on: a ? a.textContent : "" };
+  }
+  // The same threads on a page drawn anew, where their numbers may have changed: `now` is its threads,
+  // { t, said, on }. A thread is known by its first comment and what it is on, then by either.
+  function follow(was, now) {
+    var to = {}, left = Object.keys(was);
+    [function (a, b) { return a.said === b.said && a.on === b.on; },
+     function (a, b) { return a.said && a.said === b.said; },
+     function (a, b, t) { return a.on === b.on && t === b.t; }].forEach(function (same) {
+      left = left.filter(function (t) {
+        var fit = now.filter(function (n) { return !to[n.t] && same(was[t], n, t); });
+        var n = fit.filter(function (x) { return x.t === t; })[0] || fit[0];
+        if (n) to[n.t] = { open: was[t].open, said: n.said, on: n.on };
+        return !n;
+      });
+    });
+    return to;
+  }
+  function refollow() {
+    var seen = {}, now = [];
+    if (Object.keys(set).length) document.querySelectorAll(".cm-thread[data-t]").forEach(function (c) {
+      var t = c.getAttribute("data-t"), a;
+      if (seen[t] || !mine(c)) return;
+      seen[t] = 1; a = anchorOf(t);
+      now.push({ t: t, said: said(c), on: a ? a.textContent : "" });
+    });
+    set = follow(set, now);
+  }
+
+  // Folds and unfolds every card as it is set, or else as the page starts. That does not depend on what
+  // is set, so folding one thread never folds another.
   function fold(anew) {
     var cs = shown(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    document.querySelectorAll(".cm-folded, .cm-open").forEach(function (c) { c.classList.remove("cm-folded", "cm-open"); c.style.marginBottom = ""; });
+    document.querySelectorAll(".cm-folded, .cm-long").forEach(function (c) { c.classList.remove("cm-folded", "cm-long"); });
+    cs.forEach(function (c) { dress(c, anew); });
     var cards = cs.map(function (c) {
-      var below = !!c.closest(".cm-below"), a = below ? null : anchorOf(c.getAttribute("data-t")), h = c.offsetHeight;
-      return { top: (a || c).getBoundingClientRect().top, open: h, below: below, long: h > 9 * rem && !!c.querySelector(":scope > .cm-c") };
+      var below = !!c.closest(".cm-below"), a = below ? null : anchorOf(c.getAttribute("data-t"));
+      return { top: (a || c).getBoundingClientRect().top, below: below, long: c.offsetHeight > 9 * rem };
     });
-    cs.forEach(function (c, i) {
-      if (!cards[i].long) return;
-      var old = c.querySelector(":scope > .cm-fold");
-      if (old && anew) { old.remove(); old = null; }
-      if (!old) c.insertBefore(line(c), c.firstChild);
-      if (!c.querySelector(":scope > .cm-close")) c.appendChild(closer());
-      c.classList.add("cm-folded");
-    });
-    var one = cs.filter(function (c, i) { return cards[i].long; })[0], h = one ? one.offsetHeight : 0;
-    var is = cs.map(function (c) { return has(opened, c.getAttribute("data-t")) || c.classList.contains("cm-busy"); });   // busy: a reply or an edit is being written (comments.js)
-    crowded(cards, h, rem / 2, 1.25 * rem).forEach(function (f, i) {
-      var c = cs[i], open = is[i];
-      if (!f || open) c.classList.remove("cm-folded");
-      if (!f || !open) return;
-      c.classList.add("cm-open");
-      // The room it takes stays that of the folded card, so it lies over the cards below (but not over
-      // the next one open with it: a block's threads open together).
-      if (!cards[i].below && !is[i + 1]) c.style.marginBottom = rem / 2 - (cards[i].open - h) + "px";
+    cs.forEach(function (c, i) { c.classList.toggle("cm-long", cards[i].long); });
+    cs.forEach(function (c, i) { cards[i].open = c.offsetHeight; });
+    crowded(cards, 2 * rem, rem / 2, 1.25 * rem).forEach(function (f, i) {
+      var c = cs[i], by = set[c.getAttribute("data-t")];
+      // (cm-busy: a reply or an edit is being written, comments.js; its draft stays beside the thread)
+      c.classList.toggle("cm-folded", !c.classList.contains("cm-busy") && (by ? !by.open : f));
     });
   }
-  // Opens these threads and folds the others; `keep` stays where it is on the screen (on a narrow
-  // page the text moves as cards open and fold above it).
-  function show(ts, keep) {
-    var y = keep && keep.getBoundingClientRect().top;
-    opened = ts; okey = textOf(ts);
+  // A click on one of a card's switches.
+  function toggle(b) {
+    var card = b.closest(".cm-thread"), draft = card.classList.contains("cm-busy") && document.querySelector("#cm-pop textarea");
+    if (draft) { draft.focus(); return; }            // what is being written there comes first
+    var open = card.classList.contains("cm-folded"), was = card.getBoundingClientRect();
+    choose(card, open);
     fold();
-    if (keep) { var d = keep.getBoundingClientRect().top - y; if (d) scrollTo({ top: scrollY + d, behavior: "instant" }); }
-  }
-  function close() {
-    var c = document.activeElement && document.activeElement.closest(".cm-open");
-    show(null, c);
-    pin(null);
-    if (c && c.classList.contains("cm-folded")) c.querySelector(":scope > .cm-fold").focus({ preventScroll: true });
+    var is = card.getBoundingClientRect(), by = 0;
+    // From the bottom of a card in the text, what comes after it stays where it is, and the folded line
+    // comes to the pointer. Elsewhere the page moves only if the line would be out of view.
+    if (!open && card.closest(".cm-below") && !b.matches(".cm-sw")) by = is.bottom - was.bottom;
+    if (!open && is.top - by < 0) by = is.top - 16;
+    if (by) scrollBy({ top: by, behavior: "instant" });
+    var to = card.querySelector(card.classList.contains("cm-folded") ? ":scope > .cm-fold" : ".cm-sw");
+    if (to) to.focus({ preventScroll: true });
   }
 
   document.addEventListener("click", function (e) {
-    if (e.detail > 1 || !e.target.closest) return;   // the second click of a double click
-    if (e.target.closest(".cm-close")) { close(); return; }
-    var folded = e.target.closest(".cm-fold");
-    if (!folded && e.target.closest("#cm-pop, #cm-pill, #cm-blk, a, button, summary, input, textarea")) return;
-    if (!folded && String(getSelection())) return;   // the end of a selection, which may become a comment
+    if (!e.target.closest) return;
+    var b = e.target.closest("[data-fold]");
+    if (b) { toggle(b); return; }
+    if (e.detail > 1) return;                        // the second click of a double click
+    if (e.target.closest("#cm-pop, #cm-pill, #cm-blk, a, button, summary, input, textarea")) return;
+    if (String(getSelection())) return;              // the end of a selection, which may become a comment
     var card = e.target.closest(".cm-thread");
     if (card) {                                      // a card in the margin: its highlight comes level with it
       var n = card.getAttribute("data-t");
-      if (n === null || !mine(card)) return;
-      if (!has(opened, n)) show(n, card);
-      if (!card.closest(".cm-below") && !has(pinned, n)) pin(n, true);
-      if (folded && !e.detail) card.querySelector(":scope > .cm-close").focus({ preventScroll: true });   // from the keyboard
+      if (n !== null && mine(card) && !card.closest(".cm-below") && !has(pinned, n)) pin(n, true);
       return;
     }
     var t = at(e.target);
     if (t === null && document.querySelector(".cm-thread.cm-busy")) return;   // its draft stays beside its card
-    if (t === opened && t !== null) t = null;        // a second click on the same highlight lets go
-    if (t !== opened) show(t, t === null ? null : e.target);
+    if (t === pinned && t !== null) t = null;        // a second click on the same highlight lets go
+    if (t !== null) {
+      var folded = shown().filter(function (c) { return c.classList.contains("cm-folded") && has(t, c.getAttribute("data-t")); });
+      folded.forEach(function (c) { choose(c, true); });
+      if (folded.length) fold();
+    }
     if (t !== pinned) pin(t);
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && (pinned !== null || opened !== null) && !(e.target.closest && e.target.closest("#cm-pop"))) close();
+    if (e.key === "Escape" && pinned !== null && !(e.target.closest && e.target.closest("#cm-pop"))) pin(null);
   });
   addEventListener("resize", function () { fold(); slide(); });
-  // A draft was closed or begun: a thread let go of meanwhile had stayed open for it (cm-busy).
-  addEventListener("mdplus:draft", function () { fold(); slide(); });
+  // A draft was begun or closed. A thread that was written in stays open afterwards.
+  addEventListener("mdplus:draft", function () {
+    document.querySelectorAll(".cm-thread.cm-busy").forEach(function (c) { choose(c, true); });
+    fold(); slide();
+  });
   addEventListener("mdplus:update", function () {
     cur = null; on = [];
-    if (opened !== null && textOf(opened) !== okey) opened = null;
+    refollow();
     fold(true);
     if (pinned === null) return;
     var a = anchorOf(first(pinned));
     pin(a && a.textContent === key ? pinned : null);
   });
   // VS Code's built-in preview changes its page in place too.
-  addEventListener("vscode.markdown.updateContent", function () { fold(true); });
+  addEventListener("vscode.markdown.updateContent", function () { refollow(); fold(true); });
   fold();
   addEventListener("load", function () { fold(); slide(); });   // the page's own script may have added to the cards
   // What moves the text or resizes a card: images and fonts that arrive, a callout that opens, zoom.

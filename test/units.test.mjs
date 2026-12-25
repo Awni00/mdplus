@@ -341,7 +341,7 @@ test("page: it prints in light, then goes back to the theme it had", () => {
   }
 });
 
-test("comments: a long thread folds only where it would push the next card away from its text", () => {
+test("comments: a long thread starts folded only where it would push the next card away from its text", () => {
   const script = fs.readFileSync(path.join(import.meta.dirname, "../assets/comments-hover.js"), "utf8");
   const crowded = vm.runInNewContext(`(${/function crowded\([^]*?\n  \}\n/.exec(script)[0]})`);
   const card = (top, open, long = open > 144, below = false) => ({ top, open, long, below });
@@ -355,6 +355,21 @@ test("comments: a long thread folds only where it would push the next card away 
   assert.deepEqual(folds(card(0, 140), card(10, 300), card(400, 60)), [false, true, false]);
   assert.deepEqual(folds(card(0, 300), card(10, 300), card(400, 60)), [true, false, false], "the first one's fold leaves room for the second");
   assert.deepEqual(folds(card(0, 400, true, true), card(900, 60, false, true)), [true, false], "narrow pages: every long one");
+});
+
+test("comments: threads set by hand stay so on a page drawn anew, where their numbers may have changed", () => {
+  const script = fs.readFileSync(path.join(import.meta.dirname, "../assets/comments-hover.js"), "utf8");
+  const follow = vm.runInNewContext(`(${/function follow\([^]*?\n  \}\n/.exec(script)[0]})`);
+  const now = (...ts) => ts.map(([said, on], i) => ({ t: String(i), said, on }));
+  const states = (was, ...ts) => Object.fromEntries(Object.entries(follow(was, now(...ts))).map(([t, s]) => [t, s.open]));
+  const was = { 0: { open: false, said: "Why?", on: "a" }, 2: { open: true, said: "Sure?", on: "c" } };
+  assert.deepEqual(states(was, ["Why?", "a"], ["New", "b"], ["Sure?", "c"]), { 0: false, 2: true }, "nothing moved");
+  assert.deepEqual(states(was, ["New", "x"], ["Why?", "a"], ["Old", "b"], ["Sure?", "c"]), { 1: false, 3: true }, "a thread before them");
+  assert.deepEqual(states(was, ["Old", "b"], ["Sure?", "c"]), { 1: true }, "the first is resolved: its state goes to no other");
+  assert.deepEqual(states(was, ["Why?", "a changed"], ["Old", "b"], ["Sure indeed?", "c"]), { 0: false, 2: true }, "its text or its first comment edited");
+  // Two that read the same keep their own.
+  const twins = { 0: { open: false, said: "Typo", on: "a" }, 1: { open: true, said: "Typo", on: "a" } };
+  assert.deepEqual(states(twins, ["Typo", "a"], ["Typo", "a"]), { 0: false, 1: true });
 });
 
 test("comments: a draft that closes, or gives way to the next, has the threads fold again before the next opens", () => {
@@ -372,7 +387,7 @@ test("comments: a draft that closes, or gives way to the next, has the threads f
   nextPop([card("new")]);
   assert.deepEqual(log, ["new +cm-busy", "mdplus:draft"]);
   assert.match(src, /nextPop\(o\.busy \|\| \[\]\);\s+rect = rect\(\);/, "its place is measured after the fold");
-  assert.match(read("comments-hover.js"), /addEventListener\("mdplus:draft", function \(\) \{ fold\(\);/);
+  assert.match(read("comments-hover.js"), /addEventListener\("mdplus:draft", function \(\) \{[^]*?\n    fold\(\); slide\(\);\n  \}\);/);
 });
 
 test("tasks: a ::: block's title right after a bullet is no checkbox", () => {

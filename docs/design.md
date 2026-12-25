@@ -132,14 +132,22 @@ Plain GitHub Markdown stays valid. Additions:
     of the page keeps the pin while its thread is there. Clicking a card in the margin pins its
     thread the other way round: the card stays under the pointer and the page scrolls with the
     slide, so the highlight comes level with the card. Narrow pages have no margin and no slide.
-  - **Folding.** A long thread (over 9rem) that would push the next card away from its text folds to
-    one line: its first author and words, and the number of comments in the colour of whoever wrote
-    the last, so it shows whose turn it is. A long thread with room stays open. Pinning a thread opens
-    it over the cards below, which keep their places; Esc, a click elsewhere or the arrow on the card
-    folds it again. On narrow pages a card pushes the text itself apart, so every long thread folds,
-    and a click opens it there too. Which cards are in the way depends on the layout, so the page's
-    script decides (`comments-hover.js`), again whenever the text moves. Nothing is in the HTML:
-    without the script, and in print, every thread is open.
+  - **Folding.** Every thread folds to one line: its first author and words, and a small switch with
+    the number of comments, in the colour of whoever wrote the last, so it shows whose turn it is. On
+    an open card the switch is at the end of the first name row, after Edit and Delete, in the same
+    place as on the folded line, so a second click undoes the first. A long thread (over 9rem) has a
+    second one at its bottom, "Fold", at the end of the footer (on a static page, which has no footer,
+    in a row of its own). Folding from there keeps the folded line in view. The cards below move up
+    and down with a thread that folds and unfolds; none covers another.
+    - A page starts with the long threads folded that would push the next card away from its text
+      (on narrow pages, where a card pushes the text itself apart, all long ones), and the others
+      open. This depends on the layout, so the page's script decides (`comments-hover.js`), again
+      whenever the text moves, for the threads nobody has set.
+    - A thread set by hand stays that way until the page is reloaded, also when the page is drawn
+      anew and the threads are renumbered. Esc and a click elsewhere let go of a pinned thread and
+      fold nothing. Clicking a highlight unfolds its thread, and a thread that is replied to or
+      edited stays open. While it is written in, it does not fold: the switch leads to the draft.
+    - Nothing of this is in the HTML: without the script, and in print, every thread is open.
   - **On a whole block.** A display takes threads after its closing `$$`, a `:::` block on its
     opening line, a figure after its image, a table at the end of its caption line, in any order
     with the label; each `{>>...<<}` run is a thread:
@@ -244,12 +252,14 @@ On a page shown by `mdplus serve`, selecting text offers "Comment" and "Suggest"
 "Edit" and "Delete". Each action is one edit of
 the note's source, after which the page updates like after any other save.
 
-- **Buttons.** Small labelled buttons, all in one style. "Reply" and "Resolve" sit in a footer
+- **Buttons.** Small buttons, all in one style. "Reply" and "Resolve" sit in a footer
   under the thread's last comment, always shown, next to where a reply appears; the card keeps
   room for the footer in its padding, so cards are laid out (and a pinned one slid) at their full
-  height before the script adds the buttons. "Edit" and "Delete" are at the right of a comment's
-  name row while it is pointed at (a comment without a name has them at the right of its first
-  line). An earlier bar floating over the card's top edge covered the name row's buttons.
+  height before the script adds the buttons. "Edit" and "Delete" are icons at the right of a
+  comment's name row, before the fold switch, shown while it is pointed at and always on touch
+  screens (a comment without a name has them at the right of its first line). They keep their room,
+  so the text goes round them. On a long suggestion's card in the margin, where the footer's four
+  labels do not fit, "Reply" and "Fold" are icons too. An earlier bar floating over the card's top edge covered the name row's buttons.
 
 - **Finding the place.** markdown-it records the source lines of a block, not positions inside
   it. The served page therefore carries each text block's lines (`data-l`), and a selection is

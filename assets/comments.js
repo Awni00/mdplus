@@ -55,21 +55,26 @@
     // (The first and last buttons' padding hangs into the card's, so the icons line up with the text.)
     ".cm-acts .cm-btn:first-child{margin-left:-0.25rem}",
     ".cm-acts .cm-btn:last-child{margin-right:-0.25rem}",
-    // A comment's Edit and Delete: at the right of its name row, while it is pointed at, over the row's
-    // end on the card's colour, so they take no room from a long name (or a suggestion's verb).
-    ".cm-thread[data-t] .cm-by{display:flex;align-items:center;column-gap:0.375rem;position:relative}",
+    // A comment's Edit and Delete: icons at the right of its name row (comments.css, .cm-tools), shown
+    // while it is pointed at, and always where nothing can be. They keep their room, so nothing moves.
     ".cm-cacts{display:inline-flex;gap:1px;opacity:0;transition:opacity .12s}",
-    ".cm-by>.cm-cacts{position:absolute;right:0;top:50%;top:0.5lh;translate:0 -50%;padding-left:4px;background:var(--cm-card,var(--bg));box-shadow:-10px 0 8px -4px var(--cm-card,var(--bg))}",
-    // (On a suggestion's card, set tight, with a word space before the verb, so "Name suggests a
-    // replacement" fits a narrow card; a longer name moves the whole verb to the next line.)
-    ".sg-thread[data-t] .cm-by{flex-wrap:wrap;column-gap:0.3em;letter-spacing:0}",
-    // (A comment without a name row has them at the right of its first line, which its text goes around.)
-    ".cm-c>.cm-cacts{float:right;margin:0 -4px 0 6px}",
-    ".cm-c:hover>.cm-cacts,.cm-c:hover>.cm-by>.cm-cacts,.cm-cacts:focus-within,.cm-c.cm-busy .cm-cacts{opacity:1}",
-    // Both: small labelled buttons, in rem like the card, so that a row which fits fits at any zoom.
+    ".cm-cacts+.cm-sw{margin-left:0.25rem}",
+    ".cm-c:hover .cm-cacts,.cm-cacts:focus-within,.cm-c.cm-busy .cm-cacts,.cm-cacts:has(.sure){opacity:1}",
+    "@media (hover:none){.cm-cacts{opacity:.75}}",
+    ".sg-thread .cm-by{letter-spacing:0}",
+    // The footer's: small labelled buttons, in rem like the card, so that a row which fits fits at any zoom.
     // (A row too narrow all the same, as with a wider font, cuts its labels short rather than spill.)
-    ".cm-acts .cm-btn,.cm-cacts .cm-btn{height:1.25rem;padding:0 0.3125rem 0 0.25rem;gap:0.1875rem;border-radius:0.3125rem;font:500 0.6875rem/1 var(--font-ui);letter-spacing:0;color:var(--muted);flex:0 1 auto;min-width:0;overflow:hidden}",
-    ".cm-cacts .cm-btn{height:1.125rem}",
+    ".cm-acts .cm-btn{height:1.25rem;padding:0 0.3125rem 0 0.25rem;gap:0.1875rem;border-radius:0.3125rem;font:500 0.6875rem/1 var(--font-ui);letter-spacing:0;color:var(--muted);flex:0 1 auto;min-width:0;overflow:hidden}",
+    ".cm-cacts .cm-btn{width:1.125rem;height:1.125rem;padding:0;border-radius:0.3125rem;font:500 0.6875rem/1 var(--font-ui);letter-spacing:0;color:var(--muted);flex:none}",
+    ".cm-cacts .cm-btn:hover{background:color-mix(in srgb,var(--fg) 9%,transparent)}",
+    ".cm-cacts .cm-btn>span{display:none}",
+    // (Asked to confirm, Delete says what it does, in the place of both.)
+    ".cm-cacts .cm-btn.sure{width:auto;padding:0 0.3125rem}.cm-cacts .cm-btn.sure>span{display:inline}.cm-cacts .cm-btn.sure>svg,.cm-cacts:has(.sure)>[data-act=edit]{display:none}",
+    // A long thread's Fold, at the end of the footer. On a suggestion's card in the margin, where the
+    // labels of all four do not fit, Reply and Fold are icons. (It makes room for Resolve's question.)
+    ".cm-acts .cm-foot-fold{display:none;margin-left:auto}.cm-long>.cm-acts:not(:has(.sure)) .cm-foot-fold{display:inline-flex}",
+    ".sg-thread.cm-long:not(.cm-below>*)>.cm-acts :is(.cm-foot-fold,[data-act=reply]){padding:0 0.25rem}.sg-thread.cm-long:not(.cm-below>*)>.cm-acts :is(.cm-foot-fold,[data-act=reply])>span{display:none}",
+    ".cm-thread>.cm-end{display:none!important}",
     ".cm-acts .cm-btn svg,.cm-cacts .cm-btn svg{width:0.75rem;height:0.75rem}",
     ".cm-acts .cm-btn[data-act=resolve]:hover,.cm-acts .cm-btn.sure{color:var(--cmu-ok);background:color-mix(in srgb,var(--cmu-ok) 12%,var(--bg))}",
     // A suggestion's footer: Accept (the one button in the text colour), Reject, Reply.
@@ -91,6 +96,7 @@
   var I_MSG = svg('<path d="M2.5 4.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H7.5L4.5 13.5V11a2 2 0 0 1-2-2z"/><path d="M8 5v3.5M6.25 6.75h3.5"/>');
   var I_REPLY = svg('<path d="M6.5 4 3 7.5 6.5 11"/><path d="M3 7.5h6a4 4 0 0 1 4 4v.5"/>');
   var I_CHECK = svg('<path d="m3.5 8.5 3 3 6-7"/>');
+  var I_UP = svg('<path d="m4 10 4-4 4 4"/>');
   var I_X = svg('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>');
   var I_EDIT = svg('<path d="M10.5 3.5l2 2L6 12l-2.75.75L4 10z"/><path d="M9.25 4.75l2 2"/>');
   var I_SUG = svg('<path d="M10.5 3.5l2 2L6 12l-2.75.75L4 10z"/><path d="M9.25 4.75l2 2"/><path d="M9 13.5h4.5"/>');
@@ -257,7 +263,7 @@
   // been added meanwhile). A block is known by its text without threads, nearest its old lines.
   // The author: the name row's leading text (a suggestion's row goes on with its verb; an unsigned
   // suggestion's row has only the verb).
-  var nameOf = function (c) { var b = c.querySelector(":scope > .cm-by"), n = b && b.firstChild; return n && n.nodeType === 3 ? n.textContent.trim() : ""; };
+  var nameOf = function (c) { var b = c.querySelector(":scope > .cm-by"), n = b && [].find.call(b.childNodes, function (x) { return x.nodeType === 3; }); return n ? n.textContent.trim() : ""; };
   var commentsOf = function (t) { return [].slice.call(t.querySelectorAll(":scope > .cm-c")); };
   // A suggestion without comments is known by its text.
   var keysOf = function (t) {
@@ -279,7 +285,7 @@
   }
   function plain(b) {
     var c = b.cloneNode(true);
-    c.querySelectorAll(".cm-thread,.cm-below,.cm-anchor,.cm-acts,.cm-cacts").forEach(function (x) { x.remove(); });
+    c.querySelectorAll(".cm-thread,.cm-below,.cm-anchor").forEach(function (x) { x.remove(); });
     return c.textContent.replace(/\s+/g, " ").trim();
   }
   function blockTarget(b) {
@@ -340,7 +346,7 @@
   }
   document.addEventListener("mouseup", function (e) { if (!e.target.closest || !e.target.closest("#cm-pill,#cm-pop")) setTimeout(onSelect, 0); });
   document.addEventListener("keyup", function (e) { if (e.shiftKey || e.key === "Shift") onSelect(); });
-  document.addEventListener("mousedown", function (e) { if (pop && !e.target.closest("#cm-pop,.cm-acts,.cm-cacts") && popOf.pristine()) closePop(); });
+  document.addEventListener("mousedown", function (e) { if (pop && (e.target.closest("[data-fold]") || !e.target.closest("#cm-pop,.cm-acts,.cm-cacts")) && popOf.pristine()) closePop(); });
   var NEW = function (target) { return { aria: "New comment", placeholder: "Add a comment…", label: "Comment", target: target }; };
   // Suggest: the selection's source first (one request, nothing written), then the composer.
   function suggestOn(p, at) {
@@ -408,19 +414,21 @@
       var sg = t.classList.contains("sg-thread"), cs = commentsOf(t);
       cs.forEach(function (c) {
         var by = nameOf(c), mine = !by || by === me;
-        var html = (mine ? '<button class="cm-btn ghost" type="button" data-act="edit" title="Edit this ' + (sg && c === cs[0] ? "suggestion" : "comment") + '">' + I_EDIT + "Edit</button>" : "") +
+        var html = (mine ? '<button class="cm-btn ghost" type="button" data-act="edit" title="Edit this ' + (sg && c === cs[0] ? "suggestion" : "comment") + '">' + I_EDIT + "<span>Edit</span></button>" : "") +
           (sg && c === cs[0] && !c.getAttribute("data-src") ? "" : '<button class="cm-btn ghost" type="button" data-act="delete" title="Delete this comment' + (sg && c === cs[0] ? " (the suggestion stays)" : "") + '">' + I_TRASH + '<span class="cm-sure">Delete</span></button>');
         if (!html) return;
         var acts = el("span", { class: "cm-cacts" }, html);
-        var row = c.querySelector(":scope > .cm-by");
-        if (row) row.appendChild(acts); else c.insertBefore(acts, c.firstChild);
+        var row = c.querySelector(":scope > .cm-by") || c, tools = row.querySelector(":scope > .cm-tools");   // (the first comment's has the fold switch)
+        if (!tools) { tools = el("span", { class: "cm-tools" }); row.insertBefore(tools, row.firstChild); }
+        tools.insertBefore(acts, tools.firstChild);
       });
-      t.appendChild(el("span", { class: "cm-acts" }, sg
+      t.appendChild(el("span", { class: "cm-acts" }, (sg
         ? '<button class="cm-btn ghost" type="button" data-act="accept" title="Puts the suggested text in the note and removes the thread">' + I_CHECK + "Accept</button>" +
           '<button class="cm-btn ghost" type="button" data-act="reject" title="Keeps the text as written and removes the thread">' + I_X + "Reject</button>" +
-          '<button class="cm-btn ghost" type="button" data-act="reply">' + I_REPLY + "Reply</button>"
+          '<button class="cm-btn ghost" type="button" data-act="reply" title="Reply">' + I_REPLY + "<span>Reply</span></button>"
         : '<button class="cm-btn ghost" type="button" data-act="reply">' + I_REPLY + "Reply</button>" +
-          '<button class="cm-btn ghost" type="button" data-act="resolve" title="Removes the thread from the note; the highlighted text stays">' + I_CHECK + '<span class="cm-sure">Resolve</span></button>'));
+          '<button class="cm-btn ghost" type="button" data-act="resolve" title="Removes the thread from the note; the highlighted text stays">' + I_CHECK + '<span class="cm-sure">Resolve</span></button>') +
+        '<button class="cm-btn ghost cm-foot-fold" type="button" data-fold title="Fold thread" aria-expanded="true">' + I_UP + "<span>Fold</span></button>"));
     });
   }
   buttons();

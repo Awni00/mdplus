@@ -315,7 +315,7 @@ test("annotate: the page gets each comment's source, for Edit", () => {
   const html = render(src, "", { sourceMap: true }).html;
   assert.match(html, /<span class="cm-c" data-a="\d" data-src="is \$\\alpha\$ &lt;needed&gt;\?">/);
   assert.match(html, /<span class="cm-c" data-src="plain text">/);
-  assert.doesNotMatch(render(src, "", {}).html, /data-src/, "not in a rendered file");
+  assert.doesNotMatch(render(src, "", {}).html, / data-src="/, "not in a rendered file");
 });
 
 test("comments: a highlight and both copies of its card share the thread's number, for the hover link", () => {
