@@ -42,12 +42,14 @@ Moving between notes:
 - **mdplus: Open notes** (also in the menu of a folder in the Explorer) shows a folder's landing
   page, with its `index.md` or `README.md` and a list of its notes that you can filter and sort.
   A folder folds from the arrow beside its name, and **Details** adds each note's description and
-  authors. The command opens the active note's folder,
-  else the project's.
-- In a note, the folders above the title lead to their landing pages, and **Go to note** (or `/`
-  while the page has the focus) opens a box to pick another note by title or path.
-- A note opens in the same panel, and the arrow in the panel's title bar goes back. `Cmd`+click
-  (`Ctrl`+click) opens a new panel. The text editor stays where it is until you double-click the page.
+  authors. The command opens the active note's folder, else the project's.
+- A note clicked in the list opens in a preview beside it, and the next one in the same preview. The
+  list stays, with the note marked.
+- In a note, the folders above the title lead to their lists, and **Go to note** (or `/` while the
+  page has the focus) opens a box to pick another note by title or path.
+- A link in a note opens the other note in the same panel, and the arrow in the panel's title bar
+  goes back. `Cmd`+click (`Ctrl`+click) opens a new panel. The text editor stays where it is until
+  you double-click the page.
 - In the **mdplus Preview** editor, another note opens in a tab of its own and a folder in a panel,
   so there is no Back.
 

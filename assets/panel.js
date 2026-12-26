@@ -108,6 +108,8 @@
       if (at < scrollY || at > scrollY + innerHeight - 40) scrollToY(at - innerHeight / 3);
     } else if (m.type === "jump") {                 // a link to a label on this page
       jump(m.hash);
+    } else if (m.type === "beside") {               // a folder's list: the note in the preview beside it
+      beside = m.href; mark();
     } else if (m.type === "notes") {
       if (asked) asked(m.list);
       asked = null;
@@ -118,6 +120,16 @@
       if (follow) theme(); else document.documentElement.dataset.theme = m.theme;
     }
   });
+
+  // On a folder's page, the note that the preview beside it shows is marked in the list.
+  var beside = "";
+  function mark() {
+    document.querySelectorAll(".note > a").forEach(function (a) {
+      if (beside && a.getAttribute("href") === beside) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    });
+  }
+  addEventListener("mdplus:update", mark);
+  if (document.querySelector(".n-list")) post({ type: "list" });   // the answer is a "beside" message
 
   // The page scrolled (not because of the editor or an update): the editor follows. The position
   // is kept as the panel's state, for when the whole page is loaded again (a new stylesheet).
@@ -148,7 +160,7 @@
   });
 
   // VS Code handles links within the page and to the web; links to local files go to the extension,
-  // which opens a note in this panel, or in a new one with Cmd or Ctrl.
+  // which opens a note in this panel (from a folder's list, beside it), or in a new one with Cmd or Ctrl.
   addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest("a[href]"), href = a && a.getAttribute("href");
     if (!href || /^(#|[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return;

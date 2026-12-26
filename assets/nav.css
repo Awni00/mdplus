@@ -63,6 +63,8 @@
 li.note:hover { background: var(--code-bg); }
 .note a { color: var(--fg); text-decoration: none; }
 .note:hover .n-title { color: var(--accent); }
+/* VS Code: the note shown in the preview beside the list. */
+li.note:has(> a[aria-current]) { background: var(--code-bg); box-shadow: inset 2px 0 var(--accent); }
 .note .katex { font-size: 1em; }
 .n-sub, .n-dir { font: 0.84rem var(--font-ui); color: var(--muted); }
 .n-groups .n-dir, .n-flat .n-sub { display: none; }
