@@ -37,7 +37,10 @@ export interface Thread {
   sg?: { kind: "ins" | "del" | "sub"; old: string; new: string };
 }
 
-export interface BibEntry { key: string; type: string; fields: Record<string, string>; authors: string[][] }
+/** last is what a citation shows. Only names in biblatex's extended format have the third part: the
+ *  suffix goes after last and the prefix after the initials, in the list of references. */
+export type BibName = [first: string, last: string, more?: { prefix?: string; suffix?: string; initials?: string }];
+export interface BibEntry { key: string; type: string; fields: Record<string, string>; authors: BibName[] }
 
 // Everything a render needs, carried in markdown-it's env as env.mdplus.
 export interface Ctx {
