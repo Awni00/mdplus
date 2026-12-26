@@ -141,6 +141,19 @@ test("plugin command: add a folder (linked), list, draw with it, remove; a plugi
   const note = path.join(home, "n.md");
   fs.writeFileSync(note, "```upper\nhi\n```\n");
   assert.match(run("render", note, "-o", "-").stdout, /<div class="drawn drawn-upper"><svg/);
+  // The guide is the README of the installed package: here none, then one, read from the linked folder.
+  assert.match(run("plugin", "guide").stdout, /^=== upper {2}```upper ===\n\n\(no README; its code is in .*mdplus-plugin-upper\)\n/);
+  const own = path.join(home, "own");
+  fs.cpSync(path.join(root, "plugins/template"), own, { recursive: true });
+  assert.equal(run("plugin", "add", own).status, 0);
+  fs.rmSync(path.join(own, "README.md"));
+  fs.writeFileSync(path.join(own, "readme.md"), "# Shout\n\nOnly louder.\n");
+  assert.match(run("plugin", "guide", "shout").stdout, /^=== shout [\d.]+ {2}```shout ===\n\n# Shout\n\nOnly louder\.\n\n$/);
+  assert.match(run("plugin", "guide").stdout, /=== upper [^]*Only louder|Only louder[^]*=== upper /);
+  const none = run("plugin", "guide", "nope");
+  assert.equal(none.status, 2);
+  assert.match(none.stderr, /no installed plugin is called nope/);
+  assert.equal(run("plugin", "remove", "shout").status, 0);
   const old = run("plugin", "add", "./test/fixtures/plugins/old");
   assert.equal(old.status, 1);
   assert.match(old.stderr, /added old {2}```old {2}problem: written for plugin API 0/);

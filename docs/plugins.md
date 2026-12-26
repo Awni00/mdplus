@@ -14,6 +14,7 @@ all three starter plugins. With them installed, open it with `mdplus serve demo/
 mdplus plugin add graphviz       # a starter plugin by name
 mdplus plugin add ./my-plugin    # a folder of your own (linked: your edits count)
 mdplus plugin list               # what is installed, the languages each draws, any problem
+mdplus plugin guide [name]       # how to write their blocks: each plugin's README, or one's
 mdplus plugin remove graphviz
 ```
 
@@ -110,6 +111,18 @@ export default {
   plugin draws twice and shows one this way.
 - **Caching:** a drawing is kept in memory by plugin, language, attributes, folder and source,
   and redrawn when a file it read changes. `render` must not depend on anything else.
+
+### The README is the guide
+
+`mdplus plugin guide` prints the README in the plugin's folder, and the agent skill sends agents
+there, so document the plugin's blocks in it and nowhere else:
+
+1. What it draws, in a sentence or two, then one block that works as it stands.
+2. A bullet for each attribute and class, with its default.
+3. The limits: what it does not draw, and what a reader would have to work around.
+
+Keep it to about 40 lines of plain Markdown, without badges or images: it is read in a terminal.
+A plugin without a README still works; the guide then gives only its languages.
 
 ### Plugins that draw in the browser
 

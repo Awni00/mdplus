@@ -21,6 +21,14 @@ flowchart LR
 
 - Every diagram type Mermaid 13 draws: flowcharts, sequence, class, state, ER, Gantt, pie,
   mind maps, timelines, XY charts and more.
+- **Width:** a diagram wider than the text column (about 670 px) is shrunk to fit, and its text
+  with it.
+  - A Gantt chart is 1200 px wide unless its first line sets the width:
+    `%%{init: {"gantt": {"useWidth": 670}}}%%`.
+  - Draw a long flowchart top-down (`flowchart TD`) rather than left to right. Closer nodes help a
+    little: `%%{init: {"flowchart": {"rankSpacing": 25, "nodeSpacing": 30}}}%%`.
+  - Narrow a sequence diagram with many participants:
+    `%%{init: {"sequence": {"actorMargin": 30, "width": 120}}}%%`.
 - **Errors** (`mdplus check`) name the line in the note.
 - Loading takes about 0.2 s, once per process; a diagram then takes a few ms (twice, one per theme).
 - Clickable nodes and tooltips (which need a script) are not supported.

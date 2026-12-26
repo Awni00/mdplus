@@ -25,6 +25,7 @@ usage:
   mdplus plugin add <name | folder>               install a plugin (graphviz, mermaid, csv, an npm
                                                   package, or a folder of your own)
   mdplus plugin list | remove <name>              the installed plugins; uninstall one
+  mdplus plugin guide [name]                      how to write the blocks of each plugin, or of one
   mdplus vscode [--editor <command>]              install or update the VS Code extension
 
 options:
@@ -144,7 +145,7 @@ async function main(argv: string[]): Promise<number> {
   throw new Error(`unknown command "${cmd}"`);
 }
 
-// mdplus plugin add | list | remove: npm, run in the plugins folder (the only time mdplus uses npm).
+// mdplus plugin add | list | guide | remove. Adding and removing run npm in the plugins folder (the only time mdplus uses it).
 function plugin([sub, arg, ...rest]: string[]): number {
   const dir = pluginsDir();
   const npm = (...args: string[]) => {
@@ -152,11 +153,24 @@ function plugin([sub, arg, ...rest]: string[]): number {
     if (r.error) throw new Error(`cannot run npm, which installs plugins (${r.error.message}); install Node.js with npm, or put npm on the PATH`);
     return r.status ?? 1;
   };
-  const describe = (p: ReturnType<typeof scan>["all"][number]) =>
-    `${p.name}  ${p.langs.map((l) => "```" + l).join(" ")}${p.kind === "tab" ? "  (tables)" : ""}${p.problem ? `  problem: ${p.problem}` : ""}`;
-  if (sub === "list" && !arg) {
+  type Installed = ReturnType<typeof scan>["all"][number];
+  const describe = (p: Installed, version = "") =>
+    `${p.name}${version && ` ${version}`}  ${p.langs.map((l) => "```" + l).join(" ")}${p.kind === "tab" ? "  (tables)" : ""}${p.problem ? `  problem: ${p.problem}` : ""}`;
+  // A plugin's README is its guide, read from the installed package, so it is never out of date.
+  const guide = (p: Installed) => {
+    const { version } = JSON.parse(fs.readFileSync(path.join(p.dir, "package.json"), "utf8"));
+    const readme = fs.readdirSync(p.dir).find((f) => /^readme(\.md)?$/i.test(f));
+    return `=== ${describe(p, version)} ===\n\n${readme ? fs.readFileSync(path.join(p.dir, readme), "utf8").trim() : `(no README; its code is in ${p.dir})`}\n`;
+  };
+  if (sub === "guide" && arg && !rest.length) {
+    const p = scan().all.find((q) => q.name === arg || q.pkg === arg);
+    if (!p) throw new Error(`no installed plugin is called ${arg} (see mdplus plugin list)`);
+    console.log(guide(p));
+    return 0;
+  }
+  if ((sub === "list" || sub === "guide") && !arg) {
     const s = scan();
-    for (const p of s.all) console.log(describe(p));
+    for (const p of s.all) console.log(sub === "list" ? describe(p) : guide(p));
     for (const m of s.problems) console.log(`problem: ${m}`);
     if (!s.all.length && !s.problems.length) console.error(`no plugins installed (in ${rel(dir)}); add one with: mdplus plugin add graphviz`);
     return s.problems.length || s.all.some((p) => p.problem) ? 1 : 0;
@@ -191,7 +205,7 @@ function plugin([sub, arg, ...rest]: string[]): number {
     if (added.length) console.error("running previews (mdplus serve, VS Code) use it once they restart");
     return broken.length || added.some((p) => p.problem) ? 1 : 0;
   }
-  throw new Error("usage: mdplus plugin add <name | folder> | plugin list | plugin remove <name>");
+  throw new Error("usage: mdplus plugin add <name | folder> | plugin list | plugin guide [name] | plugin remove <name>");
 }
 
 main(process.argv.slice(2)).then(

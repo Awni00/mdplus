@@ -394,7 +394,7 @@ reads one note, and its output has none of this. Decided in December 2026:
 | `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment, at the file the thread is in. For agents and for a quick review; includes comments the settings hide. Writes nothing. Included files are listed as for `check`. |
 | `mdplus vscode [--editor <command>]` | Installs or updates the VS Code extension from the `.vsix` shipped in the package, by running the editor's own command (`code --install-extension`). The CLI never prompts for this. |
 | `mdplus config <note.md>` | Prints the settings that apply to a note and which file or scope each came from. |
-| `mdplus plugin add <name or folder>`, `list`, `remove <name>` | Installs, lists and removes plugins in `~/.config/mdplus/plugins/` by running npm there (with `mdplus vscode`, the only commands that start another program). `add` takes a starter plugin's name, an npm package or a folder of your own, which is linked. |
+| `mdplus plugin add <name or folder>`, `list`, `guide [name]`, `remove <name>` | Installs, lists, explains (prints the README of) and removes plugins in `~/.config/mdplus/plugins/`. `add` and `remove` run npm there (with `mdplus vscode`, the only commands that start another program). `add` takes a starter plugin's name, an npm package or a folder of your own, which is linked. |
 
 ## Configuration
 
@@ -514,6 +514,9 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
   changes. VS Code's built-in preview runs none and leaves those blocks to VS Code.
 - **Drawings are cached** in memory by plugin, language, attributes, folder and source, and the
   modification times of the files a plugin read, so a live update redraws only what changed.
+- **Each plugin explains itself:** `mdplus plugin guide` prints the installed plugins' READMEs. The
+  agent skill holds only what is true of every plugin and points to that command, so it covers
+  plugins it has never heard of, and nothing is copied at install time that could go stale.
 - **Starter plugins** live in `plugins/`, one npm package each, published on their own: graphviz
   (WebAssembly, about 35 ms to load and 10 ms a diagram), mermaid and csv, plus a template.
   Mermaid 13 draws without a browser, so the mermaid plugin draws at render time (about 0.2 s
@@ -600,5 +603,5 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
   change a result. `npm run test:plugins` runs the starter plugins' own tests.
 - **Plugins** (`plugins/`) are plain ES modules with no build step, each its own package with
   its own dependencies; none is part of the core or counts toward its budget.
-- **Agent skill:** `skill/mdplus/SKILL.md`, about 60 lines on syntax, commands and config,
+- **Agent skill:** `skill/mdplus/SKILL.md`, under 100 lines on syntax, commands and config,
   so a coding agent can write, check and show notes.
