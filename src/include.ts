@@ -20,7 +20,7 @@ const INCLUDE = /^ {0,3}\[[^\]\n]*\]\((?:<([^>\n]+)>|([^()\s]+))\)\{\.include\}[
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const DIV = /^ {0,3}(:{3,})(.*)$/;
 const DEF = /^ {0,3}\[(\^?[^\]\n]+)\]:/;
-const TITLE_KEYS = ["title", "subtitle", "author", "date"];
+const TITLE_KEYS = ["title", "subtitle", "description", "author", "date"];
 const MAX_DEPTH = 16;
 
 export interface Spliced {

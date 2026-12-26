@@ -11,6 +11,9 @@
   // The landing page.
   var list = d.querySelector(".n-list"), name = list && "mdplus-list:" + list.dataset.dir;
   var state = { q: "", sort: "folder", open: false }, typing = false;
+  // Titles only, or details too: one choice for all folders, kept for later visits.
+  var full = false;
+  try { full = localStorage.getItem("mdplus-details") === "on"; } catch (e) { /* no storage */ }
   if (list) {
     try { state = Object.assign(state, JSON.parse(sessionStorage.getItem(name))); } catch (e) { /* no storage */ }
     // Back (or a reload) finds the list as it was left; a link to the folder finds all its notes.
@@ -40,6 +43,7 @@
       if (!b && !e.target.matches("input")) { typing = false; save(); }
       if (!b) return;
       if (b.matches(".n-sort button")) set({ sort: b.dataset.k });
+      if (b.matches(".n-details")) { full = !full; try { localStorage.setItem("mdplus-details", full ? "on" : "off"); } catch (e) { /* no storage */ } apply(); }
       if (b.matches(".n-more")) { set({ open: !state.open }); if (!state.open) scrollTo({ top: 0, behavior: "instant" }); }
     });
   }
@@ -50,6 +54,9 @@
     var input = d.querySelector(".n-bar input"), groups = d.querySelector(".n-groups"), flat = d.querySelector(".n-flat"), ws = words(state.q), any = false;
     if (input.value !== state.q) input.value = state.q;
     all(".n-sort button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.k === state.sort); });
+    d.querySelector(".n-list").classList.toggle("full", full);
+    d.querySelector(".n-details").setAttribute("aria-pressed", full);
+    input.placeholder = full ? "Filter by title, folder or details" : "Filter by title or folder";
     fold();
     if (!groups) return;     // an empty folder
     var byFolder = state.sort === "folder";
@@ -59,7 +66,7 @@
     if (!byFolder) all(".note", groups).sort(function (a, b) {
       return (state.sort === "open" ? b.dataset.open - a.dataset.open : 0) || b.dataset.ms - a.dataset.ms;
     }).forEach(function (n) { flat.appendChild(n.cloneNode(true)); });
-    all(".note", byFolder ? groups : flat).forEach(function (n) { n.hidden = !has(n.dataset.q, ws); any = any || !n.hidden; });
+    all(".note", byFolder ? groups : flat).forEach(function (n) { n.hidden = !has(n.dataset.q + (full ? " " + n.dataset.info : ""), ws); any = any || !n.hidden; });
     all("section", groups).forEach(function (s) { s.hidden = !s.querySelector(".note:not([hidden])"); });
     d.querySelector(".n-none").hidden = any;
   }
@@ -118,7 +125,7 @@
       var li = d.createElement("li"), a = d.createElement("a"), t = d.createElement("span"), s = d.createElement("small");
       li.setAttribute("role", "option"); li.id = "go-" + items.children.length;
       a.href = n.href; a.tabIndex = -1; t.textContent = n.title;
-      s.textContent = (n.open ? n.open + (n.open > 1 ? " comments" : " comment") + " · " : "") + n.file.slice(0, Math.max(0, n.file.lastIndexOf("/")));
+      s.textContent = (n.open ? n.open + (n.open > 1 ? " open threads" : " open thread") + " · " : "") + n.file.slice(0, Math.max(0, n.file.lastIndexOf("/")));
       a.append(t, s); li.append(a); items.append(li);
     });
     none.textContent = problem || (notes ? "No notes match." : "Listing the notes…");

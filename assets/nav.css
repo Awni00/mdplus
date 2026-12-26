@@ -38,8 +38,10 @@
 .n-sort { display: flex; gap: 0.15rem; }
 .n-sort button { padding: 0.3rem 0.55rem; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .n-sort button:hover { color: var(--fg); }
-.n-sort button[aria-pressed="true"] { background: var(--code-bg); color: var(--fg); }
-:is(.n-bar input, .n-sort button, .n-more, .goto, .note a):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.n-details { padding: 0.25rem 0.55rem; border: 1px solid var(--rule); border-radius: 5px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.n-details:hover { color: var(--fg); }
+:is(.n-sort button, .n-details)[aria-pressed="true"] { background: var(--code-bg); color: var(--fg); }
+:is(.n-bar input, .n-sort button, .n-details, .n-more, .goto, .note a):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .landing .n-list h2 { display: flex; align-items: baseline; gap: 0.6rem; margin: 1.6rem 0 0.3rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--rule); font-size: 0.95rem; }
 .n-list h2 a { color: inherit; text-decoration: none; }
 .n-list h2 a:hover { color: var(--accent); }
@@ -57,6 +59,18 @@ li.note:hover { background: var(--code-bg); }
 .n-open { color: var(--c-warning); }
 .n-open svg { margin-right: 0.3em; vertical-align: -0.15em; }
 .note time { min-width: 3.4rem; color: var(--muted); }
+/* A line: title, comments, date. With Details on, an entry: title, description, then authors, date and comments. */
+.n-list:not(.full) :is(.n-desc, .n-by, .n-word) { display: none; }
+.n-list:not(.full) .n-meta { display: contents; }
+.n-list:not(.full) .n-open { grid-area: 1 / 2; }
+.n-list:not(.full) .note time { grid-area: 1 / 3; }
+.layout.landing .full li.note { display: block; padding-block: 0.65rem; }
+.layout.landing .full li.note :is(.n-desc, .n-meta) { margin: 0.15rem 0 0; color: var(--muted); text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+.layout.landing .full .n-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 0.9rem; line-height: 1.45; }
+.layout.landing .full .n-meta { font: 0.8rem/1.5 var(--font-ui); }
+.full .n-meta :is(time, .n-open) { font: inherit; }
+.full .n-by::after, .full .n-open:not(:empty)::before { content: " · "; color: var(--muted); }
+.full .n-open svg { display: none; }
 .n-none { font: 0.9rem var(--font-ui); color: var(--muted); }
 .n-list [hidden] { display: none !important; }
 @media print {

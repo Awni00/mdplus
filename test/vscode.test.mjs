@@ -463,7 +463,7 @@ test("panel: the theme starts as VS Code's or the setting; the toggle's choice s
   assert.match(web.html, /<html lang="en" data-theme="dark">/, "VS Code's theme");
   assert.ok(web.html.includes('window.__mdplusTheme = "vscode";'), "the page follows it");
   assert.ok(web.html.includes('class="theme-toggle"') && !web.html.includes(".theme-toggle { display: none"), "the toggle is shown");
-  assert.ok(!web.html.includes("localStorage.getItem"), "no theme stored by other pages");
+  assert.ok(!web.html.includes('localStorage.getItem("mdplus-theme"'), "no theme stored by other pages");
   // A click on the toggle: a full load (KaTeX's stylesheet) keeps the choice.
   await web.receive({ type: "theme", theme: "light" });
   await type("One $x$.\n");
@@ -528,7 +528,7 @@ test("panel: a folder's landing page; a click on a note opens it in the same pan
   const { dir, at, view, web } = await openFolder(t);
   assert.equal(view.title, `Notes ${path.basename(dir)}`);
   assert.match(web.html, /class="n-list"/);
-  assert.match(web.html, /3 notes · 1 open comment</);
+  assert.match(web.html, /3 notes · 1 open thread</);
   assert.doesNotMatch(web.html, /__mdplusEdit = /, "no comments on a landing page");
   assert.ok(web.html.includes(`href="${at("a.md")}"`) && web.html.includes(`href="${at("sub")}/"`));
   assert.equal(listeners.change.length, 0);
