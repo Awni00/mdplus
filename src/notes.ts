@@ -1,4 +1,4 @@
-// The notes of a folder: which files they are, the list of them (title, last edit, open comments),
+// The notes of a folder: which files they are, the list of them (title, last edit, open threads),
 // and a folder's landing page: its introduction (index.md or README.md, setting landing.intro) with
 // the list below. Used by serve and the VS Code panel; render never looks beyond its note.
 
@@ -149,7 +149,7 @@ const byText = (a: Note, b: Note) => a.text.localeCompare(b.text) || a.rel.local
 function row(n: Note, base: string, urlOf: (f: string) => string): string {
   const dir = path.posix.dirname(n.rel.slice(base.length)).replace(/^\.$/, ""), sub = dir.split("/").slice(1).join("/");
   const d = new Date(n.ms), year = d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const };
-  const open = n.open ? ` title="${count(n.open, "open comment thread")}">${bubble}${n.open}<span class="n-word"> open comment${n.open === 1 ? "" : "s"}</span>` : ">";
+  const open = n.open ? ` title="${count(n.open, "open comment thread")}">${bubble}${n.open}<span class="n-word"> open thread${n.open === 1 ? "" : "s"}</span>` : ">";
   return `<li class="note" data-ms="${n.ms}" data-open="${n.open}" data-q="${esc(`${n.text} ${n.rel}`.toLowerCase())}" data-info="${esc(`${n.desc.text} ${n.by.text}`.toLowerCase())}"><a href="${esc(urlOf(n.file))}" title="${esc(n.rel)}">` +
     `${sub ? `<span class="n-sub">${esc(sub)} / </span>` : ""}${dir ? `<span class="n-dir">${esc(dir)} / </span>` : ""}<span class="n-title">${n.title}</span></a>` +
     (n.desc.html && `<p class="n-desc">${n.desc.html}</p>`) + `<p class="n-meta">${n.by.html && `<span class="n-by" title="${esc(n.by.text)}">${n.by.html}</span>`}` +
@@ -179,8 +179,8 @@ export async function landing(index: NoteIndex, dir: string, urlOf: (f: string) 
   const threads = notes.reduce((s, n) => s + n.open, 0), own = all.find((n) => n.file === intro)?.open ?? 0;
   const nav: Nav = {
     crumbs: crumbs(index.root, dir, urlOf),
-    landing: { name: path.basename(dir) || dir, list, about: `${count(notes.length, "note")}${threads ? ` · ${count(threads, "open comment")}` : ""}`, dir: base,
-      intro: intro ? { name: found!, href: urlOf(intro), about: own ? ` · ${count(own, "comment")}` : "" } : undefined },
+    landing: { name: path.basename(dir) || dir, list, about: `${count(notes.length, "note")}${threads ? ` · ${count(threads, "open thread")}` : ""}`, dir: base,
+      intro: intro ? { name: found!, href: urlOf(intro), about: own ? ` · ${count(own, "open thread")}` : "" } : undefined },
   };
   const file = intro ?? path.join(dir, "index.md");
   await prepare(src, file);

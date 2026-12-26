@@ -97,7 +97,7 @@ test("landing: the introduction is the first file of landing.intro that the fold
   const root = tree(t, { "readme.md": "# From the readme\n\nHello.{>>a<<}\n\n## Part\n", "n.md": "# A note\n", "s/x.md": "# X\n", "s/README.md": "# S\n" });
   let html = main(await page(root));
   assert.match(html, /<h1 class="title">From the readme<\/h1>\n<p class="byline n-about">mdplus-notes-\w+\/ · 3 notes<\/p>/);
-  assert.match(html, /<a href="\/readme.md">Open readme.md · 1 comment<\/a>/, "a count, and no card");
+  assert.match(html, /<a href="\/readme.md">Open readme.md · 1 open thread<\/a>/, "a count, and no card");
   assert.doesNotMatch(html, /cm-thread|class="toc"/);
   assert.doesNotMatch(html, /<li class="note"[^>]*><a href="\/readme.md"/, "not listed as well");
   // index.md goes first; then the README is a note like any other.
@@ -119,7 +119,7 @@ test("landing: notes by folder; one alone in its folder joins those directly her
   const html = main(await page(root)), li = [...html.matchAll(/<section>|<h2>.*?<\/h2>|<a href="([^"]+)" title/g)].map((m) => m[1] ?? m[0]);
   assert.deepEqual(li, ["<section>", "/one/a.md", "/b.md", "<section>", '<h2><a href="/two">two</a> <span>2</span></h2>', "/two/c.md", "/two/deep/d.md"]);
   assert.match(html, /<span class="n-sub">deep \/ <\/span>/);
-  assert.match(html, /4 notes · 1 open comment</);
+  assert.match(html, /4 notes · 1 open thread</);
   assert.match(main(await page(root, path.join(root, "none"))), /0 notes.*No notes in this folder\./s);
 });
 
@@ -133,7 +133,7 @@ test("landing: a note's description, else its subtitle, and its authors, for the
   assert.match(l["a.md"].desc.html, /^On <span class="katex">.*see b and /);
   assert.equal(l["a.md"].open, 1, "one thread: neither the reply nor what is in the description counts");
   assert.deepEqual(l["a.md"].by, { html: "Ada Lovelace, Claude, Alan", text: "Ada Lovelace, Claude (Opus 5.5 via Claude Code), Alan" });
-  assert.match(li("a.md"), /<span class="n-by" title="Ada Lovelace, Claude \(Opus 5.5 via Claude Code\), Alan">Ada Lovelace, Claude, Alan<\/span><time .*1<span class="n-word"> open comment<\/span>/);
+  assert.match(li("a.md"), /<span class="n-by" title="Ada Lovelace, Claude \(Opus 5.5 via Claude Code\), Alan">Ada Lovelace, Claude, Alan<\/span><time .*1<span class="n-word"> open thread<\/span>/);
   assert.match(li("a.md"), /data-info="on .*claude \(opus 5\.5/);
   assert.equal((li("a.md").match(/<a[ >]/g)).length, 1);
   assert.doesNotMatch(html, /cm-thread|data-tip/);

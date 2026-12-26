@@ -125,7 +125,7 @@
       var li = d.createElement("li"), a = d.createElement("a"), t = d.createElement("span"), s = d.createElement("small");
       li.setAttribute("role", "option"); li.id = "go-" + items.children.length;
       a.href = n.href; a.tabIndex = -1; t.textContent = n.title;
-      s.textContent = (n.open ? n.open + (n.open > 1 ? " comments" : " comment") + " · " : "") + n.file.slice(0, Math.max(0, n.file.lastIndexOf("/")));
+      s.textContent = (n.open ? n.open + (n.open > 1 ? " open threads" : " open thread") + " · " : "") + n.file.slice(0, Math.max(0, n.file.lastIndexOf("/")));
       a.append(t, s); li.append(a); items.append(li);
     });
     none.textContent = problem || (notes ? "No notes match." : "Listing the notes…");

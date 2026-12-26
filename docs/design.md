@@ -334,7 +334,7 @@ reads one note, and its output has none of this. Decided in December 2026:
     parent's.
   - Its title is the page's title, or else the folder's name is. A long introduction is folded to
     its first lines, with "Show all of README.md" below; its table of contents is not shown.
-  - Comments on the introduction are only counted here ("Open README.md · 3 comments"), and are read
+  - Comments on the introduction are only counted here ("Open README.md · 3 open threads"), and are read
     and answered on the file's own page.
 - **The list** has one line per note, with its title, open comment threads and last edit, grouped by
   the folders directly below. A folder with a single note is one line without a heading.
@@ -346,7 +346,7 @@ reads one note, and its output has none of this. Decided in December 2026:
     browser, or in VS Code, for later visits.
   - Comments are counted by thread everywhere here, so replies do not add to the number.
   - A filter matches titles and paths, and with details on also descriptions and authors. The order
-    is by folder, by last edit or by open comments. "Last edit" is the file's, not the `date` in the
+    is by folder, by last edit or by open threads. "Last edit" is the file's, not the `date` in the
     note.
   - The page follows the folder live, and keeps the filter, the order and the place. Back finds them
     as they were left; a link to the folder starts without a filter.
