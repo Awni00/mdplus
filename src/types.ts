@@ -7,6 +7,7 @@ export interface Diag { level: Level; message: string; line?: number; file?: str
 export interface Settings {
   title?: string;
   subtitle?: string;
+  description?: string;   // for lists of notes; not on the note's own page
   author?: string | string[];
   date?: string;
   macros: { sty: string[]; define: Record<string, string> };

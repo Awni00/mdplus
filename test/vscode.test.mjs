@@ -463,7 +463,7 @@ test("panel: the theme starts as VS Code's or the setting; the toggle's choice s
   assert.match(web.html, /<html lang="en" data-theme="dark">/, "VS Code's theme");
   assert.ok(web.html.includes('window.__mdplusTheme = "vscode";'), "the page follows it");
   assert.ok(web.html.includes('class="theme-toggle"') && !web.html.includes(".theme-toggle { display: none"), "the toggle is shown");
-  assert.ok(!web.html.includes("localStorage.getItem"), "no theme stored by other pages");
+  assert.ok(!web.html.includes('localStorage.getItem("mdplus-theme"'), "no theme stored by other pages");
   // A click on the toggle: a full load (KaTeX's stylesheet) keeps the choice.
   await web.receive({ type: "theme", theme: "light" });
   await type("One $x$.\n");

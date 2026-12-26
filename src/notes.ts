@@ -73,8 +73,9 @@ export function projectOf(dir: string, opts: Options = {}): string {
   return i < 0 || scope(top, opts).file(path.join(dir, "-")) ? top : path.join(top, ...parts.slice(0, i + 1));
 }
 
-/** A note in the list. `title` is HTML without links, `text` the same as plain text. */
-export interface Note { file: string; rel: string; title: string; text: string; ms: number; open: number }
+/** A note in the list. `title` is HTML without links, `text` the same as plain text; `open` counts
+ *  comment threads, not their replies. */
+export interface Note extends Pick<RenderResult, "desc" | "by"> { file: string; rel: string; title: string; text: string; ms: number; open: number }
 interface Known { note: Note; stamps: Map<string, number> }
 
 /** The notes under `root`; of the home folder, or one above it, only those directly in it unless
@@ -119,7 +120,7 @@ export function noteIndex(root: string, opts: Options = {}, whole = false) {
   function draw(f: string, at: (f: string) => number): Known {
     const set = [...(opts.set ?? []), "comments=show", ...scan().all.map((p) => `plugins.${p.name}=false`)];
     const r = render(fs.readFileSync(f, "utf8"), f, { ...opts, set, images: "check", fragment: true });
-    return { note: { file: f, rel: posix(path.relative(root, f)), title: r.title.html, text: r.title.text, ms: at(f), open: r.threads.length }, stamps: new Map(r.deps.map((d) => [d, at(d)])) };
+    return { note: { file: f, rel: posix(path.relative(root, f)), title: r.title.html, text: r.title.text, desc: r.desc, by: r.by, ms: at(f), open: r.threads.length }, stamps: new Map(r.deps.map((d) => [d, at(d)])) };
   }
   return {
     root, folders,
@@ -144,13 +145,15 @@ const bubble = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stro
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const byText = (a: Note, b: Note) => a.text.localeCompare(b.text) || a.rel.localeCompare(b.rel);
 
+// One line, or with Details on (nav.css) an entry: title, description, then authors, date and comments.
 function row(n: Note, base: string, urlOf: (f: string) => string): string {
   const dir = path.posix.dirname(n.rel.slice(base.length)).replace(/^\.$/, ""), sub = dir.split("/").slice(1).join("/");
   const d = new Date(n.ms), year = d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const };
-  const open = n.open ? ` title="${count(n.open, "open comment thread")}">${bubble}${n.open}` : ">";
-  return `<li class="note" data-ms="${n.ms}" data-open="${n.open}" data-q="${esc(`${n.text} ${n.rel}`.toLowerCase())}"><a href="${esc(urlOf(n.file))}" title="${esc(n.rel)}">` +
+  const open = n.open ? ` title="${count(n.open, "open comment thread")}">${bubble}${n.open}<span class="n-word"> open comment${n.open === 1 ? "" : "s"}</span>` : ">";
+  return `<li class="note" data-ms="${n.ms}" data-open="${n.open}" data-q="${esc(`${n.text} ${n.rel}`.toLowerCase())}" data-info="${esc(`${n.desc.text} ${n.by.text}`.toLowerCase())}"><a href="${esc(urlOf(n.file))}" title="${esc(n.rel)}">` +
     `${sub ? `<span class="n-sub">${esc(sub)} / </span>` : ""}${dir ? `<span class="n-dir">${esc(dir)} / </span>` : ""}<span class="n-title">${n.title}</span></a>` +
-    `<span class="n-open"${open}</span><time datetime="${d.toISOString()}">${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...year })}</time></li>`;
+    (n.desc.html && `<p class="n-desc">${n.desc.html}</p>`) + `<p class="n-meta">${n.by.html && `<span class="n-by" title="${esc(n.by.text)}">${n.by.html}</span>`}` +
+    `<time datetime="${d.toISOString()}">${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...year })}</time><span class="n-open"${open}</span></p></li>`;
 }
 
 /** A folder's landing page: render() of its introduction (or of nothing), with the list after it. */

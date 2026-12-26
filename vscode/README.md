@@ -40,8 +40,9 @@ to open the text beside it.
 Moving between notes:
 
 - **mdplus: Open notes** (also in the menu of a folder in the Explorer) shows a folder's landing
-  page, with its `index.md` or `README.md` and a list of its notes that you can filter and sort. It
-  opens the active note's folder, else the project's.
+  page, with its `index.md` or `README.md` and a list of its notes that you can filter and sort.
+  **Details** adds each note's description and authors. The command opens the active note's folder,
+  else the project's.
 - In a note, the folders above the title lead to their landing pages, and **Go to note** (or `/`
   while the page has the focus) opens a box to pick another note by title or path.
 - A note opens in the same panel, and the arrow in the panel's title bar goes back. `Cmd`+click

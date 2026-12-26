@@ -46,16 +46,24 @@ const crumbRow = (nav: Nav, toggle: string) => !nav.crumbs.length && !nav.file ?
 // A landing page's body: the introduction, which nav.js folds when it is long, and the list.
 const landingHtml = ({ dir, intro, list }: NonNullable<Nav["landing"]>, body: string) =>
   `${intro ? `<section class="n-intro"><div class="n-body">\n${body}</div>\n<p class="n-foot"><button class="n-more" type="button" data-name="${esc(intro.name)}">Show all of ${esc(intro.name)}</button><a href="${esc(intro.href)}">Open ${esc(intro.name)}${intro.about}</a></p></section>\n` : ""}<div class="n-list" data-dir="${esc(dir)}">
-<div class="n-bar"><input type="search" placeholder="Filter by title or folder" aria-label="Filter notes"><div class="n-sort" role="group" aria-label="Order"><button type="button" data-k="folder" aria-pressed="true">Folder</button><button type="button" data-k="recent" aria-pressed="false">Recent</button><button type="button" data-k="open" aria-pressed="false">Comments</button></div></div>
+<div class="n-bar"><input type="search" placeholder="Filter by title or folder" aria-label="Filter notes"><div class="n-sort" role="group" aria-label="Order"><button type="button" data-k="folder" aria-pressed="true">Folder</button><button type="button" data-k="recent" aria-pressed="false">Recent</button><button type="button" data-k="open" aria-pressed="false">Comments</button></div><button class="n-details" type="button" aria-pressed="false">Details</button></div>
 ${list}
 </div>
 `;
 
-/** The note's title, else its file's name, as HTML that can go in a link and as plain text. */
-export function titleOf(ctx: Ctx, md: MarkdownIt, env: any): { html: string; text: string } {
-  const t = ctx.settings.title, name = path.basename(ctx.file || "untitled").replace(/\.(md|markdown)$/i, "");
-  const kids = t ? md.parseInline(String(t), { mdplus: env?.mdplus })[0]?.children ?? [] : ctx.titleTokens ?? [];
-  return { html: renderLinkText(md, kids, env) || esc(name), text: plain(kids) || name };
+/** What a list of notes shows of one, as HTML that can go in a link and as plain text: its title,
+ *  else its file's name; its description, else its subtitle; and its authors, where the HTML leaves
+ *  out a last part in parentheses, "Claude (Opus 5.5)". */
+export function aboutOf(ctx: Ctx, md: MarkdownIt, env: any): Record<"title" | "desc" | "by", { html: string; text: string }> {
+  const s = ctx.settings, name = path.basename(ctx.file || "untitled").replace(/\.(md|markdown)$/i, "");
+  const kids = (t: unknown) => md.parseInline(String(t), { mdplus: env?.mdplus })[0]?.children ?? [];
+  const both = (k: any[]) => ({ html: renderLinkText(md, k, env), text: plain(k) });
+  const title = both(s.title ? kids(s.title) : ctx.titleTokens ?? []), authors = [s.author ?? []].flat().map(String);
+  return {
+    title: { html: title.html || esc(name), text: title.text || name },
+    desc: both(kids(s.description || s.subtitle || "")),
+    by: { html: both(kids(authors.map((a) => a.replace(/(\S)\s+\([^()]*\)\s*$/, "$1")).join(", "))).html, text: both(kids(authors.join(", "))).text },
+  };
 }
 
 /** Title, subtitle, authors and date; shared by the page and the VS Code preview. The page also gives

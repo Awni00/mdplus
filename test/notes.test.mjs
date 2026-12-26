@@ -123,6 +123,33 @@ test("landing: notes by folder; one alone in its folder joins those directly her
   assert.match(main(await page(root, path.join(root, "none"))), /0 notes.*No notes in this folder\./s);
 });
 
+test("landing: a note's description, else its subtitle, and its authors, for the list with details", async (t) => {
+  const root = tree(t, {
+    "a.md": "---\ntitle: A\nsubtitle: Not this\ndescription: On $\\mathcal{F}$, see [b](b.md) and [@k]{>>one<<}\nauthor: [Ada Lovelace, Claude (Opus 5.5 via Claude Code), '[Alan](https://x.org)']\n---\nText.{>>one<<}{>>reply<<}\n",
+    "b.md": "---\ntitle: B\nsubtitle: A *sub*title\n---\n", "c.md": "# C\n\nAn opening paragraph.\n",
+  });
+  const l = Object.fromEntries((await noteIndex(root).list()).map((n) => [n.rel, n])), html = main(await page(root));
+  const li = (f) => new RegExp(`<li class="note"[^>]*><a href="/${f}".*?</li>`, "s").exec(html)[0];
+  assert.match(l["a.md"].desc.html, /^On <span class="katex">.*see b and /);
+  assert.equal(l["a.md"].open, 1, "one thread: neither the reply nor what is in the description counts");
+  assert.deepEqual(l["a.md"].by, { html: "Ada Lovelace, Claude, Alan", text: "Ada Lovelace, Claude (Opus 5.5 via Claude Code), Alan" });
+  assert.match(li("a.md"), /<span class="n-by" title="Ada Lovelace, Claude \(Opus 5.5 via Claude Code\), Alan">Ada Lovelace, Claude, Alan<\/span><time .*1<span class="n-word"> open comment<\/span>/);
+  assert.match(li("a.md"), /data-info="on .*claude \(opus 5\.5/);
+  assert.equal((li("a.md").match(/<a[ >]/g)).length, 1);
+  assert.doesNotMatch(html, /cm-thread|data-tip/);
+  assert.match(li("b.md"), /<p class="n-desc">A <em>sub<\/em>title<\/p><p class="n-meta"><time/);
+  assert.doesNotMatch(li("c.md"), /n-desc|n-by|opening/);
+  assert.match(await page(root), /KaTeX_Caligraphic[^}]*src:url\(data:font/);
+});
+
+test("description: a known key that a note's own page does not show, checked like its text", () => {
+  const of = (d) => render(`---\ntitle: T\n${d}---\nText.\n`, "/n/a.md", {});
+  const r = of("description: Some *words*\n");
+  assert.deepEqual(r.diags, []);
+  assert.equal(r.html, of("").html);
+  assert.deepEqual(of("description: $\\nope$\n").diags.map((d) => d.level), ["error"]);
+});
+
 test("landing: a title with math gets KaTeX's styles though the introduction has none", async (t) => {
   const root = tree(t, { "index.md": "# Plain\n", "n.md": "# On $\\mathcal{F}$\n" });
   const html = await page(root);

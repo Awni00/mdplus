@@ -43,8 +43,9 @@ Further rules:
   - installing writes nothing to projects (one global install; no `node_modules/` or
     `package.json` in project repos);
   - no hidden folders, caches or temp files.
-- **Maintenance budget:** core of about 3,500 lines (raised from 1,500, which the core had
-  outgrown before includes, then from 3,000 for plugins); under ten runtime dependencies, counting bundled libraries.
+- **Maintenance budget:** core of about 3,750 lines (raised from 1,500, which the core had
+  outgrown before includes, from 3,000 for plugins, then from 3,500 for moving between notes and
+  comment threads in titles); under ten runtime dependencies, counting bundled libraries.
 
 ## Scope
 
@@ -225,8 +226,8 @@ Plain GitHub Markdown stays valid. Additions:
     as on GitHub and in the editor; links and linked images are rewritten to start from the
     note's.
   - **Front matter** of an included file is dropped. Keys other than `title`, `subtitle`,
-    `author` and `date` get a warning: settings come from the note's front matter and the
-    config, and config scopes match the note's path.
+    `description`, `author` and `date` get a warning: settings come from the note's front matter
+    and the config, and config scopes match the note's path.
   - **A block left open** at an included file's end (a code fence, `<!--`, a `:::` block) is
     closed there, with a warning, so it cannot run on into the next file.
   - **Footnote and link labels** share one namespace: a label defined in two files is an error
@@ -238,6 +239,7 @@ Plain GitHub Markdown stays valid. Additions:
     becomes the title.
   - **Cost:** a note without `{.include}` in its text skips the splice entirely.
 - **Front matter (YAML):** `title`, `subtitle`, `date`, `author`, plus any config key as an override.
+  `description` is for the list of a folder's notes and does not show in the note itself.
 - **Typography:** straight quotes become curly, `--` and `---` become dashes and `...` an
   ellipsis, outside code and math (close to Pandoc's `smart`). Everything else stays as typed:
   markdown-it's typographer would also make `(c)` ©, `(r)` ®, `(tm)` ™, `+-` ±, `1..n` `1…n`,
@@ -336,8 +338,16 @@ reads one note, and its output has none of this. Decided in December 2026:
     and answered on the file's own page.
 - **The list** has one line per note, with its title, open comment threads and last edit, grouped by
   the folders directly below. A folder with a single note is one line without a heading.
-  - A filter matches titles and paths. The order is by folder, by last edit or by open comments.
-    "Last edit" is the file's, not the `date` in the note.
+  - "Details" turns each line into an entry with the title, a description of up to three lines, then
+    the authors, the last edit and the number of open comment threads. The description is the front
+    matter's `description`, else the subtitle, never the note's first paragraph. An author's last
+    part in parentheses is left out ("Claude (Opus 5.5)" is "Claude"), and pointing at the authors
+    shows it. The list starts without details; the choice holds for all folders and is kept in the
+    browser, or in VS Code, for later visits.
+  - Comments are counted by thread everywhere here, so replies do not add to the number.
+  - A filter matches titles and paths, and with details on also descriptions and authors. The order
+    is by folder, by last edit or by open comments. "Last edit" is the file's, not the `date` in the
+    note.
   - The page follows the folder live, and keeps the filter, the order and the place. Back finds them
     as they were left; a link to the folder starts without a filter.
 - **In a note**, a breadcrumb above the title leads to the landing page of each folder above it, and

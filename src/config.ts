@@ -21,7 +21,7 @@ export const DEFAULTS: Settings = {
   plugins: {},
   landing: { intro: ["index.md", "README.md"], include: [], exclude: [] },
 };
-const KEYS = ["title", "subtitle", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips", "comments", "proofs", "plugins", "landing"];
+const KEYS = ["title", "subtitle", "description", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips", "comments", "proofs", "plugins", "landing"];
 
 type Obj = Record<string, any>;
 const isObj = (v: any): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
