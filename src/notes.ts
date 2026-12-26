@@ -149,7 +149,7 @@ const byText = (a: Note, b: Note) => a.text.localeCompare(b.text) || a.rel.local
 function row(n: Note, base: string, urlOf: (f: string) => string): string {
   const dir = path.posix.dirname(n.rel.slice(base.length)).replace(/^\.$/, ""), sub = dir.split("/").slice(1).join("/");
   const d = new Date(n.ms), year = d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" as const };
-  const open = n.open ? ` title="${count(n.open, "open comment thread")}">${bubble}${n.open}<span class="n-word"> open thread${n.open === 1 ? "" : "s"}</span>` : ">";
+  const open = n.open ? ` title="${count(n.open, "open comment thread")}">${bubble}${n.open}` : ">";
   return `<li class="note" data-ms="${n.ms}" data-open="${n.open}" data-q="${esc(`${n.text} ${n.rel}`.toLowerCase())}" data-info="${esc(`${n.desc.text} ${n.by.text}`.toLowerCase())}"><a href="${esc(urlOf(n.file))}" title="${esc(n.rel)}">` +
     `${sub ? `<span class="n-sub">${esc(sub)} / </span>` : ""}${dir ? `<span class="n-dir">${esc(dir)} / </span>` : ""}<span class="n-title">${n.title}</span></a>` +
     (n.desc.html && `<p class="n-desc">${n.desc.html}</p>`) + `<p class="n-meta">${n.by.html && `<span class="n-by" title="${esc(n.by.text)}">${n.by.html}</span>`}` +
