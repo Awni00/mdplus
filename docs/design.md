@@ -338,6 +338,10 @@ reads one note, and its output has none of this. Decided in December 2026:
     and answered on the file's own page.
 - **The list** has one line per note, with its title, open comment threads and last edit, grouped by
   the folders directly below. A folder with a single note is one line without a heading.
+  - A folder folds from the arrow in the margin, and its name leads to its own page. Folded, it still
+    says how many notes and open threads it holds. What is folded is kept for later visits, for each
+    page by its full path. The filter also finds notes in folded folders and shows them while it is
+    on, and the orders by last edit and by open threads list every note, as they have no folders.
   - "Details" turns each line into an entry with the title, a description of up to three lines, then
     the authors, the last edit and the number of open comment threads. The description is the front
     matter's `description`, else the subtitle, never the note's first paragraph. An author's last

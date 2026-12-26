@@ -116,10 +116,13 @@ test("landing: the introduction is the first file of landing.intro that the fold
 
 test("landing: notes by folder; one alone in its folder joins those directly here; an empty folder says so", async (t) => {
   const root = tree(t, { "b.md": "# B\n", "one/a.md": "# A\n", "two/c.md": "# C\n", "two/deep/d.md": "# D{>>x<<}\n", "none/x.txt": "" });
-  const html = main(await page(root)), li = [...html.matchAll(/<section>|<h2>.*?<\/h2>|<a href="([^"]+)" title/g)].map((m) => m[1] ?? m[0]);
-  assert.deepEqual(li, ["<section>", "/one/a.md", "/b.md", "<section>", '<h2><a href="/two">two</a> <span>2</span></h2>', "/two/c.md", "/two/deep/d.md"]);
+  const html = main(await page(root)), li = [...html.matchAll(/<section[^>]*>|<a href="([^"]+)"(?: title|>(?=two<\/a> <span>2<))/g)].map((m) => m[1] ?? m[0]);
+  assert.deepEqual(li, ["<section>", "/one/a.md", "/b.md", '<section data-name="two">', "/two", "/two/c.md", "/two/deep/d.md"]);
   assert.match(html, /<span class="n-sub">deep \/ <\/span>/);
   assert.match(html, /4 notes · 1 open thread</);
+  assert.match(html, /<h2><button class="n-fold" type="button" aria-expanded="true" aria-label="Notes in two">.*?<span>2<\/span> <span class="n-open" title="1 open comment thread">/);
+  assert.equal(html.match(/n-fold/g).length, 1, "only a folder with a heading folds");
+  assert.ok(html.includes(`<div class="n-list" data-dir="${root}">`), "what is folded is kept for this folder, not for one with the same name elsewhere");
   assert.match(main(await page(root, path.join(root, "none"))), /0 notes.*No notes in this folder\./s);
 });
 

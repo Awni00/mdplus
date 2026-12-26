@@ -14,12 +14,16 @@
   // Titles only, or details too: one choice for all folders, kept for later visits.
   var full = false;
   try { full = localStorage.getItem("mdplus-details") === "on"; } catch (e) { /* no storage */ }
+  // The folders folded on this page, by name, kept for later visits too.
+  var shut = [];
+  function recall() { try { shut = JSON.parse(localStorage.getItem("mdplus-folded:" + list.dataset.dir)) || []; } catch (e) { /* no storage */ } }
   if (list) {
     try { state = Object.assign(state, JSON.parse(sessionStorage.getItem(name))); } catch (e) { /* no storage */ }
     // Back (or a reload) finds the list as it was left; a link to the folder finds all its notes.
     // The VS Code panel says which it is in __mdplusCame.
     var nav = performance.getEntriesByType("navigation")[0], came = window.__mdplusCame || (nav && nav.type);
     if (!/^(back|reload)/.test(came)) state.q = "";
+    recall();
     apply();
     // A page that needs new styles is loaded again, also while the filter is being typed in.
     if (state.typing && came === "reload") refocus();
@@ -44,6 +48,13 @@
       if (!b) return;
       if (b.matches(".n-sort button")) set({ sort: b.dataset.k });
       if (b.matches(".n-details")) { full = !full; try { localStorage.setItem("mdplus-details", full ? "on" : "off"); } catch (e) { /* no storage */ } apply(); }
+      if (b.matches(".n-fold")) {
+        recall();     // another tab may have folded some too
+        var s = b.closest("section"), f = s.dataset.name;
+        shut = shut.filter(function (x) { return x !== f; }).concat(s.classList.contains("shut") ? [] : f);
+        try { localStorage.setItem("mdplus-folded:" + list.dataset.dir, JSON.stringify(shut)); } catch (e) { /* no storage */ }
+        apply();
+      }
       if (b.matches(".n-more")) { set({ open: !state.open }); if (!state.open) scrollTo({ top: 0, behavior: "instant" }); }
     });
   }
@@ -67,7 +78,15 @@
       return (state.sort === "open" ? b.dataset.open - a.dataset.open : 0) || b.dataset.ms - a.dataset.ms;
     }).forEach(function (n) { flat.appendChild(n.cloneNode(true)); });
     all(".note", byFolder ? groups : flat).forEach(function (n) { n.hidden = !has(n.dataset.q + (full ? " " + n.dataset.info : ""), ws); any = any || !n.hidden; });
-    all("section", groups).forEach(function (s) { s.hidden = !s.querySelector(".note:not([hidden])"); });
+    all("section", groups).forEach(function (s) {
+      s.hidden = !s.querySelector(".note:not([hidden])");
+      // The filter also finds notes in folded folders, so while it is on all are open, without arrows.
+      var fold = s.querySelector(".n-fold"), closed = !ws.length && shut.indexOf(s.dataset.name) >= 0;
+      if (!fold) return;
+      s.classList.toggle("shut", closed);
+      fold.setAttribute("aria-expanded", !closed);
+      fold.disabled = ws.length > 0;
+    });
     d.querySelector(".n-none").hidden = any;
   }
   // A long introduction shows its first lines; one only a little longer than those is shown whole.

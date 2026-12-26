@@ -36,7 +36,7 @@ const TOGGLE = `<button class="theme-toggle" type="button" aria-label="Toggle li
 export interface Nav {
   crumbs: { name: string; href: string }[];
   file?: string;      // a note: its path from the root, for the "go to note" box
-  landing?: { name: string; dir: string; list: string; about: string; intro?: { name: string; href: string; about: string } };
+  landing?: { name: string; dir: string /* its full path: what the reader chose is kept under it */; list: string; about: string; intro?: { name: string; href: string; about: string } };
 }
 
 // The row above the title: the breadcrumb, and at the right end the "go to note" button and the toggle.
