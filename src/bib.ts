@@ -45,23 +45,30 @@ function nameParts(s: string): Record<string, string> | null {
     else if (c === "," && !depth && !quoted) parts.push("");
     else parts[k] += c;
   }
-  const kv = parts.flatMap((p) => { const m = /^\s*([a-z-]+)\s*=\s*(.*?)\s*$/i.exec(p); return m ? [[m[1].toLowerCase(), m[2]]] : []; });
-  return kv.some(([k]) => /^(family|given|prefix|suffix)$/.test(k)) ? Object.fromEntries(kv) : null;
+  const named: Record<string, string> = {};
+  for (const p of parts) {
+    const m = /^\s*([a-z-]+)\s*=\s*(.*?)\s*$/i.exec(p);
+    if (m) named[m[1].toLowerCase()] = m[2];
+  }
+  return ["family", "given", "prefix", "suffix"].some((k) => k in named) ? named : null;
 }
+
+/** An option for the whole list, in the place of a name: "useprefix=true and family=...". */
+const LIST_OPTION = /^(useprefix|nosortothers|nohashothers|uniquename|uniquelist|nametemplates|(?:sortingnamekey|uniquename|labelalphaname|namehash)templatename|(?:family|given|prefix|suffix|terse)inits)\s*=\s*([^\s,=]*)$/i;
 
 /** With useprefix the prefix is part of the last name; without it, it comes after the initials. */
 function extendedName(p: Record<string, string>, useprefix: string): BibName {
-  const bare = (v = "") => v.replace(/^\{([^{}]*)\}$/, "$1");
+  const bare = (v = "") => v.replace(/^\{([^{}]*)\}$/, "$1").trim();
+  if (!bare(p.family)) p = { suffix: p.suffix, family: `${p.prefix ?? ""} ${p.given ?? ""}`.trim() }; // "given=Plato"
   const { given = "", suffix } = p, family = bare(p.family), prefix = bare(p.prefix), inits = p["given-i"];
-  if (!family) return ["", `${prefix} ${given}`.trim()];
   const use = /^(true|1)$/i.test(p.useprefix ?? useprefix);
   const last = use && prefix ? prefix + (/['’-]$/.test(prefix) ? "" : " ") + family : family;
   const more: BibName[2] = {};
   if (prefix && !use) more.prefix = prefix;
   if (suffix) more.suffix = suffix;
   // given-i=JPS, a longer initial in braces; given={Jean Pierre} is one name, so it has one initial.
-  if (inits) more.initials = [...inits.matchAll(/\{([^{}]*)\}|[^\s~.{}]/gu)].map((m) => `${m[1] ?? m[0]}.`).join(" ");
-  else if (/^\{[^{}]*\}$/.test(given)) more.initials = initials(given.split(/\s/)[0]);
+  if (inits) more.initials = [...inits.normalize("NFC").matchAll(/\{([^{}]*)\}|[^\s~.{}]/gu)].map((m) => `${m[1] ?? m[0]}.`).join(" ");
+  else if (/^\{[^{}]*\}$/.test(given)) more.initials = initials(bare(given).split(/\s/)[0]);
   return Object.keys(more).length ? [given, last, more] : [given, last];
 }
 
@@ -78,9 +85,8 @@ function parseNames(s: string): BibName[] {
   parts.push(cur);
   let useprefix = "false";
   return parts.map((p) => p.trim()).filter((p) => {
-    // An option for the whole list, in the place of a name: "nosortothers=true and ...".
-    const o = /^(useprefix|no\w+others|unique\w+|\w+inits|\w+templatename)\s*=\s*(\S+)$/i.exec(p);
-    if (o?.[1].toLowerCase() === "useprefix") useprefix = o[2];
+    const o = LIST_OPTION.exec(p);
+    if (o?.[1].toLowerCase() === "useprefix") useprefix = o[2] || "true";
     return p && !o;
   }).map((p): BibName => {
     const x = nameParts(p);
