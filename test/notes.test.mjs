@@ -133,7 +133,7 @@ test("landing: a note's description, else its subtitle, and its authors, for the
   assert.match(l["a.md"].desc.html, /^On <span class="katex">.*see b and /);
   assert.equal(l["a.md"].open, 1, "one thread: neither the reply nor what is in the description counts");
   assert.deepEqual(l["a.md"].by, { html: "Ada Lovelace, Claude, Alan", text: "Ada Lovelace, Claude (Opus 5.5 via Claude Code), Alan" });
-  assert.match(li("a.md"), /<span class="n-by" title="Ada Lovelace, Claude \(Opus 5.5 via Claude Code\), Alan">Ada Lovelace, Claude, Alan<\/span><time .*1<span class="n-word"> open thread<\/span>/);
+  assert.match(li("a.md"), /<span class="n-by" title="Ada Lovelace, Claude \(Opus 5.5 via Claude Code\), Alan">Ada Lovelace, Claude, Alan<\/span><time .*<\/svg>1<\/span>/);
   assert.match(li("a.md"), /data-info="on .*claude \(opus 5\.5/);
   assert.equal((li("a.md").match(/<a[ >]/g)).length, 1);
   assert.doesNotMatch(html, /cm-thread|data-tip/);
