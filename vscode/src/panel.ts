@@ -6,8 +6,9 @@
 // The same page is also a custom editor ("mdplus Preview" under Reopen Editor With...), which can
 // be made the default for *.md; it then takes the place of the text editor in its tab.
 // A link to another note, or to a folder (its landing page, with the list of its notes), opens in
-// the same panel, which has a Back button. A custom editor belongs to its file, so there the other
-// note opens as an editor of its own in the same column.
+// the same panel, which has a Back button; but a note clicked in a folder's list opens beside the
+// list. A custom editor belongs to its file, so there the other note opens as an editor of its own
+// in the same column.
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -25,6 +26,36 @@ const editors = new Map<string, Host>();  // the custom editor of a note, by its
 const jumps = new Map<string, string>();  // the label that a custom editor about to open starts at
 const hosts = new Set<Host>();
 const current = () => [...hosts].find((h) => h.panel.active);
+
+// A folder's list goes with one preview in another column. A note clicked in the list is shown there,
+// a folder's link in the preview leads to the list, and the list marks the note shown. (By the list;
+// a panel that has moved on, from a folder to a note or the other way, does not count.)
+const pairs = new Map<Host, Host>();
+const noteOf = (list: Host) => { const n = pairs.get(list); return n?.shown()?.list ? undefined : n; };
+const listOf = (note: Host) => [...pairs].find(([l, n]) => n === note && l.shown()?.list)?.[0];
+function mark(list: Host) {
+  const uri = noteOf(list)?.shown()?.uri;
+  if (hosts.has(list)) list.panel.webview.postMessage({ type: "beside", href: uri ? urlOf(uri.fsPath) : "" });
+}
+function pair(list: Host, note: Host) {
+  for (const [l, n] of pairs) if (n === note && l !== list) { pairs.delete(l); mark(l); }
+  pairs.set(list, note);
+  mark(list);
+}
+/** A column other than this panel's: the next one, else the one before, else a new one. */
+function aside(h: Host): vscode.ViewColumn {
+  const mine = h.panel.viewColumn, cols = vscode.window.tabGroups.all.map((g) => g.viewColumn).filter((c) => c !== mine).sort((a, b) => a - b);
+  return (mine && (cols.find((c) => c > mine) ?? cols.at(-1))) || vscode.ViewColumn.Beside;
+}
+/** A note clicked in a list. The list keeps the focus, so that one can go through its notes. With
+ *  `side` (Cmd+click) the note gets a panel of its own, and the list's preview stays as it is. */
+function beside(list: Host, abs: string, hash: string, side?: boolean) {
+  const open = panels.get(vscode.Uri.file(abs).toString()) ?? (side ? undefined : noteOf(list));
+  const note = open ?? newPanel(list.author, { viewColumn: aside(list), preserveFocus: true });
+  open?.panel.reveal(open.panel.viewColumn === list.panel.viewColumn ? aside(list) : undefined, true);
+  if (open) open.go(abs, hash); else note.open(abs, hash ? { hash } : undefined, list.shown()?.root);
+  if (!side) pair(list, note);
+}
 const EDITOR = "mdplus.previewEditor";
 const revOf = (src: string) => createHash("sha1").update(src).digest("hex").slice(0, 12);
 let panelJs = "", script = "";
@@ -72,15 +103,19 @@ function newPanel(author: () => string, where: { viewColumn: vscode.ViewColumn; 
 }
 
 /** "mdplus: Open notes": the landing page of a folder (the Explorer's menu gives one), of the
- *  active note's folder, or else of the project. From a preview, it opens in that preview. */
+ *  active note's folder, or else of the project. The preview it is asked for from, or that of the
+ *  active note, stays: the list opens in another column than a preview's and goes with it. */
 export function openNotes(author: () => string, folder?: vscode.Uri) {
   const doc = vscode.window.activeTextEditor?.document, h = folder ? undefined : current(), top = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  const dir = folder?.fsPath ?? h?.dir() ?? (doc?.uri.scheme === "file" && isNote(doc.uri.fsPath) ? path.dirname(doc.uri.fsPath) : top && projectOf(top));
+  const dir = folder?.fsPath ?? h?.shown()?.dir ?? (doc?.uri.scheme === "file" && isNote(doc.uri.fsPath) ? path.dirname(doc.uri.fsPath) : top && projectOf(top));
   if (!dir) return vscode.window.showInformationMessage("mdplus: open a note or a folder first.");
-  if (h) return h.go(dir, "");
-  const open = panels.get(vscode.Uri.file(dir).toString());
-  if (open) return open.panel.reveal();
-  newPanel(author, { viewColumn: vscode.ViewColumn.Active }).open(dir);
+  if (h?.shown()?.list) return;
+  const from = h ?? (folder || !doc ? undefined : panels.get(doc.uri.toString()));
+  const open = panels.get(vscode.Uri.file(dir).toString()) ?? (from && listOf(from));
+  const list = open ?? newPanel(author, { viewColumn: h ? aside(h) : vscode.ViewColumn.Active });
+  open?.panel.reveal(h && open.panel.viewColumn === h.panel.viewColumn ? aside(h) : undefined);
+  if (open) open.go(dir, ""); else list.open(dir, undefined, from?.shown()?.root);
+  if (from && !from.custom) pair(list, from);
 }
 /** "mdplus: Back": the page the panel showed before, where it was left. */
 export const back = () => current()?.back();
@@ -97,23 +132,24 @@ export const previewEditor = (author: () => string): vscode.CustomTextEditorProv
 // A panel (or a custom editor's tab) shows one page at a time. The host is what stays when the page
 // changes: the webview, its zoom and theme, and how a drawn page gets into it. The page is what is
 // shown there, with its listeners and watchers.
-interface Page { uri: vscode.Uri; dir: string; title: string; root?: string; draw(): unknown; message(m: any): unknown; close(): void }
+interface Page { uri: vscode.Uri; dir: string; title: string; root?: string; list?: true /* a folder's */; draw(): unknown; message(m: any): unknown; close(): void }
 type Place = { hash?: string; y?: number };   // where a page opens: at a label, or where it was left
 interface Host {
   panel: vscode.WebviewPanel;
   author: () => string;
   column: vscode.ViewColumn;          // where the text editor opens for a double click when no editor shows the note
   nonce: string;
+  custom: boolean;
   allow(dir: string): void;           // images may load from this folder too
   serveFile(abs: string): string;
   head(edit?: { rev: string }): string;   // the page's own scripts
   put(r: RenderResult, rev?: string): void;
   show(make: (h: Host) => Page, at?: Place): void;
-  open(abs: string, at?: Place): void;    // a note or a folder, in this panel
+  open(abs: string, at?: Place, root?: string): void;    // a note or a folder, in this panel
   go(abs: string, hash: string, side?: boolean): unknown;   // a link to one was clicked
   jump(hash: string): void;
   back(): void;
-  dir(): string | undefined;              // the folder of the page shown
+  shown(): Page | undefined;
 }
 const urlOf = (f: string) => (path.sep === "\\" ? "/" : "") + f.split(path.sep).map(encodeURIComponent).join("/").replace(/^\/([A-Za-z])%3A/, "/$1:") + (isNote(f) ? "" : "/");
 const indexes = new Map<string, NoteIndex>();
@@ -132,7 +168,7 @@ function host(panel: vscode.WebviewPanel, author: () => string, column: vscode.V
   const canGoBack = () => { if (panel.active) vscode.commands.executeCommand("setContext", "mdplus.canGoBack", before.length > 0); };
 
   const h: Host = {
-    panel, author, column, nonce,
+    panel, author, column, nonce, custom,
     allow(dir) { if (!roots.includes(dir)) { roots.push(dir); grown = true; } },
     serveFile(abs) {
       if (!roots.some((r) => abs.startsWith(r + path.sep))) h.allow(path.dirname(abs));
@@ -170,23 +206,26 @@ function host(panel: vscode.WebviewPanel, author: () => string, column: vscode.V
       if (!custom) panel.title = page.title;
       canGoBack();
       page.draw();
+      for (const [l, n] of pairs) if (n === h) mark(l);
     },
-    open(abs, place) {
+    open(abs, place, from = page?.root) {
       // The project the panel is in stays, so that a folder with a config of its own keeps the way up.
-      const dir = isNote(abs) ? path.dirname(abs) : abs, root = page?.root && indexOf(page.root).reaches(abs) ? page.root : projectOf(dir);
+      const dir = isNote(abs) ? path.dirname(abs) : abs, root = from && indexOf(from).reaches(abs) ? from : projectOf(dir);
       h.show((h) => (isNote(abs) ? note(h, vscode.Uri.file(abs), undefined, root) : folder(h, abs, root)), place);
     },
     go(abs, hash, side) {
       const uri = vscode.Uri.file(abs), key = uri.toString(), place = hash ? { hash } : undefined;
       if (key === page?.uri.toString()) return hash && h.jump(hash);
-      const other = panels.get(key);
+      if (page?.list && isNote(abs)) return beside(h, abs, hash, side);
+      const other = panels.get(key), list = isNote(abs) || side ? undefined : listOf(h);
       if (other) { other.panel.reveal(); return hash && other.jump(hash); }
+      if (list) { list.panel.reveal(); return list.go(abs, ""); }
       if (custom && isNote(abs) && !side) {
         if (hash) jumps.set(key, hash);
         // An editor that is open already is only brought to the front.
         return vscode.commands.executeCommand("vscode.openWith", uri, EDITOR, { viewColumn: panel.viewColumn, preview: true }).then(() => { if (jumps.delete(key)) editors.get(key)?.jump(hash); });
       }
-      if (custom || side) return newPanel(author, { viewColumn: panel.viewColumn ?? vscode.ViewColumn.Active }).open(abs, place);
+      if (custom || side) return newPanel(author, { viewColumn: isNote(abs) || side ? panel.viewColumn ?? vscode.ViewColumn.Active : aside(h) }).open(abs, place);
       if (page?.uri.scheme === "file") before.push({ abs: page.uri.fsPath, y: scrolled });
       h.open(abs, place);
     },
@@ -195,7 +234,7 @@ function host(panel: vscode.WebviewPanel, author: () => string, column: vscode.V
       for (let p = before.pop(); p; p = before.pop()) if (fs.existsSync(p.abs)) return h.open(p.abs, { y: p.y });
       canGoBack();
     },
-    dir: () => page?.dir,
+    shown: () => page,
   };
 
   webview.onDidReceiveMessage((m: any) => {
@@ -214,6 +253,8 @@ function host(panel: vscode.WebviewPanel, author: () => string, column: vscode.V
   panel.onDidDispose(() => {
     for (const map of [panels, editors]) for (const [key, p] of map) if (p === h) map.delete(key);
     hosts.delete(h);
+    pairs.delete(h);
+    for (const [l, n] of pairs) if (n === h) { pairs.delete(l); mark(l); }
     config.dispose();
     views.dispose();
     page?.close();
@@ -265,8 +306,8 @@ function folder(h: Host, dir: string, root: string): Page {
     } catch (e: any) { vscode.window.setStatusBarMessage(`mdplus: ${e.message}`, 8000); }
   }
   return {
-    uri: vscode.Uri.file(dir), dir, root, title: `Notes ${path.basename(dir) || dir}`, draw,
-    message: (m) => { if (m.type === "open") return follow(h, dir, m); },
+    uri: vscode.Uri.file(dir), dir, root, list: true, title: `Notes ${path.basename(dir) || dir}`, draw,
+    message: (m) => { if (m.type === "open") return follow(h, dir, m); if (m.type === "list") return mark(h); },
     close() { gone = true; clearTimeout(timer); watch.close(); },
   };
 }

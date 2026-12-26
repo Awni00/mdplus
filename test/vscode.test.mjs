@@ -15,6 +15,7 @@ import MarkdownIt from "markdown-it";
 const open = [];
 const commands = new Map(), customEditors = new Map(), settings = {};
 let editor, panel;
+const created = [];   // the panels made and not disposed of by the test: openFolder does it after the test
 const listeners = { change: [], ranges: [], selection: [], config: [], close: [] }, applied = [], revealed = [], revealedIn = [], informed = [], ran = [];
 const on = (list) => (fn) => { list.push(fn); return { dispose() { list.splice(list.indexOf(fn), 1); } }; };
 const vscode = {
@@ -37,7 +38,7 @@ const vscode = {
     get activeTextEditor() { return editor; }, visibleTextEditors: [], tabGroups: { all: [] }, activeColorTheme: { kind: 2 },
     onDidChangeTextEditorVisibleRanges: on(listeners.ranges), onDidChangeTextEditorSelection: on(listeners.selection),
     setStatusBarMessage() {}, showInformationMessage: (m) => { informed.push(m); }, showTextDocument: (uri, o) => { revealed.push(o.selection.args[0]); revealedIn.push(o.viewColumn); },
-    createWebviewPanel: (_type, title, _show, options) => (panel = makePanel(title, options)),
+    createWebviewPanel: (_type, title, show, options) => { created.push(panel = makePanel(title, options, show)); return panel; },
     registerCustomEditorProvider: (type, provider, options) => { customEditors.set(type, { provider, options }); return { dispose() {} }; },
   },
   commands: { registerCommand: (id, fn) => { commands.set(id, fn); return { dispose() {} }; }, executeCommand: async (...args) => { ran.push(args); } },
@@ -47,9 +48,11 @@ const vscode = {
   WorkspaceEdit: class { edits = []; replace(uri, range, text) { this.edits.push({ uri, range, text }); } },
   ViewColumn: { Active: -1, One: 1, Beside: -2 }, ConfigurationTarget: { Global: 1, Workspace: 2 }, ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3 }, TextEditorRevealType: { AtTop: 3 },
 };
-function makePanel(title, options) {
+// The column asked for: Active is 1 here and Beside 2.
+const columnOf = (c) => (c === vscode.ViewColumn.Beside ? 2 : Math.max(1, c));
+function makePanel(title, options, show = { viewColumn: 1 }) {
   const webview = { options, html: "", cspSource: "vscode-res:", posted: [], postMessage(m) { this.posted.push(m); }, onDidReceiveMessage(fn) { this.receive = fn; }, asWebviewUri: (u) => `vscode-res:${u.fsPath}` };
-  return { title, webview, active: false, reveals: 0, reveal() { this.reveals++; }, onDidChangeViewState: () => ({ dispose() {} }), onDidDispose(fn) { this.dispose = fn; } };
+  return { title, webview, active: false, viewColumn: columnOf(show.viewColumn), keptFocus: show.preserveFocus, reveals: 0, reveal(c, keep) { this.reveals++; if (c) this.viewColumn = columnOf(c); this.keptFocus = keep; }, onDidChangeViewState: () => ({ dispose() {} }), onDidDispose(fn) { this.dispose = () => { if (this.gone) return; this.gone = true; webview.postMessage = () => { throw new Error("Webview is disposed"); }; fn(); }; } };
 }
 const load = Module._load;
 Module._load = function (request, ...rest) { return request === "vscode" ? vscode : load.call(this, request, ...rest); };
@@ -509,11 +512,11 @@ test("panel: a plugin's block is drawn, and a browser plugin's script runs with 
 // A folder of notes on disk, and the panel that "mdplus: Open notes" shows for it. None is open in an editor.
 const NOTES = { "a.md": "# A\n\n[b](sub/b.md#sec:two) [here](#x) [data](data.csv) [gone](gone.md) [up](./)\n", "sub/b.md": "# B\n\nSome text.\n\n## Two {#sec:two}\n\nEnd.\n", "sub/c.md": "# C{>>hm<<}\n", "data.csv": "1\n" };
 async function openFolder(t, files = NOTES, sub = "") {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-notes-"))), made = new Set();
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-notes-")));
   fs.mkdirSync(path.join(dir, ".git"));
   for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
-  const at = (f) => path.join(dir, f), last = () => { made.add(panel); return panel; };
-  t.after(() => { for (const p of made) p.dispose(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const at = (f) => path.join(dir, f), last = () => panel;
+  t.after(() => { for (const p of created.splice(0)) p.dispose(); fs.rmSync(dir, { recursive: true, force: true }); });
   ran.length = 0;
   commands.get("mdplus.openNotes")(vscode.Uri.file(at(sub)));
   const view = last();
@@ -522,55 +525,113 @@ async function openFolder(t, files = NOTES, sub = "") {
 }
 async function until(ok, ms = 4000) { for (const end = Date.now() + ms; Date.now() < end; await wait(20)) if (ok()) return true; return false; }
 const pageOf = (web) => JSON.parse(/window\.__mdplusPage = (\{.*?\});/.exec(web.html)[1]);
-const heading = (web) => /<h1 class="title">(.*?)<\/h1>/.exec(web.html)?.[1];
+const heading = (web) => /<h1 class="title">(.*?)(?:<mark.*)?<\/h1>/.exec(web.html)?.[1];   // without a comment
 
-test("panel: a folder's landing page; a click on a note opens it in the same panel, and Back returns to the place", async (t) => {
-  const { dir, at, view, web } = await openFolder(t);
+// The same with the preview of a note beside the list, as a click in the list opens it.
+async function openNote(t, f, files) {
+  const o = await openFolder(t, files);
+  await o.web.receive({ type: "open", href: o.at(f) });
+  const note = o.last();
+  assert.notEqual(note, o.view);
+  return { ...o, note, page: note.webview };
+}
+const marked = (view) => view.webview.posted.findLast((m) => m.type === "beside")?.href;
+
+test("panel: a folder's landing page; a click on a note opens it beside the list, in one preview with a way back", async (t) => {
+  const { dir, at, view, web, last } = await openFolder(t);
   assert.equal(view.title, `Notes ${path.basename(dir)}`);
   assert.match(web.html, /class="n-list"/);
   assert.match(web.html, /3 notes · 1 open thread</);
   assert.doesNotMatch(web.html, /__mdplusEdit = /, "no comments on a landing page");
   assert.ok(web.html.includes(`href="${at("a.md")}"`) && web.html.includes(`href="${at("sub")}/"`));
   assert.equal(listeners.change.length, 0);
-  view.active = true;
 
+  const shownBefore = web.html;
   await web.receive({ type: "open", href: at("a.md"), y: 120, page: pageOf(web).id });
-  assert.deepEqual([view.title, heading(web), panel === view], ["Preview a.md", "A", true]);
-  assert.match(web.html, new RegExp(`<nav class="crumbs"[^>]*data-file="a.md"><a href="${dir}/">`));
-  assert.deepEqual(ran.at(-1), ["setContext", "mdplus.canGoBack", true]);
+  const note = last(), page = note.webview;
+  assert.deepEqual([note.title, heading(page), note.viewColumn, note.keptFocus], ["Preview a.md", "A", 2, true]);
+  assert.ok(web.html === shownBefore && view.viewColumn === 1, "the list stays");
+  assert.match(page.html, new RegExp(`<nav class="crumbs"[^>]*data-file="a.md"><a href="${dir}/">`));
   assert.equal(listeners.change.length, 1);
+  assert.equal(marked(view), at("a.md"));
 
+  // The next note takes the same preview, at its label; so does a link in the note. The list's mark follows.
+  await web.receive({ type: "open", href: at("sub/c.md") });
+  assert.deepEqual([panel, heading(page), marked(view)], [note, "C", at("sub/c.md")]);
+  note.active = true;
+  await commands.get("mdplus.back")();
+  assert.deepEqual([heading(page), marked(view)], ["A", at("a.md")]);
   // A link to a label of another note; what the page before still sends is not taken for the new page's.
-  const old = pageOf(web).id;
-  await web.receive({ type: "open", href: "sub/b.md#sec:two", y: 300, page: old });
-  assert.deepEqual([heading(web), pageOf(web).hash, view.title], ["B", "sec:two", "Preview b.md"]);
-  await web.receive({ type: "open", href: "./", y: 7, page: old });
-  assert.equal(heading(web), "B");
+  const old = pageOf(page).id;
+  await page.receive({ type: "open", href: "sub/b.md#sec:two", y: 300, page: old });
+  assert.deepEqual([heading(page), pageOf(page).hash, note.title, marked(view)], ["B", "sec:two", "Preview b.md", at("sub/b.md")]);
+  assert.deepEqual(ran.at(-1), ["setContext", "mdplus.canGoBack", true]);
+  await page.receive({ type: "open", href: "./", y: 7, page: old });
+  assert.equal(heading(page), "B");
   assert.deepEqual([listeners.change.length, listeners.ranges.length, listeners.selection.length, listeners.close.length], [1, 1, 1, 1], "the pages before have let go");
 
   await commands.get("mdplus.back")();
-  assert.deepEqual([heading(web), pageOf(web).y], ["A", 300]);
+  assert.deepEqual([heading(page), pageOf(page).y], ["A", 300]);
   fs.writeFileSync(at("sub/b.md"), "# B2\n");
-  const count = web.posted.length;
   await wait(200);
-  assert.equal(web.posted.length, count, "the note left is no longer followed");
-  await commands.get("mdplus.back")();
-  assert.ok(await until(() => /class="n-list"/.test(web.html)));
-  assert.equal(pageOf(web).y, 120);
+  assert.ok(!page.posted.some((m) => /B2/.test(m.root)), "the note left is no longer followed");
   assert.deepEqual(ran.at(-1), ["setContext", "mdplus.canGoBack", false]);
   await commands.get("mdplus.back")();
-  assert.match(web.html, /class="n-list"/, "nothing before it");
+  assert.equal(heading(page), "A", "nothing before it");
+  // The list asks for its mark when its page loads; without the preview there is none, and the next click makes one.
+  await web.receive({ type: "list" });
+  assert.equal(marked(view), at("a.md"));
+  note.dispose();
+  assert.equal(marked(view), "");
+  await web.receive({ type: "open", href: at("a.md") });
+  assert.ok(last() !== note && heading(panel.webview) === "A");
+});
+
+test("panel: a folder's link in the preview leads to the list beside it, which goes back to where it was", async (t) => {
+  const { dir, at, view, web, note, page } = await openNote(t, "sub/b.md");
+  await page.receive({ type: "open", href: `${at("sub")}/` });
+  assert.ok(await until(() => heading(web) === "sub"));
+  assert.deepEqual([panel, heading(page), view.title, view.reveals, marked(view)], [note, "B", "Notes sub", 1, at("sub/b.md")]);
+  await page.receive({ type: "open", href: `${dir}/`, side: true });
+  assert.ok(panel !== note && panel !== view, "Cmd+click: a new panel");
+  panel.dispose();
+  view.active = true;
+  await commands.get("mdplus.back")();
+  assert.ok(await until(() => heading(web) === path.basename(dir)));
+  // Without a list, the folder opens in the preview; from there too a note goes beside it.
+  view.dispose();
+  await page.receive({ type: "open", href: `${at("sub")}/` });
+  assert.ok(await until(() => heading(page) === "sub"));
+  await page.receive({ type: "open", href: at("sub/c.md") });
+  assert.ok(panel !== note);
+  assert.deepEqual([heading(panel.webview), heading(page), marked(note)], ["C", "sub", at("sub/c.md")]);
+  panel.dispose();
+});
+
+test("panel: a list and its note never share a column", async (t) => {
+  const { at, view, web, note, last } = await openNote(t, "a.md");
+  t.after(() => { vscode.window.tabGroups.all = []; });
+  note.viewColumn = 1;                       // dragged over the list
+  await web.receive({ type: "open", href: at("sub/b.md") });
+  assert.deepEqual([panel, note.viewColumn, note.keptFocus, heading(note.webview)], [note, 2, true, "B"]);
+  // A new preview takes a column that is there: the next one, else the one before.
+  const columns = (...cs) => { vscode.window.tabGroups.all = cs.map((viewColumn) => ({ viewColumn, tabs: [] })); };
+  for (const [mine, there, want] of [[2, [1, 2, 3], 3], [2, [1, 2], 1], [3, [1, 2, 3], 2]]) {
+    panel.dispose(); view.viewColumn = mine; columns(...there);
+    await web.receive({ type: "open", href: at("a.md") });
+    assert.equal(last().viewColumn, want, JSON.stringify(there));
+  }
 });
 
 test("panel: other links: a folder, a label here, a file that is no note, a note that is missing", async (t) => {
-  const { at, view, web } = await openFolder(t);
-  await web.receive({ type: "open", href: at("a.md") });
-  await web.receive({ type: "open", href: "data.csv" });
+  const { at, view, web, page } = await openNote(t, "a.md");
+  await page.receive({ type: "open", href: "data.csv" });
   assert.deepEqual([ran.at(-1)[0], ran.at(-1)[1].fsPath], ["vscode.open", at("data.csv")]);
-  await web.receive({ type: "open", href: "gone.md" });
-  assert.deepEqual([ran.at(-1)[0], ran.at(-1)[1].fsPath, heading(web)], ["vscode.open", at("gone.md"), "A"]);
-  await web.receive({ type: "open", href: "a.md#x%20y" });
-  assert.deepEqual(web.posted.at(-1), { type: "jump", hash: "x y" });
+  await page.receive({ type: "open", href: "gone.md" });
+  assert.deepEqual([ran.at(-1)[0], ran.at(-1)[1].fsPath, heading(page)], ["vscode.open", at("gone.md"), "A"]);
+  await page.receive({ type: "open", href: "a.md#x%20y" });
+  assert.deepEqual(page.posted.at(-1), { type: "jump", hash: "x y" });
+  // A folder in the list opens in the list's panel.
   await web.receive({ type: "open", href: "sub" });
   assert.ok(await until(() => heading(web) === "sub"));
   assert.match(web.html, /<nav class="crumbs" aria-label="Folders"><a href=/);
@@ -578,29 +639,28 @@ test("panel: other links: a folder, a label here, a file that is no note, a note
 });
 
 test("panel: a note with a panel of its own is brought to the front; Cmd+click opens a new panel", async (t) => {
-  const { at, view, web, last } = await openFolder(t);
+  const { at, view, web, last, note, page } = await openNote(t, "sub/b.md");
   await web.receive({ type: "open", href: at("a.md"), side: true });
   const second = last();
-  assert.notEqual(second, view);
-  assert.deepEqual([heading(second.webview), view.title.startsWith("Notes ")], ["A", true]);
-  await web.receive({ type: "open", href: at("sub/b.md") });
+  assert.ok(second !== view && second !== note);
+  assert.deepEqual([heading(second.webview), second.viewColumn, heading(page), marked(view)], ["A", 2, "B", at("sub/b.md")], "the list's preview stays");
   await second.webview.receive({ type: "open", href: "sub/b.md#sec:two" });
-  assert.deepEqual([view.reveals, web.posted.at(-1), heading(second.webview), panel], [1, { type: "jump", hash: "sec:two" }, "A", second]);
-  // Once it has moved on, the note is free again.
+  assert.deepEqual([note.reveals, page.posted.at(-1), heading(second.webview), panel], [1, { type: "jump", hash: "sec:two" }, "A", second]);
+  // From the list too, and that panel is then the list's.
+  await web.receive({ type: "open", href: at("a.md") });
+  assert.deepEqual([second.reveals, panel, heading(page), marked(view)], [1, second, "B", at("a.md")]);
   await web.receive({ type: "open", href: at("sub/c.md") });
-  await second.webview.receive({ type: "open", href: "sub/b.md" });
-  assert.deepEqual([view.reveals, heading(second.webview)], [1, "B"]);
+  assert.deepEqual([heading(second.webview), heading(page)], ["C", "B"]);
 });
 
 test("panel: a note no editor shows follows the file on disk, and a comment on it is written there", async (t) => {
   settings.author = "tester";
-  const { at, web } = await openFolder(t);
+  const { at, page: web } = await openNote(t, "a.md");
   const file = at("sub/b.md"), text = fs.readFileSync(file, "utf8");
   // VS Code may hold an old document of it, which it does not keep up to date outside the workspace.
   const doc = { languageId: "markdown", uri: vscode.Uri.file(file), text, isDirty: false, getText() { return this.text; }, positionAt: (o) => o, get lineCount() { return this.text.split("\n").length; } };
   open.push(doc);
   t.after(() => { open.splice(open.indexOf(doc), 1); vscode.window.tabGroups.all = []; settings.author = ""; });
-  await web.receive({ type: "open", href: at("a.md") });
   await web.receive({ type: "open", href: "sub/b.md" });
   await wait(100);
   fs.writeFileSync(file, text.replace("Some text", "Some new text"));
@@ -623,38 +683,61 @@ test("panel: a note no editor shows follows the file on disk, and a comment on i
 });
 
 test("panel: a landing page follows its notes live; the go-to box gets the project's notes", async (t) => {
-  const { at, web } = await openFolder(t, NOTES, "sub");
+  const { at, web, last } = await openFolder(t, NOTES, "sub");
   assert.equal(heading(web), "sub");
   await wait(100);
   fs.writeFileSync(at("sub/new.md"), "# Brand new\n");
   assert.ok(await until(() => web.posted.some((m) => m.type === "update" && /Brand new/.test(m.root))));
   await web.receive({ type: "open", href: at("sub/b.md") });
-  assert.match(web.html, /<a href="[^"]*">sub<\/a><\/nav>\n<div class="crumb-acts"><button class="goto"/);
-  await web.receive({ type: "notes" });
-  assert.ok(await until(() => web.posted.some((m) => m.type === "notes")));
-  assert.deepEqual(web.posted.find((m) => m.type === "notes").list.map((n) => [n.file, n.title, n.open, n.href]).sort(),
+  const page = last().webview;
+  assert.match(page.html, /<a href="[^"]*">sub<\/a><\/nav>\n<div class="crumb-acts"><button class="goto"/);
+  await page.receive({ type: "notes" });
+  assert.ok(await until(() => page.posted.some((m) => m.type === "notes")));
+  assert.deepEqual(page.posted.find((m) => m.type === "notes").list.map((n) => [n.file, n.title, n.open, n.href]).sort(),
     [["a.md", "A", 0, at("a.md")], ["sub/b.md", "B", 0, at("sub/b.md")], ["sub/c.md", "C", 1, at("sub/c.md")], ["sub/new.md", "Brand new", 0, at("sub/new.md")]]);
 });
 
 test("panel: Open notes takes the active note's folder, the preview's, or the project's", async (t) => {
-  const { at, view, web, last } = await openFolder(t);
-  editor = { document: { languageId: "markdown", uri: vscode.Uri.file(at("sub/b.md")), getText: () => "" } };
+  const { dir, at, view, web, last } = await openFolder(t);
+  // From a text editor, over it; its preview goes with the list.
+  const doc = { languageId: "markdown", uri: vscode.Uri.file(at("sub/b.md")), getText: () => "# B\n", lineCount: 1 };
+  editor = { document: doc };
+  commands.get("mdplus.openPreview")();
+  const note = last();
   commands.get("mdplus.openNotes")();
   const second = last();
   editor = undefined;
   assert.ok(await until(() => heading(second.webview) === "sub"));
-  // From a preview, in that preview: with a panel on the folder already, that one comes to the front.
-  await web.receive({ type: "open", href: at("a.md") });
+  assert.deepEqual([second.viewColumn, marked(second)], [1, at("sub/b.md")]);
+  await second.webview.receive({ type: "open", href: at("sub/c.md") });
+  assert.deepEqual([panel, heading(note.webview)], [second, "C"]);
+  // From the preview: it stays, and the list it goes with comes to the front.
+  note.active = true;
+  commands.get("mdplus.openNotes")();
+  assert.deepEqual([panel, second.reveals, heading(note.webview)], [second, 1, "C"]);
+  // Without a list, one opens in another column than the preview's.
+  second.dispose(); note.viewColumn = 3;
+  vscode.window.tabGroups.all = [2, 3].map((viewColumn) => ({ viewColumn, tabs: [] }));
+  t.after(() => { vscode.window.tabGroups.all = []; });
+  commands.get("mdplus.openNotes")();
+  const third = last();
+  assert.ok(third !== second && await until(() => heading(third.webview) === "sub"));
+  assert.deepEqual([third.viewColumn, marked(third), heading(note.webview)], [2, at("sub/c.md"), "C"]);
+  // One that shows the folder already is used, but not over the preview.
+  await third.webview.receive({ type: "open", href: `${dir}/` });
+  third.viewColumn = 3;
+  await note.webview.receive({ type: "open", href: "../a.md" });
+  commands.get("mdplus.openNotes")();
+  assert.deepEqual([panel, view.reveals, marked(view), marked(third)], [third, 2, at("a.md"), ""]);
+  note.active = false;
   view.active = true;
   commands.get("mdplus.openNotes")();
-  assert.ok(await until(() => /class="n-list"/.test(web.html)));
-  assert.equal(panel, second);
+  assert.deepEqual([panel, view.reveals], [third, 2], "from the list itself: nothing to do");
   view.active = false;
   vscode.workspace.workspaceFolders = [{ uri: vscode.Uri.file(at("sub")) }];
   t.after(() => delete vscode.workspace.workspaceFolders);
-  const n = view.reveals;
   commands.get("mdplus.openNotes")();
-  assert.equal(view.reveals, n + 1, "the project's top folder, which this panel shows");
+  assert.equal(view.reveals, 3, "the project's top folder, which this panel shows");
   delete vscode.workspace.workspaceFolders;
   informed.length = 0;
   commands.get("mdplus.openNotes")();
@@ -681,10 +764,18 @@ test("panel: in a custom editor, another note opens as an editor in the same col
   await tab.webview.receive({ type: "open", href: "sub/b.md#sec:two" });
   assert.deepEqual(next.webview.posted, [{ type: "jump", hash: "sec:two" }], "open already: it goes to the label");
   assert.equal(heading(tab.webview), "A", "the editor of a.md stays on a.md");
-  // A folder has no editor: a panel shows it.
+  // A folder has no editor: a panel shows it, in another column.
+  vscode.window.tabGroups.all = [1, 2].map((viewColumn) => ({ viewColumn, tabs: [] }));
+  t.after(() => { vscode.window.tabGroups.all = []; });
   await tab.webview.receive({ type: "open", href: "sub/" });
   const made = last();
-  assert.ok(made !== view && await until(() => heading(made.webview) === "sub"));
+  assert.ok(made !== view && made.viewColumn === 1 && await until(() => heading(made.webview) === "sub"));
+  // Open notes from there: a custom editor stays on its note, so the list gets a preview of its own.
+  tab.active = true;
+  commands.get("mdplus.openNotes")();
+  tab.active = false;
+  await first.receive({ type: "open", href: at("sub/b.md") });
+  assert.equal(heading(tab.webview), "A");
 });
 
 test("panel: Back and Open notes are where the manifest says", () => {

@@ -338,6 +338,10 @@ reads one note, and its output has none of this. Decided in December 2026:
     and answered on the file's own page.
 - **The list** has one line per note, with its title, open comment threads and last edit, grouped by
   the folders directly below. A folder with a single note is one line without a heading.
+  - A folder folds from the arrow in the margin, and its name leads to its own page. Folded, it still
+    says how many notes and open threads it holds. What is folded is kept for later visits, for each
+    page by its full path. The filter also finds notes in folded folders and shows them while it is
+    on, and the orders by last edit and by open threads list every note, as they have no folders.
   - "Details" turns each line into an entry with the title, a description of up to three lines, then
     the authors, the last edit and the number of open comment threads. The description is the front
     matter's `description`, else the subtitle, never the note's first paragraph. An author's last
@@ -568,9 +572,17 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
     "Go to note" box. "mdplus: Open notes" opens the landing page of the active note's folder, else
     of the project; a folder's menu in the Explorer has it too. Decided for
     what a browser does in its own way:
-    - A link to a note or a folder opens in the same panel, at its label, and links to other files
+    - A link in a note opens another note in the same panel, at its label, and links to other files
       open in VS Code. Cmd+click (Ctrl+click) opens a new panel, and a page that
       has a panel already is brought to the front in it.
+    - A folder's list and the note opened from it never share a column (decided in December 2026; on
+      the serve page a note takes the list's place, as in any browser). A note clicked in the list
+      opens in a preview in the next column, else in the one before, else in a new one. The list
+      keeps the focus and marks the note, and the next click changes the same preview.
+    - The two stay together: a folder's link in that preview leads to the list, and "Open notes" from
+      a preview keeps it and shows the list in another column. Asked for from a text editor, the list
+      opens over the editor and goes with the note's preview, if there is one. A folder's link in a
+      preview without a list opens in the same panel.
     - A Back button in the panel's title bar ("mdplus: Back (preview)") returns to the page before, where it
       was left.
     - The text editor does not move along. A double click opens the source of the note shown, and

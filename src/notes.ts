@@ -142,6 +142,7 @@ export function crumbs(root: string, target: string, urlOf: (dir: string) => str
 }
 
 const bubble = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3h11v7.5H7L4 13v-2.5H2.5z"/></svg>`;
+const arrow = `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg>`;
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const byText = (a: Note, b: Note) => a.text.localeCompare(b.text) || a.rel.localeCompare(b.rel);
 
@@ -172,14 +173,16 @@ export async function landing(index: NoteIndex, dir: string, urlOf: (f: string) 
   const here = [...groups].filter(([top, g]) => !top || g.length === 1).flatMap(([, g]) => g).sort(byText);
   const rows = (g: Note[]) => `<ol>${g.map((n) => row(n, base, urlOf)).join("\n")}</ol>`;
   const sub = (n: Note) => path.posix.dirname(n.rel);
+  // A folder folds from its arrow (nav.js); folded, its heading says how many open threads are in it.
+  const threadsIn = (g: Note[]) => g.reduce((s, n) => s + n.open, 0), folded = (n: number) => (n ? ` <span class="n-open" title="${count(n, "open comment thread")}">${bubble}${n}</span>` : "");
   const sections = [...groups].filter(([top, g]) => top && g.length > 1).sort(([a], [b]) => a.localeCompare(b)).map(([top, g]) =>
-    `<section><h2><a href="${esc(urlOf(path.join(dir, top)))}">${esc(top)}</a> <span>${g.length}</span></h2>${rows(g.sort((a, b) => sub(a).localeCompare(sub(b)) || byText(a, b)))}</section>`);
+    `<section data-name="${esc(top)}"><h2><button class="n-fold" type="button" aria-expanded="true" aria-label="Notes in ${esc(top)}">${arrow}</button><a href="${esc(urlOf(path.join(dir, top)))}">${esc(top)}</a> <span>${g.length}</span>${folded(threadsIn(g))}</h2>${rows(g.sort((a, b) => sub(a).localeCompare(sub(b)) || byText(a, b)))}</section>`);
   const list = notes.length ? `<div class="n-groups">${here.length ? `<section>${rows(here)}</section>` : ""}${sections.join("\n")}</div><ol class="n-flat" hidden></ol><p class="n-none" hidden>No notes match.</p>` : `<p class="n-none">No notes in this folder.</p>`;
 
-  const threads = notes.reduce((s, n) => s + n.open, 0), own = all.find((n) => n.file === intro)?.open ?? 0;
+  const threads = threadsIn(notes), own = all.find((n) => n.file === intro)?.open ?? 0;
   const nav: Nav = {
     crumbs: crumbs(index.root, dir, urlOf),
-    landing: { name: path.basename(dir) || dir, list, about: `${count(notes.length, "note")}${threads ? ` · ${count(threads, "open thread")}` : ""}`, dir: base,
+    landing: { name: path.basename(dir) || dir, list, about: `${count(notes.length, "note")}${threads ? ` · ${count(threads, "open thread")}` : ""}`, dir,
       intro: intro ? { name: found!, href: urlOf(intro), about: own ? ` · ${count(own, "open thread")}` : "" } : undefined },
   };
   const file = intro ?? path.join(dir, "index.md");
