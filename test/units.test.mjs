@@ -67,6 +67,69 @@ test("bib: fields, names, strings and accents", () => {
   assert.deepEqual(entries.get("cover").authors[0], ["Thomas M.", "Cover"]);
 });
 
+const refsBib = (authors) => Object.entries(authors).map(([k, a]) => `@book{${k}, author = {${a}}, title = {T}, date = {2000}}\n`).join("");
+
+test("bib: biblatex's extended name format", () => {
+  const cases = {
+    "family=Geer, given=Sara, prefix=van de, useprefix=true": [["Sara", "van de Geer"]],
+    "useprefix = True, prefix=van de,Given=Sara, family = Geer": [["Sara", "van de Geer"]], // any order, case and spaces
+    "useprefix=true,prefix=van,family=Erven,given=Tim and Doe, Jane": [["Tim", "van Erven"], ["Jane", "Doe"]],
+    "family=Alembert, given=Jean, prefix=d', useprefix=true": [["Jean", "d'Alembert"]],
+    "family=Vaart, given=Aad W., prefix=van der, useprefix=false": [["Aad W.", "Vaart", { prefix: "van der" }]],
+    "family=Vaart, given=Aad W., prefix=van der": [["Aad W.", "Vaart", { prefix: "van der" }]], // false is the default
+    '"family={Robert and Sons, Inc.}"': [["", "Robert and Sons, Inc."]],
+    '"family=Robert, Inc.", given=Al and Doe, Jane': [["Al", "Robert, Inc."], ["Jane", "Doe"]],
+    "given=Al, family={Robert, Inc.}": [["Al", "Robert, Inc."]],
+    "given=Plato and given=Louis, suffix=XIV": [["", "Plato"], ["", "Louis", { suffix: "XIV" }]],
+    "family=, given= and family={}, given=Plato": [["", ""], ["", "Plato"]],
+    "family=Doe, given={}": [["{}", "Doe", { initials: "" }]],
+    "family=Rousse, given=Jean Yu, given-i=J{Yu}, id=x": [["Jean Yu", "Rousse", { initials: "J. Yu." }]],
+    "family=Rousse, given=Yulia S., given-i={{Yu}S}": [["Yulia S.", "Rousse", { initials: "Yu. S." }]],
+    "family=Doe, given=E\u0301ric, given-i=E\u0301": [["E\u0301ric", "Doe", { initials: "\u00c9." }]], // an accent of its own
+    "nosortothers=true and useprefix= and family=Geer, given=Sara, prefix=van de": [["Sara", "van de Geer"]],
+    // Ordinary names, as before.
+    "Doe, Jane and Thomas M. Cover and UniqueID=42 and {A = B} and van der Vaart, Aad W.": [["Jane", "Doe"], ["Thomas M.", "Cover"], ["", "UniqueID=42"], ["", "{A = B}"], ["Aad W.", "van der Vaart"]],
+  };
+  for (const [src, out] of Object.entries(cases)) assert.deepEqual(parseBib(refsBib({ k: src })).entries.get("k").authors, out, src);
+});
+
+test("bib: extended names in citations and in the list of references", () => {
+  const authors = {
+    geer: "family=Geer, given=Sara, prefix=van de, useprefix=true",
+    vaart: "prefix=van der, given=A. W., family=Vaart",
+    ghosal: "Ghosal, Subhashis and family=Vaart, given=Aad W., prefix=van der, useprefix=false",
+    erven: "family=Erven, given=Tim, prefix=van, useprefix=true and Harremoës, Peter",
+    king: "family=King, given=Martin Luther, suffix=Jr., prefix=von",
+    rousse: "family=Rousse, given={Jean Pierre}, prefix=de la, prefix-i=d and family=Yu, given=Jean Pierre, given-i=J{Pi}",
+    firm: '"family={Robert and Sons, Inc.}"',
+    plain: "Doe, Jane-Ann M. and Cover, Thomas",
+  };
+  const show = {
+    geer: ["van de Geer", "van de Geer, S."],
+    vaart: ["Vaart", "Vaart, A. W. van der"],
+    ghosal: ["Ghosal and Vaart", "Ghosal, S. and Vaart, A. W. van der"],
+    erven: ["van Erven and Harremoës", "van Erven, T. and Harremoës, P."],
+    king: ["King", "King Jr., M. L. von"],
+    rousse: ["Rousse and Yu", "Rousse, J. de la and Yu, J. Pi."],
+    firm: ["Robert and Sons, Inc.", "Robert and Sons, Inc."],
+    plain: ["Doe and Cover", "Doe, J.-A. M. and Cover, T."],
+  };
+  const root = tree({ "mdplus.yaml": "bibliography: refs.bib\n", "refs.bib": refsBib(authors) });
+  const note = Object.keys(authors).map((k) => `[@${k}]\n`).join("\n"), text = (html) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+  const list = (html) => Object.fromEntries([...html.matchAll(/<li id="ref-(\w+)"[^>]*>(.*?)<\/li>/g)].map((m) => [m[1], text(m[2])]));
+  const page = render(note, path.join(root, "n.md"));
+  assert.deepEqual(page.diags, []);
+  for (const [k, [cite, full]] of Object.entries(show)) {
+    assert.ok(text(page.html).includes(`(${cite}, 2000)`), `${k}: ${cite}`);
+    assert.equal(list(page.html)[k], `${full} (2000). T.`);
+  }
+  // Sorted by the name that is cited.
+  assert.deepEqual(Object.keys(list(page.html)), ["plain", "ghosal", "king", "firm", "rousse", "vaart", "geer", "erven"]);
+  const numbered = render(`---\ncitations: numbered\n---\n${note}`, path.join(root, "n.md"));
+  assert.equal(list(numbered.html).ghosal, "Ghosal, S. and Vaart, A. W. van der. T. 2000.");
+  assert.equal(list(numbered.html).geer, "van de Geer, S. T. 2000.");
+});
+
 test("glob", () => {
   assert.ok(globToRegExp(".tasks/**").test(".tasks/a/b.md"));
   assert.ok(globToRegExp("**/*.md").test("x.md"));

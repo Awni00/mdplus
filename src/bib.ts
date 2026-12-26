@@ -1,7 +1,7 @@
 // A small BibTeX/biblatex reader and two citation styles (author-year, numbered).
 
 import fs from "node:fs";
-import type { BibEntry, Diag } from "./types.js";
+import type { BibEntry, BibName, Diag } from "./types.js";
 import { esc } from "./types.js";
 
 function parseValue(s: string, i: number, strings: Record<string, string>): [string, number] {
@@ -32,8 +32,48 @@ function parseValue(s: string, i: number, strings: Record<string, string>): [str
   return [out, i];
 }
 
+/** biblatex's extended name format, "family=Geer, given=Sara, prefix=van de, useprefix=true", as biber
+ *  reads it: keys in any order and case, and a part with a comma of its own in quotes, "family={A, B}"
+ *  (here braces are enough). Null for a name that has no such parts. */
+function nameParts(s: string): Record<string, string> | null {
+  const parts = [""];
+  let depth = 0, quoted = false;
+  for (const c of s) {
+    const k = parts.length - 1;
+    if (c === "{") depth++; else if (c === "}") depth--;
+    if (c === '"' && !depth && (quoted || !parts[k].trim())) quoted = !quoted;
+    else if (c === "," && !depth && !quoted) parts.push("");
+    else parts[k] += c;
+  }
+  const named: Record<string, string> = {};
+  for (const p of parts) {
+    const m = /^\s*([a-z-]+)\s*=\s*(.*?)\s*$/i.exec(p);
+    if (m) named[m[1].toLowerCase()] = m[2];
+  }
+  return ["family", "given", "prefix", "suffix"].some((k) => k in named) ? named : null;
+}
+
+/** An option for the whole list, in the place of a name: "useprefix=true and family=...". */
+const LIST_OPTION = /^(useprefix|nosortothers|nohashothers|uniquename|uniquelist|nametemplates|(?:sortingnamekey|uniquename|labelalphaname|namehash)templatename|(?:family|given|prefix|suffix|terse)inits)\s*=\s*([^\s,=]*)$/i;
+
+/** With useprefix the prefix is part of the last name; without it, it comes after the initials. */
+function extendedName(p: Record<string, string>, useprefix: string): BibName {
+  const bare = (v = "") => v.replace(/^\{([^{}]*)\}$/, "$1").trim();
+  if (!bare(p.family)) p = { suffix: p.suffix, family: `${p.prefix ?? ""} ${p.given ?? ""}`.trim() }; // "given=Plato"
+  const { given = "", suffix } = p, family = bare(p.family), prefix = bare(p.prefix), inits = p["given-i"];
+  const use = /^(true|1)$/i.test(p.useprefix ?? useprefix);
+  const last = use && prefix ? prefix + (/['’-]$/.test(prefix) ? "" : " ") + family : family;
+  const more: BibName[2] = {};
+  if (prefix && !use) more.prefix = prefix;
+  if (suffix) more.suffix = suffix;
+  // given-i=JPS, a longer initial in braces; given={Jean Pierre} is one name, so it has one initial.
+  if (inits) more.initials = [...inits.normalize("NFC").matchAll(/\{([^{}]*)\}|[^\s~.{}]/gu)].map((m) => `${m[1] ?? m[0]}.`).join(" ");
+  else if (/^\{[^{}]*\}$/.test(given)) more.initials = initials(bare(given).split(/\s/)[0]);
+  return Object.keys(more).length ? [given, last, more] : [given, last];
+}
+
 /** "Last, First and First Last" → [[first, last], ...] */
-function parseNames(s: string): string[][] {
+function parseNames(s: string): BibName[] {
   const parts: string[] = [];
   let depth = 0, cur = "";
   const words = s.split(/(\s+and\s+)/);
@@ -43,7 +83,14 @@ function parseNames(s: string): string[][] {
     cur += w;
   }
   parts.push(cur);
-  return parts.map((p) => p.trim()).filter(Boolean).map((p) => {
+  let useprefix = "false";
+  return parts.map((p) => p.trim()).filter((p) => {
+    const o = LIST_OPTION.exec(p);
+    if (o?.[1].toLowerCase() === "useprefix") useprefix = o[2] || "true";
+    return p && !o;
+  }).map((p): BibName => {
+    const x = nameParts(p);
+    if (x) return extendedName(x, useprefix);
     if (p.includes(",")) { const [last, first] = p.split(/,\s*/); return [first ?? "", last]; }
     const ws = p.split(/\s+(?![^{]*\})/);
     return [ws.slice(0, -1).join(" "), ws[ws.length - 1]];
@@ -124,7 +171,7 @@ export function texToHtml(s: string, math: (tex: string) => string): string {
 
 // ---- formatting ----
 
-const lastName = (a: string[], math: (t: string) => string) => texToHtml(a[1], math);
+const lastName = (a: BibName, math: (t: string) => string) => texToHtml(a[1], math);
 export function year(e: BibEntry): string {
   return e.fields.year ?? e.fields.date?.slice(0, 4) ?? "n.d.";
 }
@@ -135,10 +182,11 @@ export function shortAuthors(e: BibEntry, math: (t: string) => string): string {
   if (a.length === 2) return `${lastName(a[0], math)} and ${lastName(a[1], math)}`;
   return `${lastName(a[0], math)} et al.`;
 }
+const initials = (first: string) => first.split(/[\s~]+/).filter(Boolean).map((w) => w.replace(/[{}]/g, "")).map((w) => (w.includes("-") ? w.split("-").map((x) => x[0] + ".").join("-") : w[0] + ".")).join(" ");
 function fullAuthors(e: BibEntry, math: (t: string) => string): string {
-  const names = e.authors.map(([first, last]) => {
-    const initials = first.split(/[\s~]+/).filter(Boolean).map((w) => w.replace(/[{}]/g, "")).map((w) => (w.includes("-") ? w.split("-").map((x) => x[0] + ".").join("-") : w[0] + "."));
-    return texToHtml(last, math) + (initials.length ? `, ${texToHtml(initials.join(" "), math)}` : "");
+  const names = e.authors.map(([first, last, more]) => {
+    const rest = [more?.initials ?? initials(first), more?.prefix].filter(Boolean).join(" ");
+    return texToHtml(last + (more?.suffix ? ` ${more.suffix}` : ""), math) + (rest ? `, ${texToHtml(rest, math)}` : "");
   });
   if (names.length <= 2) return names.join(" and ");
   return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;

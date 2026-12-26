@@ -479,7 +479,10 @@ scopes:
 
 ## Citations
 
-- Our own small BibTeX parser (no citeproc).
+- Our own small BibTeX parser (no citeproc). It also reads biblatex's extended name format, which
+  Better BibTeX exports for names with a particle (`family=Geer, given=Sara, prefix=van de,
+  useprefix=true`). As in biblatex, with `useprefix=true` the prefix is part of the last name
+  ("van de Geer, S."); otherwise only the list of references shows it ("Vaart, A. W. van der").
 - Two styles: author-year and numbered. Journal-specific styles are out of scope; they
   belong in the manuscript.
 - A reference list at the end of the page, or where `::: references` is placed.
