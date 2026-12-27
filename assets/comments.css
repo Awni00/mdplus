@@ -68,13 +68,13 @@ main:has(.cm-hot) mark.cm:not(.cm-hot), main:has(.cm-hot) .math-display.cm-on:no
 main:has(.cm-hot) .env.cm-on:not(.cm-hot) > :is(p, summary):first-child > .env-head { background: none; }
 main:has(.cm-hot) mark.cm-point:not(.cm-hot)::before { opacity: 0.3; }
 .cm-c { display: block; }
-.cm-c + .cm-c { margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
+.cm-c ~ .cm-c { margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
 .cm-by { display: flow-root; overflow-wrap: anywhere; margin-bottom: 1px; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.01em; color: var(--cm-c); }
 .cm-below { display: var(--cm-block, block); margin: 0.5rem 0 1rem; }
 .cm-below > .cm-thread { display: block; float: none; clear: none; width: auto; margin: 0 0 0.5rem; }
 /* Folding (comments-hover.js, which adds these parts to every card). The folded line is laid out so that
-   the name and the switch are where they are on the open card. In print every thread is open. */
-.cm-fold, .cm-tools, .cm-end { display: none; }
+   the name and the switch are where they are on the open card. In print every thread is open in full. */
+.cm-fold, .cm-tools, .cm-end, .cm-more { display: none; }
 @media screen {
   .cm-thread.cm-folded.cm-folded { padding: 0; }
   .cm-thread.cm-folded > * { display: none; }
@@ -97,7 +97,14 @@ main:has(.cm-hot) mark.cm-point:not(.cm-hot)::before { opacity: 0.3; }
   .cm-long:not(.cm-folded) > .cm-end { display: flex; justify-content: flex-end; margin: 0.3rem -0.25rem -0.15rem 0; }
   .cm-end-fold { display: inline-flex; align-items: center; gap: 0.1875rem; height: 1.25rem; margin: 0; padding: 0 0.25rem 0 0.3125rem; border: 0; border-radius: 0.3125rem; background: none; font: 500 0.6875rem/1 var(--font-ui); color: var(--muted); cursor: pointer; }
   .cm-end-fold:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--fg); }
-  :is(.cm-fold, .cm-sw, .cm-end-fold):focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 1px; }
+  /* A long card's row for the comments between the first and the last turn, in the place of the rule there. */
+  .cm-part:not(.cm-all) > .cm-mid { display: none; }
+  .cm-part > .cm-more { display: flex; align-items: center; gap: 0.5rem; width: 100%; margin: 0.35rem 0 0; padding: 0.125rem 0; border: 0; border-radius: 0.3125rem; background: none; font: 500 0.6875rem/1rem var(--font-ui); color: var(--muted); cursor: pointer; }
+  .cm-more::before, .cm-more::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+  .cm-more:hover { color: var(--fg); }
+  .cm-more:hover::before, .cm-more:hover::after { border-color: color-mix(in srgb, var(--fg) 28%, var(--rule)); }
+  .cm-part > .cm-more + .cm-c, .cm-part:not(.cm-all) > .cm-mid + .cm-c:not(.cm-mid) { margin-top: 0.25rem; padding-top: 0; border-top: 0; }
+  :is(.cm-fold, .cm-sw, .cm-end-fold, .cm-more):focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 1px; }
   .cm-fold:focus-visible { outline-offset: -2px; }
 }
 /* Table cells have no margin of their own: their threads always go below the table. */

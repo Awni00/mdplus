@@ -140,15 +140,22 @@ Plain GitHub Markdown stays valid. Additions:
     second one at its bottom, "Fold", at the end of the footer (on a static page, which has no footer,
     in a row of its own). Folding from there keeps the folded line in view. The cards below move up
     and down with a thread that folds and unfolds; none covers another.
+    - An open long thread shows its first comment, which says what it is about, and its last turn: the
+      comments its last author ends with and the run by another author that they answer, however many
+      each is (`A B A B A A B B B` ends with `A A B B B`). A row between them, "4 earlier comments",
+      shows the rest in place and then reads "Hide earlier comments". It is there when two comments or
+      more would be hidden. Folding the thread brings the short view back. While a reply or an edit is
+      being written, no comment in view gives way to one that arrives.
     - A page starts with the long threads folded that would push the next card away from its text
       (on narrow pages, where a card pushes the text itself apart, all long ones), and the others
-      open. This depends on the layout, so the page's script decides (`comments-hover.js`), again
-      whenever the text moves, for the threads nobody has set.
+      open. The height that counts is the short view's. This depends on the layout, so the page's
+      script decides (`comments-hover.js`), again whenever the text moves, for the threads nobody
+      has set.
     - A thread set by hand stays that way until the page is reloaded, also when the page is drawn
       anew and the threads are renumbered. Esc and a click elsewhere let go of a pinned thread and
       fold nothing. Clicking a highlight unfolds its thread, and a thread that is replied to or
       edited stays open. While it is written in, it does not fold: the switch leads to the draft.
-    - Nothing of this is in the HTML: without the script, and in print, every thread is open.
+    - Nothing of this is in the HTML: without the script, and in print, every thread is open in full.
   - **On a whole block.** A display takes threads after its closing `$$`, a `:::` block on its
     opening line, a figure after its image, a table at the end of its caption line, in any order
     with the label; each `{>>...<<}` run is a thread:

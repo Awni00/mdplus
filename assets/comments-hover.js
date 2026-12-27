@@ -20,10 +20,13 @@
 // Every thread folds to one line: its first author and words, and a switch with the number of comments,
 // in the colour of whoever wrote the last. On an open card the switch is at the end of the first name
 // row, in the same place, so a second click undoes the first. A long thread has a second one at its
-// bottom. A page starts with the long threads folded that would push the next card away from its text
-// (on narrow pages, where cards push the text itself apart, all long ones); from then on a thread stays
-// as it was set, also when the page is drawn anew. Clicking a highlight unfolds its thread.
-// Without the script, and in print, all threads are open and there are no switches.
+// bottom. An open long thread shows its first comment and its last turn (the comments its last author ends
+// with, and the ones by another they answer); a row between them shows the earlier ones and hides them
+// again, until the thread is folded.
+// A page starts with the long threads folded that would push the next card away from its text (on narrow
+// pages, where cards push the text itself apart, all long ones); from then on a thread stays as it was
+// set, also when the page is drawn anew. Clicking a highlight unfolds its thread.
+// Without the script, and in print, all threads are open in full and there are no switches.
 (function () {
   var cur = null, on = [], pinned = null, key = "", anim = 0;
   function mine(e) { return !e.closest(".toc, .mdplus-tip"); }
@@ -92,6 +95,18 @@
     slide(still && ts !== null);
     light(ts);
   }
+  // How many comments an open long thread hides after its first, from who wrote each: all before its last
+  // turn (the run of comments by the last author, and the run by another before it), if that is two or
+  // more. While a draft is open, none from number `kept` on, so that what was in view stays.
+  function hides(by, kept) {
+    var i = by.length - 1;
+    while (i > 0 && by[i - 1] === by[i]) i--;
+    if (i > 0) i--;
+    while (i > 0 && by[i - 1] === by[i]) i--;
+    if (kept < i) i = kept;
+    return i > 2 ? i - 1 : 0;
+  }
+  function authors(t) { return [].map.call(comments(t), name); }
   // Which cards start folded, from the top down: { top: where its text is, open: its height, long, below: on a
   // narrow page }. A long card stays open while the next one keeps its place, give or take a line.
   function crowded(cards, folded, gap, line) {
@@ -147,7 +162,7 @@
   // first line), after Edit and Delete (comments.js), and one at the bottom, which shows on a long
   // card without a footer (in the footer, comments.js has its own).
   function dress(t, anew) {
-    if (anew) t.querySelectorAll(":scope > .cm-fold, .cm-sw, :scope > .cm-end").forEach(function (x) { x.remove(); });
+    if (anew) t.querySelectorAll(":scope > .cm-fold, .cm-sw, :scope > .cm-more, :scope > .cm-end").forEach(function (x) { x.remove(); });
     else if (t.querySelector(":scope > .cm-fold")) return;
     var c = comments(t)[0] || t, row = c.querySelector(":scope > .cm-by") || c, tools = row.querySelector(":scope > .cm-tools");
     t.prepend(line(t));
@@ -157,9 +172,22 @@
     var end = button("cm-end-fold", true, "Fold thread");
     end.append("Fold", chevron("m4 10 4-4 4 4"));
     t.append(el("span", "cm-end", end));
+    if (hides(authors(t))) { var more = el("button", "cm-more"); more.type = "button"; c.after(more); }
+  }
+  // Marks the comments a long card leaves out (.cm-mid) and words the row that shows them. With `all`
+  // they are shown.
+  function part(t, h, all) {
+    var row = t.querySelector(":scope > .cm-more");
+    t.classList.toggle("cm-part", h > 0);
+    t.classList.toggle("cm-all", h > 0 && all);
+    comments(t).forEach(function (c, i) { c.classList.toggle("cm-mid", i > 0 && i <= h); });
+    if (!row || !h) return;
+    row.textContent = all ? "Hide earlier comments" : h + " earlier comments";
+    row.setAttribute("aria-expanded", String(all));
   }
 
-  // The threads set by hand, by number: { open, said: the first comment, on: what the thread is on }.
+  // The threads set by hand, by number: { open, all: with its earlier comments, kept: see hides, said: the
+  // first comment, on: what the thread is on }.
   var set = {};
   function said(t) {
     var c = comments(t)[0], x;
@@ -169,9 +197,9 @@
     x.querySelectorAll(".cm-by, .cm-tools").forEach(function (y) { y.remove(); });
     return x.textContent;
   }
-  function choose(card, open) {
+  function choose(card, open, all, kept) {
     var t = card.getAttribute("data-t"), a = anchorOf(t);
-    set[t] = { open: open, said: said(card), on: a ? a.textContent : "" };
+    set[t] = { open: open, all: !!all, kept: kept, said: said(card), on: a ? a.textContent : "" };
   }
   // The same threads on a page drawn anew, where their numbers may have changed: `now` is its threads,
   // { t, said, on }. A thread is known by its first comment and what it is on, then by either.
@@ -183,7 +211,7 @@
       left = left.filter(function (t) {
         var fit = now.filter(function (n) { return !to[n.t] && same(was[t], n, t); });
         var n = fit.filter(function (x) { return x.t === t; })[0] || fit[0];
-        if (n) to[n.t] = { open: was[t].open, said: n.said, on: n.on };
+        if (n) to[n.t] = { open: was[t].open, all: was[t].all, kept: was[t].kept, said: n.said, on: n.on };
         return !n;
       });
     });
@@ -201,22 +229,26 @@
   }
 
   // Folds and unfolds every card as it is set, or else as the page starts. That does not depend on what
-  // is set, so folding one thread never folds another.
+  // is set, so folding one thread never folds another. The cards are all opened for a moment to be measured:
+  // the browser must not scroll to make up for that (nor for a thread that opens, whose top stays in place).
   function fold(anew) {
-    var cs = shown(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    document.querySelectorAll(".cm-folded, .cm-long").forEach(function (c) { c.classList.remove("cm-folded", "cm-long"); });
+    var root = document.documentElement, cs = shown(), rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+    if (!anew) root.style.setProperty("overflow-anchor", "none");
+    document.querySelectorAll(".cm-folded, .cm-long, .cm-part").forEach(function (c) { c.classList.remove("cm-folded", "cm-long", "cm-part", "cm-all"); });
     cs.forEach(function (c) { dress(c, anew); });
     var cards = cs.map(function (c) {
       var below = !!c.closest(".cm-below"), a = below ? null : anchorOf(c.getAttribute("data-t"));
       return { top: (a || c).getBoundingClientRect().top, below: below, long: c.offsetHeight > 9 * rem };
     });
-    cs.forEach(function (c, i) { c.classList.toggle("cm-long", cards[i].long); });
+    cs.forEach(function (c, i) { c.classList.toggle("cm-long", cards[i].long); if (cards[i].long) part(c, hides(authors(c)), false); });
     cs.forEach(function (c, i) { cards[i].open = c.offsetHeight; });
     crowded(cards, 2 * rem, rem / 2, 1.25 * rem).forEach(function (f, i) {
       var c = cs[i], by = set[c.getAttribute("data-t")];
       // (cm-busy: a reply or an edit is being written, comments.js; its draft stays beside the thread)
       c.classList.toggle("cm-folded", !c.classList.contains("cm-busy") && (by ? !by.open : f));
+      if (by && cards[i].long) part(c, hides(authors(c), by.kept), by.all);
     });
+    if (!anew) { root.getBoundingClientRect(); root.style.removeProperty("overflow-anchor"); }
   }
   // A click on one of a card's switches.
   function toggle(b) {
@@ -235,10 +267,24 @@
     if (to) to.focus({ preventScroll: true });
   }
 
+  // A click on a card's row of earlier comments. What is being written stays beside its comment, or below
+  // the card it answers; a comment being edited is not hidden.
+  function earlier(row) {
+    var card = row.closest(".cm-thread"), all = !card.classList.contains("cm-all"), pop = document.getElementById("cm-pop");
+    var by = card.querySelector(":scope > .cm-c.cm-busy") || (card.classList.contains("cm-busy") ? card : null);
+    if (pop && by && !all && by.classList.contains("cm-mid")) { pop.querySelector("textarea").focus(); return; }
+    var foot = function () { return by ? by.getBoundingClientRect().bottom + scrollY : 0; };
+    var was = foot(), s = set[card.getAttribute("data-t")];
+    choose(card, true, all, s && s.kept);
+    fold();
+    if (pop) pop.style.top = parseFloat(pop.style.top) + foot() - was + "px";
+  }
+
   document.addEventListener("click", function (e) {
     if (!e.target.closest) return;
-    var b = e.target.closest("[data-fold]");
+    var b = e.target.closest("[data-fold]"), row = e.target.closest(".cm-more");
     if (b) { toggle(b); return; }
+    if (row) { earlier(row); return; }
     if (e.detail > 1) return;                        // the second click of a double click
     if (e.target.closest("#cm-pop, #cm-pill, #cm-blk, a, button, summary, input, textarea")) return;
     if (String(getSelection())) return;              // the end of a selection, which may become a comment
@@ -262,9 +308,14 @@
     if (e.key === "Escape" && pinned !== null && !(e.target.closest && e.target.closest("#cm-pop"))) pin(null);
   });
   addEventListener("resize", function () { fold(); slide(); });
-  // A draft was begun or closed. A thread that was written in stays open afterwards.
+  // A draft was begun or closed. A thread that was written in stays open afterwards, and while it is, none
+  // of the comments in view gives way to new ones.
   addEventListener("mdplus:draft", function () {
-    document.querySelectorAll(".cm-thread.cm-busy").forEach(function (c) { choose(c, true); });
+    for (var t in set) set[t].kept = undefined;
+    document.querySelectorAll(".cm-thread.cm-busy").forEach(function (c) {
+      var s = set[c.getAttribute("data-t")];
+      choose(c, true, s && s.all, c.classList.contains("cm-part") ? c.querySelectorAll(":scope > .cm-mid").length + 1 : 1);
+    });
     fold(); slide();
   });
   addEventListener("mdplus:update", function () {

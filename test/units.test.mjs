@@ -420,6 +420,21 @@ test("comments: a long thread starts folded only where it would push the next ca
   assert.deepEqual(folds(card(0, 400, true, true), card(900, 60, false, true)), [true, false], "narrow pages: every long one");
 });
 
+test("comments: an open long thread shows its first comment and its last turn", () => {
+  const script = fs.readFileSync(path.join(import.meta.dirname, "../assets/comments-hover.js"), "utf8");
+  const hides = vm.runInNewContext(`(${/function hides\([^]*?\n  \}\n/.exec(script)[0]})`);
+  const shown = (by, kept) => { const h = hides([...by], kept); return by[0] + (h ? `(${h})` : "") + by.slice(h + 1); };
+  assert.equal(shown("ABABAABBB"), "A(3)AABBB", "a turn may span several comments");
+  assert.equal(shown("ABABABA"), "A(4)BA");
+  assert.equal(shown("ABCABC"), "A(3)BC", "three authors: the last and the one before");
+  assert.equal(shown("ABABB"), "ABABB", "a row for a single comment saves nothing");
+  assert.equal(shown("ABBBB"), "ABBBB", "one turn is all there is");
+  for (const by of ["", "A", "AAAAA"]) assert.equal(hides([...by]), 0);
+  // While a draft is open, what was in view stays as comments arrive.
+  assert.equal(shown("ABABABAB", 5), "A(4)BAB");
+  assert.equal(shown("ABABABAB", 1), "ABABABAB");
+});
+
 test("comments: threads set by hand stay so on a page drawn anew, where their numbers may have changed", () => {
   const script = fs.readFileSync(path.join(import.meta.dirname, "../assets/comments-hover.js"), "utf8");
   const follow = vm.runInNewContext(`(${/function follow\([^]*?\n  \}\n/.exec(script)[0]})`);
@@ -430,6 +445,8 @@ test("comments: threads set by hand stay so on a page drawn anew, where their nu
   assert.deepEqual(states(was, ["New", "x"], ["Why?", "a"], ["Old", "b"], ["Sure?", "c"]), { 1: false, 3: true }, "a thread before them");
   assert.deepEqual(states(was, ["Old", "b"], ["Sure?", "c"]), { 1: true }, "the first is resolved: its state goes to no other");
   assert.deepEqual(states(was, ["Why?", "a changed"], ["Old", "b"], ["Sure indeed?", "c"]), { 0: false, 2: true }, "its text or its first comment edited");
+  const whole = follow({ 0: { ...was[0], open: true, all: true, kept: 3 } }, now(["New", "x"], ["Why?", "a"]));
+  assert.deepEqual({ ...whole[1] }, { open: true, all: true, kept: 3, said: "Why?", on: "a" }, "with its earlier comments");
   // Two that read the same keep their own.
   const twins = { 0: { open: false, said: "Typo", on: "a" }, 1: { open: true, said: "Typo", on: "a" } };
   assert.deepEqual(states(twins, ["Typo", "a"], ["Typo", "a"]), { 0: false, 1: true });
