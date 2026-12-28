@@ -83,6 +83,8 @@
     ".cm-acts .cm-btn[data-act=reject]:hover{color:var(--c-caution);background:color-mix(in srgb,var(--c-caution) 12%,var(--bg))}",
     ".cm-cacts .cm-btn[data-act=delete]:hover,.cm-cacts .cm-btn.sure{color:var(--c-caution);background:color-mix(in srgb,var(--c-caution) 12%,var(--bg))}",
     "#cm-toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:40;max-width:min(34rem,92vw);padding:8px 13px;border-radius:10px;background:var(--fg);color:var(--bg);font:12.5px/1.45 var(--font-ui);box-shadow:var(--cmu-shadow);animation:cm-pop .16s ease-out}",
+    // A finger's targets. Text fields of 16px and more are not zoomed into by phones and tablets.
+    "@media (pointer:coarse){#cm-pill{height:42px}#cm-pill .cm-btn{height:40px;padding:0 16px 0 13px;font-size:14px}#cm-blk{height:36px;padding:0 14px 0 11px;font-size:14px}#cm-pop textarea,#cm-pop .sg-src{font-size:16px}#cm-pop .row .cm-btn{height:36px;padding:0 14px;font-size:14px}#cm-pop .hint{visibility:hidden}}",
     "::highlight(mdplus-sel){background:var(--cm-hl-on,#f5d76eb8)}",
     "@keyframes cm-pop{from{opacity:0;translate:0 4px}}",
     "@media (prefers-reduced-motion:reduce){#cm-pill,#cm-blk,#cm-pop,#cm-toast{animation:none}.cm-btn,.cm-acts,.cm-cacts{transition:none}}",
@@ -252,6 +254,12 @@
     ta.setSelectionRange(ta.value.length, ta.value.length);
     pop.scrollIntoView({ block: "nearest" });
   }
+  // The on-screen keyboard covers the page's lower part: the composer is brought above it.
+  if (window.visualViewport) visualViewport.addEventListener("resize", function () {
+    if (!pop || by === "mouse") return;
+    var over = pop.getBoundingClientRect().bottom + 8 - (visualViewport.offsetTop + visualViewport.height);
+    if (over > 0) scrollBy({ top: over, behavior: "instant" });
+  });
   var LOST = "That passage changed in the note and cannot be found. Your text is still here to copy.";
   addEventListener("mdplus:update", function () {
     if (!popOf) return;
@@ -315,7 +323,7 @@
   }
   function hidePill() { if (pill) { pill.remove(); pill = null; } }
   function onSelect() {
-    var s = getSelection();
+    var s = getSelection(), touch = by !== "mouse";
     if (!s.rangeCount || s.isCollapsed || (pop && pop.contains(s.anchorNode))) { hidePill(); return; }
     var range = s.getRangeAt(0), d = describe(range);
     if (!d) { hidePill(); return; }
@@ -343,8 +351,22 @@
     sb.setAttribute("aria-disabled", no ? "true" : "false");
     sb.title = no || "Suggest a change to the selected text";
     pill.style.left = Math.max(8, Math.min(r.right - pill.offsetWidth / 2, innerWidth - pill.offsetWidth - 8)) + scrollX + "px";
-    pill.style.top = Math.max(8, r.top - 38) + scrollY + "px";
+    // Selected by touch, it goes below, as the system's own menu is above; clear of the handle.
+    pill.style.top = (touch ? Math.min(r.bottom + 22, innerHeight - pill.offsetHeight - 8) : Math.max(8, r.top - 38)) + scrollY + "px";
   }
+  // What pointed last. A selection made or changed by touch or pen ends without a mouseup, so there
+  // it is read once it has rested; not while the pill is being pressed, which may clear it.
+  var by = "mouse", pressed = 0, restT;
+  document.addEventListener("pointerdown", function (e) {
+    by = e.pointerType || "mouse";
+    if (by === "mouse") clearTimeout(restT);
+    if (e.target.closest && e.target.closest("#cm-pill")) pressed = Date.now();
+  }, true);
+  document.addEventListener("selectionchange", function () {
+    if (by === "mouse") return;
+    clearTimeout(restT);
+    restT = setTimeout(function () { if (Date.now() - pressed > 700) onSelect(); }, 350);
+  });
   document.addEventListener("mouseup", function (e) { if (!e.target.closest || !e.target.closest("#cm-pill,#cm-pop")) setTimeout(onSelect, 0); });
   document.addEventListener("keyup", function (e) { if (e.shiftKey || e.key === "Shift") onSelect(); });
   document.addEventListener("mousedown", function (e) { if (pop && (e.target.closest("[data-fold]") || !e.target.closest("#cm-pop,.cm-acts,.cm-cacts")) && popOf.pristine()) closePop(); });
@@ -374,10 +396,10 @@
   }
   var bbtn = null, bfor = null, bhide;
   function hideBlockBtn() { if (bbtn) { bbtn.remove(); bbtn = null; bfor = null; } }
-  document.addEventListener("mouseover", function (e) {
-    if (!e.target.closest) return;
-    if (e.target.closest("#cm-blk")) { clearTimeout(bhide); return; }
-    var b = pop || pill ? null : blockAt(e.target);
+  function pointAt(target) {
+    if (!target.closest) return;
+    if (target.closest("#cm-blk")) { clearTimeout(bhide); return; }
+    var b = pop || pill ? null : blockAt(target);
     if (!b) { clearTimeout(bhide); bhide = setTimeout(hideBlockBtn, 400); return; }
     clearTimeout(bhide);
     if (bfor && bfor.box === b.box) return;
@@ -400,7 +422,20 @@
     var r = b.box.getBoundingClientRect();
     bbtn.style.left = Math.max(8, r.right - bbtn.offsetWidth + 6) + scrollX + "px";
     bbtn.style.top = Math.max(8, r.top - 15) + scrollY + "px";
-  });
+  }
+  document.addEventListener("mouseover", function (e) { if (by === "mouse") pointAt(e.target); });
+  // Touch points at nothing: a tap on the block shows the button, and one elsewhere hides it. A
+  // scroll ends in pointercancel. The wait lets the tap's own click pass before the button is there.
+  var tap = null;
+  document.addEventListener("pointerdown", function (e) { tap = e.pointerType !== "mouse" && e.isPrimary ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; }, true);
+  document.addEventListener("pointercancel", function () { tap = null; }, true);
+  document.addEventListener("pointerup", function (e) {
+    var t = tap, on = e.target;
+    tap = null;
+    if (!t || Date.now() - t.t > 500 || Math.abs(e.clientX - t.x) + Math.abs(e.clientY - t.y) > 12) return;
+    if (on.closest && on.closest("a,button,#cm-pop")) return;
+    setTimeout(function () { if (getSelection().isCollapsed) pointAt(on); }, 80);
+  }, true);
   addEventListener("mdplus:update", hideBlockBtn);
 
   // Reply and Resolve in each card's footer (Accept, Reject and Reply on a suggestion's), Edit and

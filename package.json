@@ -37,6 +37,7 @@
     "markdown-it": "^14.1.0",
     "markdown-it-container": "^4.0.0",
     "markdown-it-footnote": "^4.0.0",
+    "qrcode-generator": "^2.0.4",
     "typescript": "^5.9.3",
     "yaml": "^2.8.0"
   }

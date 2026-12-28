@@ -32,6 +32,8 @@ options:
   --config <file>     use this config instead of searching for one
   --set key=value     override a setting (YAML value, dotted key), repeatable
   --author <name>     serve: the name on comments made from the page (default: your user name)
+  --lan               serve: also for other devices on your network, through a link with a key
+  --new-key           serve --lan: replace the key; links and devices with the old one stop working
   --editor <command>  vscode: the editor's command-line name (default: code; e.g. cursor, codium)
   -h, --help          -v, --version`;
 
@@ -54,6 +56,7 @@ async function main(argv: string[]): Promise<number> {
     options: {
       output: { type: "string", short: "o" }, config: { type: "string" }, set: { type: "string", multiple: true },
       port: { type: "string" }, author: { type: "string" }, editor: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
+      lan: { type: "boolean" }, "new-key": { type: "boolean" },
     },
   });
   const [cmd, ...files] = positionals;
@@ -139,7 +142,8 @@ async function main(argv: string[]): Promise<number> {
   }
   if (cmd === "plugin") return plugin(files);
   if (cmd === "serve") {
-    await serve(files[0] ?? ".", { ...opts, port: o.port ? +o.port : 4500, author: o.author });
+    if (o["new-key"] && !o.lan) throw new Error("--new-key goes with --lan");
+    await serve(files[0] ?? ".", { ...opts, port: o.port ? +o.port : 4500, author: o.author, lan: o.lan, newKey: o["new-key"] });
     return -1;
   }
   throw new Error(`unknown command "${cmd}"`);

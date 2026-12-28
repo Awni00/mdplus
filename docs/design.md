@@ -278,6 +278,11 @@ the note's source, after which the page updates like after any other save.
   screens (a comment without a name has them at the right of its first line). They keep their room,
   so the text goes round them. On a long suggestion's card in the margin, where the footer's four
   labels do not fit, "Reply" and "Fold" are icons too. An earlier bar floating over the card's top edge covered the name row's buttons.
+- **By touch or pen.** A selection made by touch ends without a `mouseup`, so its buttons come once it
+  has rested for 350 ms, and below the text, as the system's own menu is above. Nothing can be pointed at,
+  so a tap on a block shows its "Comment" button and a tap elsewhere hides it. Buttons are larger, text
+  fields are 16px (smaller ones are zoomed into), and the composer is moved above the on-screen
+  keyboard. It goes by what pointed last, so a mouse on the same device works as elsewhere.
 
 - **Finding the place.** markdown-it records the source lines of a block, not positions inside
   it. The served page therefore carries each text block's lines (`data-l`), and a selection is
@@ -340,7 +345,7 @@ the note's source, after which the page updates like after any other save.
 ## Moving between notes
 
 `mdplus serve` and the VS Code panel show a folder as a page of its own, the landing page, and lead
-from one note to another. It is for browsing on this machine. No file is written for it, `render` still
+from one note to another. It is for browsing. No file is written for it, `render` still
 reads one note, and its output has none of this. Decided in December 2026:
 
 - **The landing page** is the folder's introduction with a list of its notes below.
@@ -398,7 +403,34 @@ reads one note, and its output has none of this. Decided in December 2026:
   gets a page saying to serve the project instead. Outside the named folder (for a note, its own),
   only notes the list can reach and the files that shown pages use are sent, and only
   requests to a local host name are answered, so that another web site cannot read notes through
-  a name that points here.
+  a name that points here. `--lan` adds other devices (see Reading on other devices).
+
+## Reading on other devices
+
+`mdplus serve --lan` serves the same pages to other devices on the network, with live updates and
+comments. Without it, `serve` listens only at `127.0.0.1`. Decided in December 2026 (`src/lan.ts`):
+
+- **The link has a key** (`?key=…`), printed with a QR code when `serve` runs in a terminal. Opening
+  it keeps the key in a cookie and goes to the address without it, since a page's own links, images
+  and live updates could not carry it. Without the key nothing is sent. This machine needs none.
+  - The key is the same for every run, so that a bookmark stays good, and is saved in
+    `~/.config/mdplus/serve-key`, readable by the user only. It opens whatever is served with `--lan`.
+    `--new-key` replaces it, and devices with the old one are shut out.
+  - The link uses the machine's `.local` name, which stays when its address changes. The addresses
+    are printed too, for a network where the name is not found. When the port is taken `serve`
+    moves to the next, as always, and says that bookmarks do not lead there.
+- **What other devices get** is notes that the list can reach, folders of them and the files that
+  shown pages use. Any other file of the folder is sent to this machine only, as a served project
+  may hold a `.env`. So a link in a note to a PDF or a data file does not open there.
+- **Safety.** A request is from this machine if its address and its host name both are. From
+  elsewhere, only the machine's own name and addresses are answered, and an edit needs the page's
+  token besides the key. The connection is plain HTTP: whoever can read the network's traffic can
+  read the notes and the key. A certificate that browsers accept is not to be had for a local name,
+  so `--lan` is for networks one trusts.
+- **Comments** from another device have the same author as those made here, so they can be edited on
+  either.
+- **After a break** (the device slept, or `serve` was started again) the page says which version it
+  shows, and gets what it missed and the token of the new run. A draft stays open through this.
 
 ## Math and macros
 
@@ -441,12 +473,12 @@ reads one note, and its output has none of this. Decided in December 2026:
 | Command | Does |
 |---|---|
 | `mdplus render <note.md> [-o out.html]` | Writes one self-contained HTML file. |
-| `mdplus serve <note.md or folder>` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. Comments can be added, answered and resolved on the page (see Comments from the page). A folder opens at its landing page, and a note leads to the others of its project (see Moving between notes). |
+| `mdplus serve <note.md or folder> [--lan]` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. Comments can be added, answered and resolved on the page (see Comments from the page). A folder opens at its landing page, and a note leads to the others of its project (see Moving between notes). `--lan` serves other devices too (see Reading on other devices). |
 | `mdplus check <files...>` | Reports KaTeX errors, unknown macros, broken images, undefined references and citations, and warns on display math wider than the column; nonzero exit on errors. Writes nothing. A note is checked with its included files (`check note.md` checks them all, each problem at its own file and line); a file that another file of the same run includes is checked only as part of it, so `check folder/` does not check sections alone. |
 | `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment, at the file the thread is in. For agents and for a quick review; includes comments the settings hide. Writes nothing. Included files are listed as for `check`. |
 | `mdplus vscode [--editor <command>]` | Installs or updates the VS Code extension from the `.vsix` shipped in the package, by running the editor's own command (`code --install-extension`). The CLI never prompts for this. |
 | `mdplus config <note.md>` | Prints the settings that apply to a note and which file or scope each came from. |
-| `mdplus plugin add <name or folder>`, `list`, `guide [name]`, `remove <name>` | Installs, lists, explains (prints the README of) and removes plugins in `~/.config/mdplus/plugins/`. `add` and `remove` run npm there (with `mdplus vscode`, the only commands that start another program). `add` takes a starter plugin's name, an npm package or a folder of your own, which is linked. |
+| `mdplus plugin add <name or folder>`, `list`, `guide [name]`, `remove <name>` | Installs, lists, explains (prints the README of) and removes plugins in `~/.config/mdplus/plugins/`. `add` and `remove` run npm there (with `mdplus vscode`, and `serve --lan`, which asks macOS for the machine's name, the only commands that start another program). `add` takes a starter plugin's name, an npm package or a folder of your own, which is linked. |
 
 ## Configuration
 
@@ -621,6 +653,8 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
     editor shows, which is common once notes open from the list, it is written to the file at
     once, as by `serve`, and VS Code cannot undo it. (Through the editor it would open an unsaved
     tab, and saving that fails when VS Code's copy of the file is out of date.)
+  - **Other devices** are for `serve --lan` only (a decided difference): the panel has no address that
+    one could open.
   - **Moving between notes** as on the serve page, with the same landing pages, breadcrumb and
     "Go to note" box. "mdplus: Open notes" opens the landing page of the active note's folder, else
     of the project; a folder's menu in the Explorer has it too. Decided for
@@ -674,7 +708,7 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
   needed. It about doubles the download (0.7 → 1.5 MB). Its id is `awni00.mdplus-preview`,
   chosen now so that a later Marketplace release keeps the same id.
 - **Dependencies:** markdown-it (with its container and footnote plugins), KaTeX, a YAML
-  parser and highlight.js, all bundled at build time. No file-watcher library (`fs.watch`),
+  parser, highlight.js and qrcode-generator (the link of `serve --lan`), all bundled at build time. No file-watcher library (`fs.watch`),
   no WebSocket library (server-sent events), no argument parser.
 - **Tests:** golden-file tests (Markdown in, HTML out) per feature; a speed benchmark;
   `check` tests on broken inputs. Every test runs with `XDG_CONFIG_HOME` in a temporary folder

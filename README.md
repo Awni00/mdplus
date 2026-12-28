@@ -91,6 +91,7 @@ ln -s "$PWD/skill/mdplus" ~/.claude/skills/mdplus
 mdplus render note.md      # → note.html, one self-contained file
 mdplus serve note.md       # live preview; updates in place on save; select text to comment
 mdplus serve notes/        # the folder's README and a list of its notes; move between them
+mdplus serve notes/ --lan  # the same, also on your other devices (tablet, phone, laptop)
 mdplus check notes/        # errors with file:line; exit 1 if any; writes nothing
 mdplus comments note.md    # the comment threads, with their lines
 mdplus config note.md      # the settings that apply and where each comes from
@@ -100,6 +101,10 @@ mdplus plugin add mermaid  # install a plugin (see Plugins)
 
 `-o out.html` picks the output file, and `--set key=value` overrides a setting (e.g.
 `--set toc=true`); `mdplus --help` lists the rest.
+
+With `--lan`, `serve` prints a link and a QR code that open the notes on any device in the same
+network, with live updates and comments. The link carries a key, which stays the same between runs.
+The connection is not encrypted, so use it on networks you trust.
 
 ## Syntax
 
