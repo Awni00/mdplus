@@ -37,6 +37,8 @@ mdplus config note.md              # settings that apply and where each comes fr
 mdplus plugin guide [name]         # how to write the blocks of each installed plugin (or of one); plugin list: just names and languages
 ```
 
+`serve --lan` also answers other devices on the user's network, through the link it prints (with a key; not encrypted). Use it only when the user asks to read on another device, and give them that link.
+
 Options: `--config <file>` (use this config), `--set key=value` (e.g. `--set toc=true`).
 
 ## Config

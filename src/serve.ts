@@ -5,14 +5,19 @@
 // it can be reached; for a single note, those of the whole project. A folder's address shows its
 // landing page. Files that are not notes are sent only from the folder that was named (for a note,
 // its own); those that a page uses have addresses of their own (/__mdplus/file/).
+//
+// With --lan, other devices on the network are answered too, given the key (lan.ts). They get
+// notes, folders of them and the files that pages use, and no other file.
 
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { applyEdit, changeOf } from "./annotate.js";
 import { type Spliced, splice } from "./include.js";
+import { addresses, admit, isLocal, lanKey, localName, qr } from "./lan.js";
 import { crumbs, isNote, landing, noteIndex, projectOf } from "./notes.js";
 import { rootOf } from "./page.js";
 import { loadPlugins } from "./plugins.js";
@@ -20,13 +25,13 @@ import { type RenderResult, render } from "./render.js";
 import { type Thread, assetDir, esc } from "./types.js";
 
 // `src` is the note with its includes spliced in: what the page was drawn from.
-interface Page { file: string; deps: Set<string>; html: string; styleKey: string; src: string; rev: string; threads: Thread[]; spliced: Spliced }
+// `draw` is the version of the content shown: a page that was away says which it has.
+interface Page { file: string; draw: string; deps: Set<string>; html: string; styleKey: string; src: string; rev: string; threads: Thread[]; spliced: Spliced }
 // A landing page: its folder, and the files its introduction uses.
-interface Folder { dir: string; deps: Set<string>; html: string }
-const LOCAL = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i;
+interface Folder { dir: string; draw: string; deps: Set<string>; html: string }
 const TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml", ".webp": "image/webp", ".pdf": "application/pdf", ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".txt": "text/plain" };
 
-export async function serve(target: string, opts: { config?: string; set?: string[]; port: number; author?: string }) {
+export async function serve(target: string, opts: { config?: string; set?: string[]; port: number; author?: string; lan?: boolean; newKey?: boolean }) {
   const abs = path.resolve(target);
   await loadPlugins();   // every installed plugin: any page may come to use one
   const isDir = fs.statSync(abs).isDirectory();
@@ -42,6 +47,7 @@ export async function serve(target: string, opts: { config?: string; set?: strin
   // Comments made on the page are written to the note. The token, which only the served page
   // knows, keeps other web pages from posting edits to this server.
   const token = randomBytes(16).toString("hex");
+  const key = opts.lan ? lanKey(opts.newKey) : "", name = opts.lan ? localName() : null;
   let author = opts.author ?? "";
   if (!author) try { author = os.userInfo().username; } catch { author = "me"; }
   const revOf = (src: string) => createHash("sha1").update(src).digest("hex").slice(0, 12);
@@ -53,13 +59,13 @@ export async function serve(target: string, opts: { config?: string; set?: strin
     const t0 = performance.now();
     // The page's version is that of the spliced source, known after the render.
     const edit = JSON.stringify({ token, rev: "__MDPLUS_REV__", author }).replace(/</g, "\\u003c");
-    const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, images: "serve", serveFile, sourceMap: true, nav: { crumbs: crumbs(root, file, urlOfDir), file: path.relative(root, file).split(path.sep).join("/") }, reload: `window.__mdplusStyle = "__MDPLUS_STYLE__";\nwindow.__mdplusEdit = ${edit};\n${reloadJs}` });
+    const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, images: "serve", serveFile, sourceMap: true, nav: { crumbs: crumbs(root, file, urlOfDir), file: path.relative(root, file).split(path.sep).join("/") }, reload: `window.__mdplusStyle = "__MDPLUS_STYLE__";\nwindow.__mdplusDraw = "__MDPLUS_DRAW__";\nwindow.__mdplusEdit = ${edit};\n${reloadJs}` });
     const src = r.spliced.src, rev = revOf(src);
-    const html = r.html.replace("__MDPLUS_STYLE__", r.styleKey).replace("__MDPLUS_REV__", rev);
+    const draw = revOf(rootOf(r.html)), html = r.html.replace("__MDPLUS_STYLE__", r.styleKey).replace("__MDPLUS_REV__", rev).replace("__MDPLUS_DRAW__", draw);
     const rel = (f: string) => path.relative(process.cwd(), f);
     for (const d of r.diags) process.stderr.write(`${rel(d.file ?? file)}${d.line ? `:${d.line}` : ""}: ${d.level}: ${d.message}\n`);
     process.stderr.write(`rendered ${rel(file)} in ${Math.round(performance.now() - t0)} ms\n`);
-    const page = { file, deps: new Set(r.deps), html, styleKey: r.styleKey, src, rev, threads: r.threads, spliced: r.spliced };
+    const page = { file, draw, deps: new Set(r.deps), html, styleKey: r.styleKey, src, rev, threads: r.threads, spliced: r.spliced };
     pages.set(urlOf(file), page);
     for (const dep of page.deps) watch(path.dirname(dep));
     return page;
@@ -67,15 +73,18 @@ export async function serve(target: string, opts: { config?: string; set?: strin
 
   async function buildFolder(dir: string): Promise<{ page: Folder; r: RenderResult }> {
     const url = urlOfDir(dir);
-    const r = await landing(index, dir, (f) => (isNote(f) ? urlOf(f) : urlOfDir(f)), { ...opts, images: "serve", serveFile, reload: `window.__mdplusStyle = "__MDPLUS_STYLE__";\n${liveJs}` });
-    const page = { dir, deps: new Set(r.deps), html: r.html.replace("__MDPLUS_STYLE__", r.styleKey) };
+    const r = await landing(index, dir, (f) => (isNote(f) ? urlOf(f) : urlOfDir(f)), { ...opts, images: "serve", serveFile, reload: `window.__mdplusStyle = "__MDPLUS_STYLE__";\nwindow.__mdplusDraw = "__MDPLUS_DRAW__";\n${liveJs}` });
+    const draw = revOf(rootOf(r.html)), page = { dir, draw, deps: new Set(r.deps), html: r.html.replace("__MDPLUS_STYLE__", r.styleKey).replace("__MDPLUS_DRAW__", draw) };
     folders.set(url, page);
     for (const f of index.folders) if (inside(dir, f)) watch(f);
     for (const dep of page.deps) watch(path.dirname(dep));
     return { page, r };
   }
   const later = (url: string, ms: number, fn: () => void) => { clearTimeout(timers.get(url)); timers.set(url, setTimeout(fn, ms)); };
-  const push = (url: string, msg: object) => { for (const c of clients.get(url) ?? []) c.write(`event: update\ndata: ${JSON.stringify(msg)}\n\n`); };
+  const event = (msg: object) => `event: update\ndata: ${JSON.stringify(msg)}\n\n`;
+  const push = (url: string, msg: object) => { for (const c of clients.get(url) ?? []) c.write(event(msg)); };
+  const folderMsg = (p: Folder, r: RenderResult) => ({ root: rootOf(p.html), title: plainTitle(p.html), styleKey: r.styleKey, draw: p.draw });
+  const pageMsg = (p: Page) => ({ root: rootOf(p.html), title: plainTitle(p.html), styleKey: p.styleKey, rev: p.rev, draw: p.draw });
   const plainTitle = (html: string) => (/<title>(.*?)<\/title>/.exec(html)?.[1] ?? "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 
   const timers = new Map<string, NodeJS.Timeout>();
@@ -86,7 +95,7 @@ export async function serve(target: string, opts: { config?: string; set?: strin
       later(url, 80, () => {
         const before = rootOf(page.html);
         buildFolder(page.dir).then(({ page: next, r }) => {
-          if (rootOf(next.html) !== before) push(url, { root: rootOf(next.html), title: plainTitle(next.html), styleKey: r.styleKey });
+          if (rootOf(next.html) !== before) push(url, folderMsg(next, r));
         }, (e) => process.stderr.write(`mdplus: ${e.message}\n`));
       });
     }
@@ -95,9 +104,22 @@ export async function serve(target: string, opts: { config?: string; set?: strin
       later(url, 40, () => {
         let next: Page;
         try { next = build(page.file); } catch (e: any) { process.stderr.write(`mdplus: ${e.message}\n`); return; }
-        push(url, { root: rootOf(next.html), title: plainTitle(next.html), styleKey: next.styleKey, rev: next.rev });
+        push(url, pageMsg(next));
       });
     }
+  }
+  const fileOf = (url: string) => path.join(project, decodeURIComponent(url)).replace(/(?<=.)[/\\]$/, "");
+  // Beyond the folder that was named, and for other devices everywhere: notes, and folders of
+  // them, that the list can reach.
+  const listed = (file: string) => inside(root, file) && index.reaches(file) && inside(fs.realpathSync(project), fs.realpathSync(file));
+  // A page back after a break (the device slept, serve was started again) gets what it missed. The
+  // token goes along, as that of an earlier run is no longer good.
+  async function catchUp(url: string, draw: string, res: http.ServerResponse) {
+    const file = fileOf(url);
+    if (!(pages.has(url) || index.reaches(file)) || !fs.existsSync(file)) return;
+    if (isNote(file)) { const next = build(file); if (next.draw !== draw) res.write(event({ ...pageMsg(next), token })); else res.write(`event: token\ndata: ${JSON.stringify({ token, rev: next.rev })}\n\n`); return; }
+    const { page: next, r } = await buildFolder(file);
+    if (next.draw !== draw) res.write(event(folderMsg(next, r)));
   }
   function watch(dir: string) {
     if (watchers.has(dir)) return;
@@ -131,26 +153,40 @@ export async function serve(target: string, opts: { config?: string; set?: strin
     const send = (code: number, type: string, body: string | Buffer) => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(body); };
     const say = (code: number, text: string) => send(code, "text/html; charset=utf-8", `<!doctype html><meta charset="utf-8"><title>mdplus</title><style>body{font:16px/1.6 -apple-system,sans-serif;max-width:40rem;margin:3rem auto;padding:0 16px}</style><p>${text}</p>`);
     try {
-      // Only for this machine: another web site's name made to point here gets nothing.
-      if (!LOCAL.test(req.headers.host ?? "")) return send(403, "text/plain", "mdplus serve answers only at localhost");
+      // For this machine, and with --lan for devices that have the key: another web site's name made
+      // to point here gets nothing.
+      const here = isLocal(req);
+      if (!here) {
+        if (!opts.lan) return send(403, "text/plain", "mdplus serve answers only at localhost");
+        const a = admit(req, url, key, name);
+        if (a === "host") return send(403, "text/plain", "mdplus serve does not answer at this name");
+        if (a === "key") return say(403, "This page needs the key of <code>mdplus serve --lan</code>. Open the link that it printed, or scan its code.");
+        if (a !== "ok") { res.writeHead(302, { location: a.location, "set-cookie": a.cookie, "cache-control": "no-store", "referrer-policy": "no-referrer" }); res.end(); return; }
+      }
       if (url.pathname === "/__mdplus/comment") {
         if (req.method !== "POST" || req.headers["x-mdplus-token"] !== token) return send(403, "application/json", '{"error":"forbidden"}');
         let body = "";
         req.on("data", (d) => { body += d; if (body.length > 200_000) req.destroy(); });
         req.on("end", () => {
           let r: { code: number; out: object };
-          try { r = comment(body); } catch (err: any) { r = { code: 400, out: { error: err.message } }; }
+          try {
+            const at = fileOf(String(JSON.parse(body).page));
+            r = here || (fs.existsSync(at) && listed(at)) ? comment(body) : { code: 404, out: { error: "unknown page" } };
+          } catch (err: any) { r = { code: 400, out: { error: err.message } }; }
           send(r.code, "application/json", JSON.stringify(r.out));
         });
         return;
       }
       if (url.pathname === "/__mdplus/events") {
-        const page = url.searchParams.get("page") ?? "";
+        const page = url.searchParams.get("page") ?? "", at = fileOf(page);
+        if (!here && !(fs.existsSync(at) && listed(at))) return send(404, "text/plain", "not found");
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
         res.write(": connected\n\n");
         if (!clients.has(page)) clients.set(page, new Set());
         clients.get(page)!.add(res);
         req.on("close", () => clients.get(page)?.delete(res));
+        const had = url.searchParams.get("draw");
+        if (had !== null) catchUp(page, had, res).catch((e) => process.stderr.write(`mdplus: ${e.message}\n`));
         return;
       }
       const m = /^\/__mdplus\/file\/(\d+)\//.exec(url.pathname);
@@ -161,12 +197,11 @@ export async function serve(target: string, opts: { config?: string; set?: strin
       }
       const go = (location: string) => { res.writeHead(302, { location }); res.end(); };
       if (url.pathname === "/" && !(isDir && root === project)) return go(isDir ? urlOfDir(root) : urlOf(abs));
-      const file = path.join(project, decodeURIComponent(url.pathname)).replace(/(?<=.)[/\\]$/, "");
+      const file = fileOf(url.pathname);
       if (!inside(project, file) || file.includes("\0")) return send(404, "text/plain", "not found");
       if (!inside(root, file)) return say(404, `This address is outside the folder being served, <code>${esc(path.relative(project, root))}</code>. To move between all notes of the project, stop mdplus and run <code>mdplus serve</code> on the project's folder, <code>${esc(project)}</code>.`);
       const stat = fs.statSync(file, { throwIfNoEntry: false });
-      // Beyond the folder that was named: notes, and folders of them, that the list can reach.
-      if (!stat || !(inside(named, file) || (index.reaches(file) && (stat.isDirectory() || isNote(file)) && inside(fs.realpathSync(project), fs.realpathSync(file))))) return send(404, "text/plain", "not found");
+      if (!stat || !((here && inside(named, file)) || ((stat.isDirectory() || isNote(file)) && listed(file)))) return send(404, "text/plain", "not found");
       if (stat.isDirectory()) {
         if (!url.pathname.endsWith("/")) return go(urlOfDir(file));   // so that its relative links resolve
         const t0 = performance.now(), { page } = await buildFolder(file);
@@ -180,10 +215,29 @@ export async function serve(target: string, opts: { config?: string; set?: strin
     }
   });
 
+  function announce(port: number, at: string) {
+    const link = (host: string) => `http://${host}:${port}${at}?key=${key}`, ips = addresses(), hosts = [...(name ? [name] : []), ...ips];
+    if (!hosts.length) return console.log("This machine is not on a network, so no other device can open it.");
+    if (process.stdout.isTTY) console.log(`\n${qr(link(hosts[0]))}`);
+    console.log(`\nOn another device in this network: ${link(hosts[0])}`);
+    if (name && ips.length) console.log(`If that name is not found: ${ips.map(link).join("  ")}`);
+    if (port !== opts.port) console.log(`Port ${opts.port} was taken, so links and bookmarks from other runs do not lead here.`);
+    console.log("Whoever has this link can read these notes and comment on them. The connection is not encrypted.");
+  }
+
   for (let port = opts.port; ; port++) {
     try {
-      await new Promise<void>((ok, fail) => { server.once("error", fail); server.listen(port, "127.0.0.1", () => { server.off("error", fail); ok(); }); });
-      console.log(`mdplus serve: http://127.0.0.1:${port}${isDir ? urlOfDir(root) : urlOf(abs)}`);
+      const listen = (s: net.Server, host: string) => new Promise<void>((ok, fail) => { s.once("error", fail); s.listen(port, host, () => { s.off("error", fail); ok(); }); });
+      if (opts.lan) {
+        // Tried at 127.0.0.1 first: a program there would not stop a server at every address.
+        const probe = net.createServer((c) => c.destroy());
+        await listen(probe, "127.0.0.1");
+        await new Promise((ok) => probe.close(ok));
+      }
+      await listen(server, opts.lan ? "0.0.0.0" : "127.0.0.1");
+      const at = isDir ? urlOfDir(root) : urlOf(abs);
+      console.log(`mdplus serve: http://127.0.0.1:${port}${at}`);
+      if (opts.lan) announce(port, at);
       return;
     } catch (e: any) {
       if (e.code !== "EADDRINUSE" || port > opts.port + 20) throw e;
