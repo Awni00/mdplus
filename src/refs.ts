@@ -1,5 +1,5 @@
-// @type:key cross-references (cleveref style) and Pandoc citations: @key, [@a; see @b, p. 3],
-// [-@key]. Labels and citations are collected before rendering, so forward references work.
+// @type:key cross-references (cleveref style) and Pandoc citations: @key, @key [Thm. 6],
+// [@a; see @b, p. 3], [-@key]. Labels and citations are collected before rendering, so forward references work.
 
 import type MarkdownIt from "markdown-it";
 import { formatEntry, shortAuthors, year } from "./bib.js";
@@ -26,20 +26,30 @@ function citeRule(state: any, silent: boolean): boolean {
   const src: string = state.src, pos: number = state.pos;
   if (src[pos] === "[") {
     const end = src.indexOf("]", pos);
-    if (end === -1 || src.slice(pos + 1, end).includes("[") || /^[([]/.test(src[end + 1] ?? "")) return false;
+    if (end === -1 || end >= state.posMax || src.slice(pos + 1, end).includes("[") || /^[([]/.test(src[end + 1] ?? "")) return false;
     const items = src.slice(pos + 1, end).split(";").map(parseItem);
     if (!items.length || items.some((x) => !x)) return false;
     if (!silent) { const t = state.push("mdplus_ref", "", 0); t.meta = { items, bracket: true }; }
     state.pos = end + 1;
     return true;
   }
-  if (src[pos] !== "@" || (pos > 0 && !/[\s(]/.test(src[pos - 1]))) return false;
-  const k = KEY.exec(src.slice(pos + 1));
+  // A mark's text ({==@key==}, see comments.ts) starts a citation as the start of a paragraph does.
+  if (src[pos] !== "@" || (pos > 0 && pos !== state.mdplusStart && !/[\s(]/.test(src[pos - 1]))) return false;
+  const k = KEY.exec(src.slice(pos + 1, state.posMax));
   if (!k) return false;
   // Without a bibliography, a bare @word that is not a label is plain text.
   if (!isRef(k[0]) && !ctxOf(state.env)?.bib) return false;
-  if (!silent) { const t = state.push("mdplus_ref", "", 0); t.meta = { items: [{ key: k[0], suppress: false, prefix: "", locator: "" }], bracket: false }; }
-  state.pos = pos + 1 + k[0].length;
+  let end = pos + 1 + k[0].length, locator = "";
+  // Pandoc's locator of a textual citation, @key [Thm. 6]: a bracket on the same line, after at
+  // most one space, that is not empty, holds no bracket, ";" or "@", is no footnote ([^1]) and no
+  // link ([text](url), [text][label], [label] with a definition, [text]{attrs}).
+  const m = isRef(k[0]) ? null : /^ ?\[([^\[\]\n;@]*)\](?![([{])/.exec(src.slice(end, state.posMax));
+  if (m && m[1].trim() && !m[1].startsWith("^") && !state.env?.references?.[state.md.utils.normalizeReference(m[1])]) {
+    locator = m[1].trim();
+    end += m[0].length;
+  }
+  if (!silent) { const t = state.push("mdplus_ref", "", 0); t.meta = { items: [{ key: k[0], suppress: false, prefix: "", locator }], bracket: false }; }
+  state.pos = end;
   return true;
 }
 
@@ -155,7 +165,7 @@ function renderCites(md: MarkdownIt, ctx: Ctx, items: Item[], bracket: boolean, 
     const { e, text } = one(it);
     if (!e) return text;
     const who = it.suppress ? "" : shortAuthors(e, math);
-    const body = bracket ? `${who}${who ? ", " : ""}${esc(year(e))}` : `${who} (${esc(year(e))}${it.locator ? `, ${inline(it.locator)}` : ""})`;
+    const body = bracket ? `${who}${who ? ", " : ""}${esc(year(e))}` : `${who} (${esc(year(e))}${it.locator ? `, <span class="cite-loc">${inline(it.locator)}</span>` : ""})`;
     const loc = bracket && it.locator ? `, ${inline(it.locator)}` : "";
     return `${it.prefix ? inline(it.prefix) + " " : ""}<a class="cite" href="#ref-${esc(it.key)}"${tip(ctx, "citations")}>${body}</a>${loc}`;
   });

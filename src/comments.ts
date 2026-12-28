@@ -258,7 +258,13 @@ function commentRule(state: any, silent: boolean): boolean {
   const { mark, kind, old, neu, comments, end: pos } = found;
   // Inside a comment's text or a mark's, a mark is only drawn: it has no card of its own.
   const nested = state.mdplusNest > 0;
-  const inner = (a: number, b: number) => { state.pos = a; state.posMax = b; state.mdplusNest = (state.mdplusNest ?? 0) + 1; state.md.inline.tokenize(state); state.mdplusNest--; };
+  // mdplusStart: where the text starts, which is where a citation or reference may (see refs.ts).
+  const inner = (a: number, b: number) => {
+    const outer = state.mdplusStart;
+    state.pos = state.mdplusStart = a; state.posMax = b; state.mdplusNest = (state.mdplusNest ?? 0) + 1;
+    state.md.inline.tokenize(state);
+    state.mdplusNest--; state.mdplusStart = outer;
+  };
   if (!silent && (state.env?.mdplus as Ctx | undefined)?.settings.comments === "hide") {
     // comments: hide gives a clean page: the highlighted text stays, as plain text, and suggestions
     // show the text as written (as if rejected): a deletion's or substitution's old text, no insertion.

@@ -147,6 +147,7 @@
     while ((n = w.nextNode())) {
       var p = n.parentElement, len = n.data.length;
       if (p.closest(".cm-thread")) continue;
+      if (p.className === "nb") p = p.parentElement;   // punctuation kept with its formula: text of the paragraph
       total += len;
       if (!range.intersectsNode(n)) { if (!started) before += len; continue; }
       var atom = p.closest(ATOM);

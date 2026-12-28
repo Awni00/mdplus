@@ -133,7 +133,7 @@ test("landing: a note's description, else its subtitle, and its authors, for the
   });
   const l = Object.fromEntries((await noteIndex(root).list()).map((n) => [n.rel, n])), html = main(await page(root));
   const li = (f) => new RegExp(`<li class="note"[^>]*><a href="/${f}".*?</li>`, "s").exec(html)[0];
-  assert.match(l["a.md"].desc.html, /^On <span class="katex">.*see b and /);
+  assert.match(l["a.md"].desc.html, /^On <span class="nb"><span class="katex">.*see b and /);
   assert.equal(l["a.md"].open, 1, "one thread: neither the reply nor what is in the description counts");
   assert.deepEqual(l["a.md"].by, { html: "Ada Lovelace, Claude, Alan", text: "Ada Lovelace, Claude (Opus 5.5 via Claude Code), Alan" });
   assert.match(li("a.md"), /<span class="n-by" title="Ada Lovelace, Claude \(Opus 5.5 via Claude Code\), Alan">Ada Lovelace, Claude, Alan<\/span><time .*<\/svg>1<\/span>/);

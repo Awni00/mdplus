@@ -131,6 +131,13 @@ figure .drawn { margin: 0; }
 .math-display { display: block; margin: 1rem 0; overflow-x: auto; overflow-y: hidden; padding: 0.15rem 0; }
 .katex { font-size: 1.08em; }
 .katex-display { margin: 0; }
+/* A formula and the punctuation after it stay on one line. A formula of several parts (KaTeX's
+   .base boxes, one per place where it may wrap) still wraps between them: only its last part
+   is tied to the punctuation. That part is laid out inline, so that the no-break span decides
+   whether a line may break after it (after an inline-block, the formula's own style decides). */
+.nb { white-space: nowrap; }
+.nb > .katex:has(.base + .base) { white-space: normal; }
+.nb > .katex:has(.base + .base) .katex-html > .base:last-child { display: inline; white-space: nowrap; }
 .katex-error { color: #d93025 !important; }
 /* Numbered displays: the number stays at the right and only the formula scrolls. The formula is
    padded on the left as much as the number takes on the right, so it stays centred on the line. */
@@ -226,6 +233,8 @@ details.callout[open] > summary.callout-title::after { transform: rotate(90deg);
 /* Hover, keyboard focus and an open tooltip (aria-describedby, set by tips.js) tint the link;
    the padding is offset by the margin, so the text does not move. */
 a.ref, a.cite { text-decoration: none; white-space: nowrap; padding: 0 2px; margin: 0 -2px; border-radius: 3px; }
+/* A textual citation's locator, @key [Thm. 6], is in the link and may wrap. */
+a.cite .cite-loc { white-space: normal; }
 a.ref:hover, a.cite:hover, a.ref:focus-visible, a.cite:focus-visible, a.ref[aria-describedby], a.cite[aria-describedby] {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }

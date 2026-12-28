@@ -137,7 +137,8 @@ By @thm:descent and [-@eq:descent], the loss decreases [see @nesterov, ch. 2].
   `Sketch:` that stays visible when folded.
 - **References**, in cleveref style: `@thm:descent` → "Theorem 1",
   `[@thm:a; @lem:b]` → "Theorem 1 and Lemma 2".
-- **Citations** from BibTeX: author-year or numbered. Hovering a citation or reference shows
+- **Citations** from BibTeX, in Pandoc syntax: `@key`, `@key [Thm. 6]`, `[see @key, ch. 2]`;
+  author-year or numbered. Hovering a citation or reference shows
   the entry or the block.
 - **Callouts** in Obsidian/GitHub style, with custom kinds from the config.
 - **Comments** in CriticMarkup: `{==text==}{>>@you: a comment<<}` (see [Comments](#comments)).

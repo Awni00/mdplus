@@ -35,6 +35,9 @@ test("annotate: math is matched by its TeX; emphasis markers are taken in", () =
   assert.equal(add(src, [0, 1], [{ t: "no" }]).src, "A bound that holds for every $n \\ge 1$, with {==*no*==}{>>@awni: Why?<<} assumption.\n");
   assert.equal(add(src, [0, 1], [{ t: "with " }, { t: "no" }, { t: " assumption" }]).src,
     "A bound that holds for every $n \\ge 1$, {==with *no* assumption==}{>>@awni: Why?<<}.\n");
+  // The comma after a formula is in the formula's no-break span on the page, so it can come as a piece of its own.
+  assert.equal(add(src, [0, 1], [{ m: "n \\ge 1" }, { t: "," }, { t: " with" }]).src,
+    "A bound that holds for every {==$n \\ge 1$, with==}{>>@awni: Why?<<} *no* assumption.\n");
 });
 
 test("annotate: of several matches, the one nearest the selection is taken", () => {

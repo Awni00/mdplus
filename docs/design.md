@@ -110,6 +110,15 @@ Plain GitHub Markdown stays valid. Additions:
   - fenced blocks: the same caption line after the block, drawn by a plugin or not (see Plugins).
 - **References:** `@thm:chain-rule` renders as "Theorem 2" with a link (cleveref style).
   `@key` and `[@key, p. 3]` without a known type prefix are citations (Pandoc syntax).
+  - A textual citation takes a locator in brackets: `@key [Thm. 6]` → "Author et al. (2025,
+    Thm. 6)", numbered "Author et al. [3, Thm. 6]". The bracket follows the key directly or
+    after one space, on the same line. It is not a locator when it is empty, holds `[`, `;` or
+    `@`, is a footnote (`[^1]`) or is a link (`[text](url)`, `[text][label]`, a `[label]` with a
+    definition, `[text]{...}`). This is narrower than Pandoc, which also takes a bracket after
+    any amount of space, drops an empty one, and merges a citation inside the bracket
+    (`@a [see @b]`) into the first. A cross-reference takes none.
+  - Both work inside a highlight or a suggestion, also as its first word: `{==@key==}`,
+    `{++@thm:a++}`.
 - **Comments:** CriticMarkup, so comments live in the source, where people and agents both
   read and write them.
   ```markdown
@@ -394,6 +403,13 @@ reads one note, and its output has none of this. Decided in December 2026:
 ## Math and macros
 
 - KaTeX, rendered at build time (no client-side math rendering).
+- An inline formula and the punctuation directly after it (`, . ; : ! ? …` and closing brackets)
+  share a `<span class="nb">` that does not wrap, so a line never starts with the comma. A
+  formula is an inline box, and a line may break after one whatever follows. The span adds no
+  text. A formula that can wrap (several KaTeX `.base` boxes) keeps its break points, because
+  only its last box is tied to the punctuation, by laying that box out inline (`base.css`).
+  Checked in Chromium. Resetting `white-space` on the formula alone does not work there, since
+  the break after an inline-block follows the style of the box's parent.
 - **Wide displays** scroll sideways and fade out at an edge where more is hidden. An equation
   number sits beside the formula rather than in it (not KaTeX's `\tag`), so it stays in view
   while the formula scrolls.
