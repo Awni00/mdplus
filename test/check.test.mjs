@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { render, renderFile } from "../dist/index.js";
+import { mathWidth, render, renderFile } from "../dist/index.js";
 
 const root = path.join(import.meta.dirname, "..");
 const cli = (...args) => spawnSync(process.execPath, [path.join(root, "dist/cli.js"), ...args], { cwd: root, encoding: "utf8" });
@@ -247,4 +247,69 @@ test("comments: threads in included files are listed once, at their own file and
   const lines = r.stdout.split("\n").filter((l) => l.includes(": \"here\""));
   assert.equal(lines.length, 1, r.stdout);
   assert.match(lines[0], /s\/sec\.md:1: "here"$/);
+});
+
+// Display math wider than the column. The page's column is 44rem less its padding: 672px, and
+// 576px beside an equation number; the formula's em is 18.36px.
+const wide = String.raw`\Pr\left[\, \left| \frac{1}{n}\sum_{i=1}^n X_i - \mu \right| \ge t \right] \le 2\exp\left( -\frac{2 n t^2}{(b-a)^2} \right) \text{ for every } t > 0 \text{ and all } n \in \mathbb{N} \text{ whenever the } X_i \text{ are independent}`;
+const fits = String.raw`\mathbb{E}_{x \sim \mathcal{D}}\left[ \left\| f_\theta(x) - y \right\|_2^2 \right] \le \frac{C \log(1/\delta)}{\sqrt{n}} + \inf_{f \in \mathcal{F}} \mathbb{E}\left[\|f(x)-y\|^2\right] + \varepsilon_{\mathrm{approx}} + \varepsilon_{\mathrm{opt}} + \lambda \|\theta\|_2^2`;
+const widths = (src, opts = {}) => render(src, "", { measure: true, ...opts }).diags.filter((d) => /display math/.test(d.message));
+
+test("math width: the estimate agrees with widths measured in a browser", () => {
+  // [formula, its width in Chrome in ems of the formula's font], from a page mdplus rendered
+  const measured = [
+    ["a+b=c", 3.95],
+    [String.raw`\begin{aligned} a &= b+c+d+e+f \\ x &= y\end{aligned}`, 9.24],
+    [String.raw`f(x) = \begin{cases} x^2 + 2x + 1 & \text{if } x \ge 0 \text{ and } x \text{ is rational} \\ -x & \text{otherwise} \end{cases}`, 20.69],
+    [String.raw`\underbrace{\alpha + \beta + \gamma + \delta}_{\text{the first four Greek letters}} \xrightarrow{\;n \to \infty\;} \overline{\Omega \cup \Gamma} \quad \widehat{f \ast g} = \hat f \cdot \hat g`, 20.07],
+    [String.raw`x_{i_{j_k}}^{a^{b^c}} + \sqrt[3]{1 + \sqrt{1 + \sqrt{1+x}}} + \dfrac{1}{1+\dfrac{1}{1+\dfrac{1}{x}}} \approx 1234567890.0123`, 25.86],
+    [String.raw`\begin{align*} \|x\|_p &= \Bigl( \sum_i |x_i|^p \Bigr)^{1/p}, & \|A\|_{\mathrm{op}} &= \sup_{\|x\|=1} \|Ax\| \\ \langle f, g\rangle &= \int f \bar g \, d\mu, & \operatorname{tr}(AB) &= \operatorname{tr}(BA) \end{align*}`, 19.61],
+    [String.raw`\iint_S \left( \ldots \right)\cdot d\mathbf{S}`, 5.60],
+    [fits, 34.73],
+    [wide, 47.16],
+  ];
+  for (const [tex, w] of measured) assert.ok(Math.abs(mathWidth(tex) - w) < 0.1, `${mathWidth(tex)} for ${w}: ${tex}`);
+  assert.equal(mathWidth(String.raw`\frac{a`), null);
+});
+
+test("math width: check warns at the display's line, with how far it overflows; displays that fit do not", () => {
+  const src = `# T\n\n$$\n${fits}\n$$\n\nText\n\n$$\n${wide}\n$$\n\nAnd $$${wide}$$ in a paragraph.\n`;
+  assert.deepEqual(widths(src), [9, 13].map((line) =>
+    ({ level: "warning", line, message: "display math is about 194px (29%) wider than the column: break it into lines, or set math.width" })));
+  assert.deepEqual(widths(src, { measure: false }), [], "only check measures");
+  // the widest line of a multi-line environment counts, not their sum
+  const lines = (a, b) => `$$\n\\begin{aligned}\nL &= ${a} \\\\\n&\\le ${b}\n\\end{aligned}\n$$\n`;
+  const long = String.raw`a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{11} + a_{12} + a_{13}`;   // 28em
+  const block = (a, b) => `\\begin{aligned}\nL &= ${a} \\\\\n&\\le ${b}\n\\end{aligned}`;
+  assert.ok(mathWidth(long) > 26 && 2 * mathWidth(long) > 37, "each line fits, their sum would not");
+  for (const tex of [block(long, long), block("x", long)]) assert.ok(Math.abs(mathWidth(tex) - mathWidth(long) - 2.1) < 0.6, `${mathWidth(tex)}`);
+  assert.deepEqual(widths(lines(long, long) + lines("x", long)), []);
+  assert.equal(widths(lines("y", wide))[0].line, 1);
+  // a formula that does not parse has its own error, and no width
+  assert.deepEqual(widths("$$\n\\frac{a\n$$\n"), []);
+  // a \newcommand in a display is not defined twice by the measuring
+  assert.deepEqual(render("$$\n\\newcommand{\\zz}{z} \\zz\n$$\n", "", { measure: true }).diags, []);
+});
+
+test("math width: a numbered display has less room; math.width sets the column and false switches the check off", () => {
+  const mid = fits;   // 637px: fits the column, not beside a number
+  assert.deepEqual(widths(`$$\n${mid}\n$$\n`), []);
+  const numbered = widths(`$$\n${mid}\n$$ {#eq:a}\n\nSee @eq:a.\n`);
+  assert.equal(numbered.length, 1);
+  assert.match(numbered[0].message, /^display math is about 61px \(11%\) wider than the column beside its number/);
+  assert.deepEqual(widths(`$$\n${mid}\n$$ {#eq:a}\n`, { set: ["math.width=50rem"] }), []);
+  assert.equal(widths(`$$\n${mid}\n$$\n`, { set: ["math.width=600px"] }).length, 1);
+  assert.deepEqual(widths(`$$\n${wide}\n$$\n`, { set: ["math.width=false"] }), []);
+  assert.deepEqual(widths(`---\nmath: { width: false }\n---\n\n$$\n${wide}\n$$\n`), []);
+});
+
+test("check: a wide display is a warning with its file and line, and the exit code stays 0", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mdplus-width-"));
+  fs.writeFileSync(path.join(dir, "mdplus.yaml"), "frontmatter: { allow: [status] }\n");
+  fs.writeFileSync(path.join(dir, "n.md"), `---\nstatus: draft\n---\n\n# T\n\n$$\n${wide}\n$$\n`);
+  const r = cli("check", path.join(dir, "n.md"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /n\.md:7: warning: display math is about 194px \(29%\) wider than the column/);
+  assert.match(r.stderr, /1 file checked: 0 errors, 1 warning\b/);
+  assert.doesNotMatch(cli("render", path.join(dir, "n.md"), "-o", "-").stderr, /display math/);
 });

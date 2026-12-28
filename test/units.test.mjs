@@ -169,6 +169,54 @@ test("config: nearest wins, scopes, front matter, --set, sources", () => {
   assert.equal(sub.settings.macros.define["\\x"], "X");
 });
 
+test("frontmatter.allow: declared keys get no warning and are not settings; a typo still warns; a note cannot declare its own", () => {
+  const root = tree({
+    "mdplus.yaml": "frontmatter: { allow: [status, related] }\nscopes:\n  - paths: ['plans/**']\n    frontmatter: { allow: owner }\n",
+    "a.md": "", "plans/p.md": "",
+  });
+  const at = (file, yaml) => resolveSettings(path.join(root, file), `---\n${yaml}\n---\n`);
+  const ok = at("a.md", "title: T\nstatus: draft\nrelated: [b.md]");
+  assert.deepEqual(ok.diags, []);
+  assert.equal(ok.settings.title, "T");
+  assert.ok(!("status" in ok.settings) && !ok.sources.has("status") && !ok.sources.has("related"));
+  assert.deepEqual(at("a.md", "status: draft\nbibliografy: refs.bib\nowner: me").diags.map((d) => d.message),
+    ['unknown setting "bibliografy" in front matter', 'unknown setting "owner" in front matter']);
+  // a scope's list replaces the config's, as lists do
+  assert.deepEqual(at("plans/p.md", "owner: me\nstatus: draft").diags.map((d) => d.message), ['unknown setting "status" in front matter']);
+  // without a config, as before
+  assert.deepEqual(resolveSettings("", "---\nstatus: draft\n---\n", { config: path.join(root, "none.yaml") }).diags.map((d) => d.message).filter((m) => /status/.test(m)),
+    ['unknown setting "status" in front matter']);
+  // in front matter the setting does nothing
+  const self = at("a.md", "frontmatter: { allow: [owner] }\nowner: me").diags.map((d) => d.message);
+  assert.match(self[0], /unknown setting "owner" in front matter/);
+  assert.match(self[1], /"frontmatter" has no effect in front matter/);
+  // a declared name that is a real setting stays a setting
+  const cfg = path.join(tree({ "c.yaml": "frontmatter: { allow: [toc] }\n" }), "c.yaml");
+  assert.equal(resolveSettings("", "---\ntoc: true\n---\n", { config: cfg }).settings.toc, true);
+  // in a section file too, where other keys are reported as ignored
+  fs.writeFileSync(path.join(root, "main.md"), "# M\n\n[S](s.md){.include}\n\n[U](u.md){.include}\n");
+  fs.writeFileSync(path.join(root, "s.md"), "---\nstatus: draft\n---\n\n# S\n");
+  fs.writeFileSync(path.join(root, "u.md"), "---\nstatus: draft\ntoc: true\n---\n\n# U\n");
+  assert.deepEqual(render(fs.readFileSync(path.join(root, "main.md"), "utf8"), path.join(root, "main.md")).diags.map((d) => d.message),
+    ["front matter of an included file is ignored: toc (shared settings belong in the note's front matter or the config)"]);
+  const set = (v) => resolveSettings("", "", { set: [v] });
+  assert.match(set("frontmatter=3").diags[0].message, /frontmatter must be a mapping/);
+  assert.match(set("frontmatter={ allow: [status, 3] }").diags[0].message, /frontmatter\.allow must be a list of front-matter keys, not 3/);
+  assert.deepEqual(set("frontmatter={ allow: [status, 3] }").settings.frontmatter.allow, ["status"]);
+  assert.match(set("frontmatter={ alow: [x] }").diags[0].message, /unknown setting "frontmatter.alow"/);
+});
+
+test("math.width: a length in rem or px, or false", () => {
+  const set = (v) => resolveSettings("", "", { set: [v] });
+  assert.equal(set("toc=true").settings.math.width, "44rem");
+  for (const v of ["math.width=50rem", "math.width=640px", "math.width=false"]) assert.deepEqual(set(v).diags, [], v);
+  for (const v of ["math.width=wide", "math.width=40", "math.width=40em", "math.width=0rem", "math.width=true"])
+    assert.match(set(v).diags[0].message, /math\.width must be a length in rem or px such as 44rem, or false/, v);
+  assert.equal(set("math.width=wide").settings.math.width, "44rem");
+  assert.match(set("math=3").diags[0].message, /math must be a mapping/);
+  assert.match(set("math={ widht: 40rem }").diags[0].message, /unknown setting "math.widht"/);
+});
+
 test("config: both forms in one folder is an error; discovery stops at the git root", () => {
   const root = tree({ "mdplus.yaml": "toc: true\n", ".mdplus/config.yaml": "toc: false\n", "repo/.git/HEAD": "", "repo/n.md": "" });
   assert.match(resolveSettings(path.join(root, "n.md"), "").diags[0].message, /both/);

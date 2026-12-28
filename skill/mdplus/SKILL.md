@@ -28,6 +28,7 @@ description: Write Markdown notes, plans and reports with math (project LaTeX ma
 
 ```bash
 mdplus check note.md               # KaTeX errors, unknown macros, missing images, undefined refs/citations; exit 1 on errors
+                                   # warns on a $$ display wider than the column (line, px over): break it with aligned
 mdplus render note.md -o out.html  # one self-contained page (default: note.html next to the note)
 mdplus serve note.md               # live preview, updates in place on save; prints the URL; the user can comment on the page
 mdplus serve notes/                # the folder's landing page: its index.md or README.md, then a list of all its notes
@@ -52,6 +53,8 @@ tooltips: { figures: false }     # hover tips; on: citations, theorems, equation
 callouts: { decision: { color: '#2b7a4b', icon: check } }
 comments: show                    # hide: a clean page, highlighted text kept (one-off: --set comments=hide)
 proofs: { fold: none }            # open | closed: unmarked proofs fold; ::: proof+ / proof- set it per proof
+frontmatter: { allow: [status, related] }  # the project's own front-matter keys: no "unknown setting" warning; config only
+math: { width: 44rem }            # column that check measures $$ displays against (the theme's --width); false: no check
 landing: { intro: [index.md, README.md], include: ['.tasks/**/plan.md'], exclude: [notes/old] }  # a folder's page in serve and VS Code; config only, not front matter
 scopes: [{ paths: ['.tasks/**'], toc: false }]
 ```

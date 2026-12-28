@@ -81,7 +81,7 @@ async function main(argv: string[]): Promise<number> {
     for (const file of notesIn(files)) {
       const src = fs.readFileSync(file, "utf8");
       await prepare(src, file);
-      const r = render(src, file, { ...opts, images: "check", fragment: false });
+      const r = render(src, file, { ...opts, images: "check", fragment: false, measure: true });
       errors += report(file, r.diags);
       warnings += r.diags.filter((d) => d.level === "warning").length;
       n++;

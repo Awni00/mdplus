@@ -23,6 +23,18 @@ const DEF = /^ {0,3}\[(\^?[^\]\n]+)\]:/;
 const TITLE_KEYS = ["title", "subtitle", "description", "author", "date"];
 const MAX_DEPTH = 16;
 
+const IGNORED = "front matter of an included file is ignored: ", IGNORED_END = " (shared settings belong in the note's front matter or the config)";
+/** The warnings of a splice without the keys a project declares as its own (frontmatter.allow):
+ *  those are metadata, in a section file as in a note. The settings are known only after the splice. */
+export function withoutAllowed(diags: Diag[], allow: string[]): Diag[] {
+  if (!allow.length) return diags;
+  return diags.flatMap((d) => {
+    if (!d.message.startsWith(IGNORED) || !d.message.endsWith(IGNORED_END)) return [d];
+    const keys = d.message.slice(IGNORED.length, -IGNORED_END.length).split(", ").filter((k) => !allow.includes(k));
+    return keys.length ? [{ ...d, message: `${IGNORED}${keys.join(", ")}${IGNORED_END}` }] : [];
+  });
+}
+
 export interface Spliced {
   src: string;              // the note with its includes spliced in
   files: string[];          // the note, then each file it includes or looks for (absolute paths)
@@ -67,7 +79,7 @@ export function splice(src: string, file: string, read: (abs: string) => string 
         from = fm.lines;
         let keys: string[] = [];
         try { keys = Object.keys(YAML.parse(fm.yaml) ?? {}).filter((k) => !TITLE_KEYS.includes(k)); } catch { /* ignored anyway */ }
-        if (keys.length) diags.push({ level: "warning", file: files[f], line: 1, message: `front matter of an included file is ignored: ${keys.join(", ")} (shared settings belong in the note's front matter or the config)` });
+        if (keys.length) diags.push({ level: "warning", file: files[f], line: 1, message: `${IGNORED}${keys.join(", ")}${IGNORED_END}` });
       }
     }
     let fence: { mark: string; at: number } | null = null, comment = -1;

@@ -20,8 +20,10 @@ export const DEFAULTS: Settings = {
   proofs: { fold: "none" },
   plugins: {},
   landing: { intro: ["index.md", "README.md"], include: [], exclude: [] },
+  frontmatter: { allow: [] },
+  math: { width: "44rem" },
 };
-const KEYS = ["title", "subtitle", "description", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips", "comments", "proofs", "plugins", "landing"];
+const KEYS = ["title", "subtitle", "description", "author", "date", "macros", "bibliography", "citations", "theme", "callouts", "numbering", "toc", "tooltips", "comments", "proofs", "plugins", "landing", "frontmatter", "math"];
 
 type Obj = Record<string, any>;
 const isObj = (v: any): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -83,6 +85,7 @@ function normalise(layer: Obj, base: string): Obj {
     for (const k of ["include", "exclude"]) if (out.landing[k]) out.landing[k] = out.landing[k].map((p: any) => (typeof p === "string" ? abs(p).split(path.sep).join("/") : p));
   }
   if (out.date instanceof Date) out.date = out.date.toISOString().slice(0, 10);
+  if (isObj(out.frontmatter) && out.frontmatter.allow !== undefined) out.frontmatter = { ...out.frontmatter, allow: list(out.frontmatter.allow) ?? [] };
   return out;
 }
 
@@ -132,6 +135,13 @@ export function parseSet(items: string[]): Obj {
   return out;
 }
 
+/** A length in rem or px, in px (1rem is the browser's 16px); null when it is not one. */
+export function lengthPx(v: unknown): number | null {
+  const m = typeof v === "string" ? /^(\d*\.?\d+)(rem|px)$/.exec(v.trim()) : null;
+  const n = m ? parseFloat(m[1]) * (m[2] === "rem" ? 16 : 1) : 0;
+  return n > 0 ? n : null;
+}
+
 export interface Resolved { settings: Settings; sources: Map<string, string>; config: string | null; diags: Diag[]; deps: string[] }
 
 export function resolveSettings(file: string, src: string, opts: { config?: string; set?: string[] } = {}): Resolved {
@@ -170,10 +180,18 @@ export function resolveSettings(file: string, src: string, opts: { config?: stri
     try {
       const data = YAML.parse(fm) ?? {};
       if (!isObj(data)) throw new Error("expected a mapping");
+      // Keys the config declares (frontmatter.allow) are a project's own metadata: no warning, and
+      // they are not settings. A note cannot declare its own, or a typo could allow itself.
+      const allow: any = settings.frontmatter?.allow;
+      for (const k of Array.isArray(allow) ? allow : []) if (!KEYS.includes(k)) delete data[k];
       check(data, "front matter");
       if (data.landing !== undefined) {
         diags.push({ level: "warning", message: `"landing" has no effect in front matter: it is for a folder's page and belongs in the config` });
         delete data.landing;
+      }
+      if (data.frontmatter !== undefined) {
+        diags.push({ level: "warning", message: `"frontmatter" has no effect in front matter: the keys a project allows belong in the config` });
+        delete data.frontmatter;
       }
       merge(settings, normalise(data, noteDir), "front matter", sources);
     } catch (e: any) { diags.push({ level: "error", message: `front matter: ${e.message}`, line: 1 }); }
@@ -208,6 +226,27 @@ export function resolveSettings(file: string, src: string, opts: { config?: stri
     if (!bad.length) continue;
     diags.push({ level: "error", message: `landing.${k} must be a list of ${k === "intro" ? "file names, without folders" : "patterns"}, not ${JSON.stringify(bad[0])}` });
     s.landing[k] = v.filter((x: any) => !bad.includes(x));
+  }
+  if (!isObj(s.frontmatter)) {
+    diags.push({ level: "error", message: `frontmatter must be a mapping such as { allow: [status] }, not ${JSON.stringify(s.frontmatter)}` });
+    s.frontmatter = structuredClone(DEFAULTS.frontmatter);
+  } else {
+    for (const k of Object.keys(s.frontmatter)) if (!(k in DEFAULTS.frontmatter)) diags.push({ level: "warning", message: `unknown setting "frontmatter.${k}" (known: ${Object.keys(DEFAULTS.frontmatter).join(", ")})` });
+    const bad = Array.isArray(s.frontmatter.allow) ? s.frontmatter.allow.find((x: any) => typeof x !== "string") : s.frontmatter.allow;
+    if (bad !== undefined) {
+      diags.push({ level: "error", message: `frontmatter.allow must be a list of front-matter keys, not ${JSON.stringify(bad)}` });
+      s.frontmatter.allow = Array.isArray(s.frontmatter.allow) ? s.frontmatter.allow.filter((x: any) => typeof x === "string") : [];
+    }
+  }
+  if (!isObj(s.math)) {
+    diags.push({ level: "error", message: `math must be a mapping such as { width: 44rem }, not ${JSON.stringify(s.math)}` });
+    s.math = structuredClone(DEFAULTS.math);
+  } else {
+    for (const k of Object.keys(s.math)) if (!(k in DEFAULTS.math)) diags.push({ level: "warning", message: `unknown setting "math.${k}" (known: ${Object.keys(DEFAULTS.math).join(", ")})` });
+    if (s.math.width !== false && lengthPx(s.math.width) === null) {
+      diags.push({ level: "error", message: `math.width must be a length in rem or px such as 44rem, or false, not ${JSON.stringify(s.math.width)}` });
+      s.math.width = DEFAULTS.math.width;
+    }
   }
   const deps = [...s.macros.sty, ...s.bibliography, ...s.theme.css];
   if (config) deps.push(config);

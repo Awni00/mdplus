@@ -6,6 +6,7 @@
 import katex from "katex";
 import type MarkdownIt from "markdown-it";
 import { blockSuffix } from "./comments.js";
+import { checkWidth } from "./mathwidth.js";
 import { type Ctx, diag, esc } from "./types.js";
 
 // KaTeX can emit a self-closing <mspace/> inside <mo> (e.g. \kern in \mathop); there the HTML
@@ -108,8 +109,10 @@ export function mathPlugin(md: MarkdownIt) {
   md.inline.ruler.before("escape", "mdplus_math_inline", mathInline);
   const ctxOf = (env: any): Ctx | undefined => env?.mdplus;
   md.renderer.rules.mdplus_math_inline = (tokens, idx, _o, env) => renderMath(ctxOf(env), tokens[idx].content, false, tokens[idx].meta?.line);
-  md.renderer.rules.mdplus_math_display = (tokens, idx, _o, env) =>
-    `<span class="math-display">${renderMath(ctxOf(env), tokens[idx].content, true, tokens[idx].meta?.line)}</span>`;
+  md.renderer.rules.mdplus_math_display = (tokens, idx, _o, env) => {
+    checkWidth(ctxOf(env), tokens[idx].content, tokens[idx].meta?.line, false);
+    return `<span class="math-display">${renderMath(ctxOf(env), tokens[idx].content, true, tokens[idx].meta?.line)}</span>`;
+  };
   md.renderer.rules.mdplus_math_block = (tokens, idx, _o, env) => {
     const t = tokens[idx];
     // id, then the source lines (serve, VS Code panel); cm-on: the display has comment threads.
@@ -118,7 +121,9 @@ export function mathPlugin(md: MarkdownIt) {
     const num: string | undefined = t.meta?.num, line = t.map ? t.map[0] + 1 : undefined;
     // A number goes beside the formula rather than in it (\tag), so it stays in view when a wide
     // formula scrolls. A display with its own \tag keeps KaTeX's (which reports the clash).
-    if (!num || /\\tag\b/.test(t.content)) return `<div class="math-display${on}"${attrs}>${renderMath(ctxOf(env), t.content, true, line, num)}</div>\n`;
+    const beside = !!num && !/\\tag\b/.test(t.content);
+    checkWidth(ctxOf(env), t.content, line, beside);   // before the render: a \newcommand in it is then still new
+    if (!beside) return `<div class="math-display${on}"${attrs}>${renderMath(ctxOf(env), t.content, true, line, num)}</div>\n`;
     return `<div class="math-display numbered${on}"${attrs}><div class="math-body">${renderMath(ctxOf(env), t.content, true, line)}</div><span class="eqno">(${esc(num)})</span></div>\n`;
   };
 }

@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadBib } from "./bib.js";
-import { type Spliced, splice } from "./include.js";
+import { type Spliced, splice, withoutAllowed } from "./include.js";
 import { resolveSettings } from "./config.js";
 import { loadMacros } from "./macros.js";
 import { markdown } from "./markdown.js";
@@ -21,6 +21,7 @@ export interface RenderOptions {
   reload?: string;   // serve: script injected for live reload
   nonce?: string;    // VS Code panel: put on the page's script tags
   sourceMap?: boolean;
+  measure?: boolean; // check: warn about display math wider than the column
   nav?: Nav;         // serve, VS Code panel: the way to other notes, and a folder's list (notes.ts)
   read?: (abs: string) => string;   // reads an included file (VS Code: unsaved editor text)
 }
@@ -53,7 +54,7 @@ export function makeContext(file: string, src: string, opts: RenderOptions = {})
   if (settings.bibliography.length) { const b = loadBib(settings.bibliography); bib = b.entries; diags.push(...b.diags); }
   const ctx: Ctx = {
     file, dir: file ? path.dirname(path.resolve(file)) : process.cwd(), settings, macros: m.macros, bib, diags,
-    deps: new Set(res.deps), images: opts.images ?? "inline", fragment: !!opts.fragment, sourceMap: opts.sourceMap,
+    deps: new Set(res.deps), images: opts.images ?? "inline", fragment: !!opts.fragment, sourceMap: opts.sourceMap, measure: opts.measure,
     labels: new Map(), cited: [], toc: [], titleTokens: null, threads: [], serveFile: opts.serveFile,
     mathKey: /\\(g?def|(re)?newcommand|DeclareMathOperator)\b/.test(src) ? undefined : m.key,
   };
@@ -74,7 +75,7 @@ export function render(src: string, file: string, opts: RenderOptions = {}): Ren
   const many = spliced.files.length > 1;
   if (many) {
     for (const f of spliced.files) ctx.deps.add(f);
-    ctx.diags.push(...spliced.diags);
+    ctx.diags.push(...withoutAllowed(spliced.diags, ctx.settings.frontmatter.allow));
     ctx.dirAt = (line) => { const o = spliced.origin(line); return o ? path.dirname(o.file) : ctx.dir; };
   }
   for (const p of pluginProblems()) ctx.diags.push({ level: "warning", message: p });
