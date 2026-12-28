@@ -325,6 +325,8 @@ function glueTombstone(state: any, tokens: any[], i: number) {
   const kids = tokens[j - 2].children ?? [], last = kids[kids.length - 1];
   let glued: any[];
   if (last?.type === "mdplus_math_inline") glued = [kids.pop()!];
+  // A formula with its punctuation (see math.ts): the whole span.
+  else if (last?.type === "mdplus_nb_close") glued = kids.splice(kids.findLastIndex((k: any) => k.type === "mdplus_nb_open"));
   else if (last?.type === "text" && /\S$/.test(last.content)) {
     const k = last.content.search(/\S+$/), word = new state.Token("text", "", 0);
     word.content = last.content.slice(k); last.content = last.content.slice(0, k);

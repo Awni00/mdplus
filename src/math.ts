@@ -103,7 +103,33 @@ function mathInline(state: any, silent: boolean): boolean {
   return true;
 }
 
+// An inline formula and the punctuation directly after it (, . ; : ! ? … and closing brackets) go in one
+// <span class="nb">, which CSS keeps on one line: the formula is an inline box, so a line could
+// otherwise break after it and start with the comma. The span adds no text, so copies are unchanged.
+function keepPunctuation(state: any) {
+  for (const block of state.tokens) {
+    const kids: any[] | null = block.type === "inline" ? block.children : null;
+    if (!kids?.some((k) => k.type === "mdplus_math_inline")) continue;
+    const out: any[] = [];
+    for (let i = 0; i < kids.length; i++) {
+      const k = kids[i], next = kids[i + 1];
+      const m = k.type === "mdplus_math_inline" && next?.type === "text" ? /^[,.;:!?…)\]]+/.exec(next.content) : null;
+      if (!m) { out.push(k); continue; }
+      const punct = new state.Token("text", "", 0);
+      punct.content = m[0];
+      next.content = next.content.slice(m[0].length);
+      out.push(new state.Token("mdplus_nb_open", "span", 1), k, punct, new state.Token("mdplus_nb_close", "span", -1));
+      if (!next.content) i++;
+    }
+    block.children = out;
+  }
+}
+
 export function mathPlugin(md: MarkdownIt) {
+  // After the text is final (linkify, quotes), before the rules that read a paragraph's last tokens.
+  md.core.ruler.push("mdplus_math_punct", keepPunctuation);
+  md.renderer.rules.mdplus_nb_open = () => `<span class="nb">`;
+  md.renderer.rules.mdplus_nb_close = () => "</span>";
   md.block.ruler.before("fence", "mdplus_math_block", mathBlock, { alt: ["paragraph", "reference", "blockquote", "list"] });
   md.inline.ruler.before("escape", "mdplus_math_inline", mathInline);
   const ctxOf = (env: any): Ctx | undefined => env?.mdplus;

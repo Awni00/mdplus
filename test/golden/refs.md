@@ -29,3 +29,5 @@ Single @thm:a, forward @sec:later, pair [@thm:a; @thm:b], range [@thm:a; @thm:b;
 ## Later {#sec:later}
 
 Unnumbered sections are referred to by title when numbering is off.
+
+In marks: {==@thm:a==}{>>@awni: Or the lemma?<<} and {++@thm:a++}.

@@ -210,6 +210,67 @@ test("tooltips: the VS Code extension contributes the tip script and stylesheet"
   for (const f of ["tips.js", "tips.css"]) assert.ok(fs.existsSync(path.join(import.meta.dirname, "../vscode/dist", f)));
 });
 
+const citeNote = (files = {}) => path.join(tree({
+  "mdplus.yaml": "bibliography: refs.bib\n",
+  "refs.bib": "@article{yang, author = {Yang, A. and Liu, B. and Chen, C.}, title = {T}, journal = {J}, year = {2026}}\n", ...files,
+}), "n.md");
+const textOf = (html) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+const firstP = (src, file) => { const r = render(src, file); return (r.html.match(/<main>\s*<p[^>]*>(.*?)<\/p>/s) ?? [])[1]; };
+
+test("citations: a textual citation takes a locator in brackets, @key [Thm. 6]", () => {
+  const file = citeNote(), p = (src) => textOf(firstP(src, file));
+  assert.equal(p("By @yang [Thm. 6] it holds.\n"), "By Yang et al. (2026, Thm. 6) it holds.");
+  assert.match(firstP("By @yang [Thm. 6].\n", file), /<a class="cite" href="#ref-yang" data-tip>Yang et al\. \(2026, <span class="cite-loc">Thm\. 6<\/span>\)<\/a>\./);   // the locator may wrap, the rest of the link not
+  assert.equal(p("By @yang[Thm. 6] and @yang [§ 2, eq. *x*]: yes.\n"), "By Yang et al. (2026, Thm. 6) and Yang et al. (2026, § 2, eq. x): yes.");
+  assert.equal(p("[@yang, Thm. 6] and [see @yang, p. 3].\n"), "(Yang et al., 2026, Thm. 6) and (see Yang et al., 2026, p. 3).");
+  assert.equal(p("---\ncitations: numbered\n---\nBy @yang [Thm. 6] and [@yang, Thm. 6].\n"), "By Yang et al. [1, Thm. 6] and [1, Thm. 6].");
+  // Not a locator: a link, a footnote, more than one space, another line, an empty bracket, one with ; or @.
+  const plain = "Yang et al. (2026)";
+  assert.match(firstP("@yang [a link](https://example.org) stays.\n", file), /\(2026\)<\/a> <a href="https:\/\/example\.org">a link<\/a> stays/);
+  assert.match(firstP("@yang [lab] stays.\n\n[lab]: https://example.org\n", file), /\(2026\)<\/a> <a href="https:\/\/example\.org">lab<\/a> stays/);
+  assert.equal(p("@yang [a][b] c.\n"), `${plain} [a][b] c.`);
+  assert.equal(p("@yang  [two spaces] and @yang\n[next line].\n"), `${plain} [two spaces] and ${plain} [next line].`);
+  assert.equal(p("@yang [] and @yang [a; b] and @yang [see @yang].\n"), `${plain} [] and ${plain} [a; b] and ${plain} (see Yang et al., 2026).`);   // the last bracket is a citation of its own
+  assert.match(p("@yang [^1] a.\n\n[^1]: Note.\n"), /^Yang et al\. \(2026\) \[?1\]? a\./);
+  // A cross-reference takes none.
+  assert.equal(p("@thm:x [Thm. 6].\n\n::: theorem {#thm:x}\nT.\n:::\n"), "Theorem 1 [Thm. 6].");
+  assert.deepEqual(render("By @yang [Thm. 6].\n", file).diags, []);
+});
+
+test("citations and references inside a highlight or a suggestion render as outside it", () => {
+  const file = citeNote(), thm = "\n\n::: theorem {#thm:x}\nT.\n:::\n";
+  const cite = (loc = "") => `<a class="cite" href="#ref-yang" data-tip>Yang et al. (2026${loc && `, <span class="cite-loc">${loc}</span>`})</a>`, ref = '<a class="ref" href="#thm:x" data-tip>Theorem 1</a>';
+  const p = (src) => firstP(src + thm, file);
+  assert.match(p("{==@yang==}{>>@awni: Which one?<<} b."), new RegExp(`^<mark class="cm" data-a="\\d" data-t="0">${cite().replace(/[.()]/g, "\\$&")}</mark><span class="cm-thread"`));
+  assert.equal(p("{==@yang==} b."), `<mark class="cm">${cite()}</mark> b.`);
+  assert.equal(p("{==@thm:x==} and {==[@thm:x]==} b."), `<mark class="cm">${ref}</mark> and <mark class="cm">${ref}</mark> b.`);
+  assert.equal(p("{==@yang [Thm. 6]==} [not this] b."), `<mark class="cm">${cite("Thm. 6")}</mark> [not this] b.`);
+  assert.equal(p("{==by @yang==} [Thm. 6] b."), `<mark class="cm">by ${cite()}</mark> [Thm. 6] b.`);
+  assert.match(p("{++@yang++} b."), new RegExp(`<ins class="sg-new">${cite().replace(/[.()]/g, "\\$&")}</ins>`));
+  assert.match(p("{--@thm:x--} b."), new RegExp(`<del class="sg-old">${ref}</del>`));
+  const sub = p("{~~@yang~>@thm:x~~} b.");
+  assert.ok(sub.includes(`<del class="sg-old">${cite()}</del><ins class="sg-new">${ref}</ins>`), sub);
+  // A comment's own text, after its author.
+  assert.ok(p("A point.{>>@awni: @yang [p. 2] says so.<<}").includes(`</b>${cite("p. 2")} says so.`));
+  // comments: hide keeps the text, rendered.
+  assert.equal(firstP(`---\ncomments: hide\n---\n{==@yang==} and {~~@thm:x~>new~~} b.${thm}`, file), `${cite()} and ${ref} b.`);
+  assert.deepEqual(render("{==@yang==} {++@thm:x++}" + thm, file).diags, []);
+  // Still text: an email, and @ inside a word.
+  assert.equal(textOf(p("a@yang and {==a@yang==}.")), "a@yang and a@yang.");
+});
+
+test("math: a formula and the punctuation after it share a no-break span", () => {
+  const K = '<span class="katex">.*?</span></span></span></span>', p = (src) => firstP(src, "");
+  const shape = (src) => p(src).replace(/<span class="katex">.*?<annotation[^>]*>(.*?)<\/annotation>.*?<\/span><\/span><\/span><\/span>/gs, "⟨$1⟩");
+  assert.equal(shape("Sets $S$, and $T$. Then ($U$); so [$V$]: $W$ holds.\n"),
+    'Sets <span class="nb">⟨S⟩,</span> and <span class="nb">⟨T⟩.</span> Then (<span class="nb">⟨U⟩);</span> so [<span class="nb">⟨V⟩]:</span> ⟨W⟩ holds.');
+  // Only punctuation directly after the formula; the text is the same with and without the span.
+  assert.equal(shape("$a$ , $b$-ary, $c$'s, *$d$*, $e$\n"), "⟨a⟩ , ⟨b⟩-ary, ⟨c⟩’s, <em>⟨d⟩</em>, ⟨e⟩");
+  assert.equal(shape("$a$... and $$b$$, c\n").replace(/<span class="math-display">.*<\/span>, c/s, "D, c"), '<span class="nb">⟨a⟩…</span> and D, c');
+  assert.match(p("$S$, ok\n"), new RegExp(`^<span class="nb">${K},</span> ok$`, "s"));
+  assert.match(fs.readFileSync(path.join(import.meta.dirname, "../assets/base.css"), "utf8"), /\n\.nb \{ white-space: nowrap; \}\n\.nb > \.katex:has\(\.base \+ \.base\) \{ white-space: normal; \}\n/);
+});
+
 test("render: forward references and macro defs in front matter", () => {
   const r = render("---\nmacros: { define: { '\\R': '\\mathbb R' } }\n---\nSee @thm:x. $\\R$\n\n::: theorem {#thm:x}\nT.\n:::\n", "");
   assert.deepEqual(r.diags, []);
@@ -248,6 +309,7 @@ test("math: a numbered display puts its number beside the formula, not in it", (
 test("proofs: the last word or formula is glued to the tombstone; other endings are left alone", () => {
   assert.match(render("::: proof\nIt follows at once.\n:::\n").html, /It follows at <span class="qed-end">once\.<\/span><\/p>/);
   assert.match(render("::: proof\nHence $x = 1$\n:::\n").html, /Hence <span class="qed-end"><span class="katex">/);
+  assert.match(render("::: proof\nHence $x = 1$.\n:::\n").html, /Hence <span class="qed-end"><span class="nb"><span class="katex">.*\.<\/span><\/span><\/p>/);
   assert.doesNotMatch(render("::: proof\nEnds in a list:\n\n- one\n:::\n").html, /class="qed-end"/);
   assert.doesNotMatch(render("::: theorem\nNot a proof.\n:::\n").html, /class="qed-end"/);
 });
