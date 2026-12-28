@@ -22,6 +22,8 @@ export interface Settings {
   proofs: { fold: "none" | "open" | "closed" };
   plugins: Record<string, boolean>;   // installed plugins are on; false switches one off
   landing: { intro: string[]; include: string[]; exclude: string[] };   // a folder's page: its introduction, and the notes in its list
+  frontmatter: { allow: string[] };   // a project's own front-matter keys: no "unknown setting" warning (config only)
+  math: { width: string | false };    // the column's width (the page's --width), for check's warning on wide displays
 }
 
 export type TipKind = "citations" | "theorems" | "equations" | "figures" | "tables" | "sections";
@@ -65,6 +67,7 @@ export interface Ctx {
   serveFile?: (abs: string) => string;
   referencesHtml?: () => string;
   refsPlaced?: boolean;
+  measure?: boolean;                  // check: warn about displays wider than the column (mathwidth.ts)
   mathKey?: string;                   // math cache key (unset when the note defines macros)
   pending?: boolean;                  // a block's plugin was not loaded yet (render() said so)
   clients?: Set<any>;                 // browser plugins whose blocks are on the page (plugins.ts)

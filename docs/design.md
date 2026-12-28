@@ -413,6 +413,21 @@ reads one note, and its output has none of this. Decided in December 2026:
 - **Wide displays** scroll sideways and fade out at an edge where more is hidden. An equation
   number sits beside the formula rather than in it (not KaTeX's `\tag`), so it stays in view
   while the formula scrolls.
+- **A display wider than the column** gets a warning from `mdplus check`, with its line and how
+  far it overflows: `note.md:41: warning: display math is about 194px (29%) wider than the column`.
+  - The width is estimated without a browser, from the boxes KaTeX lays the formula out in and
+    its font metrics. A multi-line environment (`aligned`, `cases`) counts by its widest line.
+    Against Chrome the estimate was within 0.1em on 33 test formulas from 4 to 47em wide.
+  - The column is `math.width` (default `44rem`, the page's `--width`) less the page's padding,
+    672px by default, and 96px less beside an equation number. A theme that changes `--width`
+    sets `math.width` to match; `math: { width: false }` switches the check off, in a config, a
+    scope or one note's front matter.
+  - A display within 2% of the column gets no warning.
+  - Limits: the narrower column inside a callout, theorem, list or quotation is not accounted
+    for, nor a theme's change of font size; with a ToC on a wide screen the column is 32px wider
+    than what is checked.
+  - Only `check` measures (a second KaTeX pass per display); `render`, `serve` and the VS Code
+    preview do not.
 - **Macros** are read from the project's LaTeX `.sty` files, so notes and papers share one
   set of definitions:
   - `\newcommand`, `\renewcommand`, `\def`, `\DeclareMathOperator`, `\DeclarePairedDelimiter`,
@@ -427,7 +442,7 @@ reads one note, and its output has none of this. Decided in December 2026:
 |---|---|
 | `mdplus render <note.md> [-o out.html]` | Writes one self-contained HTML file. |
 | `mdplus serve <note.md or folder>` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. Comments can be added, answered and resolved on the page (see Comments from the page). A folder opens at its landing page, and a note leads to the others of its project (see Moving between notes). |
-| `mdplus check <files...>` | Reports KaTeX errors, unknown macros, broken images, undefined references and citations; nonzero exit on errors. Writes nothing. A note is checked with its included files (`check note.md` checks them all, each problem at its own file and line); a file that another file of the same run includes is checked only as part of it, so `check folder/` does not check sections alone. |
+| `mdplus check <files...>` | Reports KaTeX errors, unknown macros, broken images, undefined references and citations, and warns on display math wider than the column; nonzero exit on errors. Writes nothing. A note is checked with its included files (`check note.md` checks them all, each problem at its own file and line); a file that another file of the same run includes is checked only as part of it, so `check folder/` does not check sections alone. |
 | `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment, at the file the thread is in. For agents and for a quick review; includes comments the settings hide. Writes nothing. Included files are listed as for `check`. |
 | `mdplus vscode [--editor <command>]` | Installs or updates the VS Code extension from the `.vsix` shipped in the package, by running the editor's own command (`code --install-extension`). The CLI never prompts for this. |
 | `mdplus config <note.md>` | Prints the settings that apply to a note and which file or scope each came from. |
@@ -449,6 +464,15 @@ reads one note, and its output has none of this. Decided in December 2026:
   front matter, command-line flags.
 - **Merging:** settings with named entries (`macros.define`, `callouts`, `theme`, `plugins`) merge
   key by key; lists (`macros.sty`, `landing.intro`) replace.
+- **A project's own front-matter keys:** a key mdplus does not know gets the warning
+  `unknown setting "…" in front matter`, which catches a misspelt setting. A project whose notes
+  carry metadata of their own (`status`, `related`) declares those keys with
+  `frontmatter: { allow: [status, related] }`. Declared keys get no warning and are not settings
+  (`mdplus config` does not list them); every other unknown key still warns. The list belongs in
+  the config or a scope, where a scope's list replaces the config's. In front matter it gets a
+  warning and does nothing, so a note cannot allow its own typos. `--set frontmatter.allow=…` has no effect either,
+  since flags are applied after the front matter is read. A declared key is also accepted in the
+  front matter of an included file.
 - **Not included:** `extends:` between configs (scopes cover the need).
 
 Example:
@@ -468,6 +492,8 @@ numbering: { sections: true, theorems: shared }
 toc: true
 proofs: { fold: closed }          # unmarked proofs fold, closed; none (default) | open | closed
 plugins: { mermaid: false }       # installed plugins are on; this one is off here
+frontmatter: { allow: [status, related] }  # the project's own front-matter keys: no warning
+math: { width: 44rem }            # the column `check` measures displays against; false: no check
 landing:                          # a folder's page in serve and the VS Code panel
   intro: [index.md, README.md]    # the file above the list; the first one found (this is the default)
   include: ['.tasks/**/plan.md']  # notes in a dot folder to list as well

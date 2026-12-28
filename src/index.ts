@@ -14,5 +14,6 @@ export { rootOf } from "./page.js";
 export { crumbs, landing, noteIndex, projectOf } from "./notes.js";
 export type { Note, NoteIndex } from "./notes.js";
 export { clearMathCache } from "./math.js";
+export { mathWidth } from "./mathwidth.js";
 export { applyEdit, changeOf } from "./annotate.js";
 export type { Edit, Piece } from "./annotate.js";
