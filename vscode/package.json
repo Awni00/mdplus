@@ -43,6 +43,12 @@
         "category": "mdplus"
       },
       {
+        "command": "mdplus.openPreviewHere",
+        "title": "Open preview",
+        "category": "mdplus",
+        "icon": "$(book)"
+      },
+      {
         "command": "mdplus.openPreview",
         "title": "Open preview to the side",
         "category": "mdplus",
@@ -155,6 +161,7 @@
       "editor/title": [
         {
           "command": "mdplus.openPreview",
+          "alt": "mdplus.openPreviewHere",
           "when": "editorLangId == markdown && !notebookEditorFocused",
           "group": "navigation"
         },
@@ -178,6 +185,10 @@
         },
         {
           "command": "mdplus.addComment",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "mdplus.openPreviewHere",
           "when": "editorLangId == markdown"
         },
         {

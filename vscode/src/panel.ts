@@ -1,6 +1,6 @@
-// "mdplus: Open preview to the side": a panel with the page `mdplus render` writes for the document
-// as it stands in the editor (unsaved changes included). The page is updated in place while you
-// type, comments made on it become edits of the document, and editor and page scroll together.
+// "mdplus: Open preview" and "Open preview to the side": a panel with the page `mdplus render`
+// writes for the document as it stands in the editor (unsaved changes included). The page is
+// updated in place while you type, comments made on it become edits of the document, and editor and page scroll together.
 // The page's side of this is assets/panel.js. A note's included files are followed the same way:
 // typing in one updates the page, comments on their text are edits of them, and they scroll too.
 // The same page is also a custom editor ("mdplus Preview" under Reopen Editor With...), which can
@@ -91,12 +91,17 @@ const vscodeTheme = (): Theme => [vscode.ColorThemeKind.Dark, vscode.ColorThemeK
 let plugins: Promise<boolean> | undefined;
 export const pluginsReady = () => (plugins ??= loadPlugins().then(() => scan().all.length > 0));
 
-export function openPreview(author: () => string) {
-  const doc = vscode.window.activeTextEditor?.document;
+/** "mdplus: Open preview" (`here`: over the text editor, with the focus) and "Open preview to the
+ *  side". A note has one panel, which comes to where the command puts it. */
+export function openPreview(author: () => string, here = false) {
+  const editor = vscode.window.activeTextEditor, doc = editor?.document;
   if (!doc || doc.languageId !== "markdown") return;
-  const open = panels.get(doc.uri.toString());
-  if (open) return open.panel.reveal(undefined, true);
-  newPanel(author, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }).show((h) => note(h, doc.uri, doc));
+  const open = panels.get(doc.uri.toString()), column = editor.viewColumn ?? vscode.ViewColumn.Active;
+  // Over the editor, the page cannot ask it where it stands, so it is told.
+  const line = here ? editor.visibleRanges[0]?.start.line : undefined;
+  if (!open) return newPanel(author, { viewColumn: here ? column : vscode.ViewColumn.Beside, preserveFocus: !here }).show((h) => note(h, doc.uri, doc, undefined, line));
+  open.panel.reveal(here ? column : open.panel.viewColumn === column ? vscode.ViewColumn.Beside : undefined, !here);
+  if (line !== undefined) open.shown()?.scrollTo?.(line);
 }
 function newPanel(author: () => string, where: { viewColumn: vscode.ViewColumn; preserveFocus?: boolean }) {
   return host(vscode.window.createWebviewPanel("mdplus.preview", "mdplus", where, { enableScripts: true, retainContextWhenHidden: true, enableFindWidget: true }), author, vscode.ViewColumn.One);
@@ -132,7 +137,7 @@ export const previewEditor = (author: () => string): vscode.CustomTextEditorProv
 // A panel (or a custom editor's tab) shows one page at a time. The host is what stays when the page
 // changes: the webview, its zoom and theme, and how a drawn page gets into it. The page is what is
 // shown there, with its listeners and watchers.
-interface Page { uri: vscode.Uri; dir: string; title: string; root?: string; list?: true /* a folder's */; draw(): unknown; message(m: any): unknown; close(): void }
+interface Page { uri: vscode.Uri; dir: string; title: string; root?: string; list?: true /* a folder's */; draw(): unknown; message(m: any): unknown; scrollTo?(line: number): void; close(): void }
 type Place = { hash?: string; y?: number };   // where a page opens: at a label, or where it was left
 interface Host {
   panel: vscode.WebviewPanel;
@@ -323,8 +328,9 @@ function follow(h: Host, dir: string, m: any) {
   return vscode.commands.executeCommand("vscode.open", vscode.Uri.file(abs));
 }
 
-// A note's page: draws it and keeps page and note in step. `doc` is its document, when it was opened from one.
-function note(h: Host, uri: vscode.Uri, doc?: vscode.TextDocument, root?: string): Page {
+// A note's page: draws it and keeps page and note in step. `doc` is its document, when it was opened
+// from one; `start` is the line the page starts at if no editor in view shows the note.
+function note(h: Host, uri: vscode.Uri, doc?: vscode.TextDocument, root?: string, start?: number): Page {
   const key = uri.toString(), webview = h.panel.webview;
   const file = uri.scheme === "file" ? uri.fsPath : "", dir = path.dirname(file);
   if (file) { h.allow(dir); root ??= projectOf(dir); }
@@ -404,20 +410,22 @@ function note(h: Host, uri: vscode.Uri, doc?: vscode.TextDocument, root?: string
   }
   function message(m: any) {
     if (m.type === "edit") return edit(m);
-    if (m.type === "ready") { quiet = 0; return toPage("scroll", editor()?.visibleRanges[0]?.start.line || undefined); }
+    if (m.type === "ready") { const line = editor()?.visibleRanges[0]?.start.line ?? start; quiet = 0; start = undefined; return toPage("scroll", line || undefined); }
     if (m.type === "open") return file && follow(h, dir, m);
     // The "go to note" box asks for its list.
     if (m.type === "notes") return root && indexOf(root).list().then((l) => webview.postMessage({ type: "notes", list: l.map((n) => ({ file: n.rel, title: n.text, open: n.open, href: urlOf(n.file) })) }));
     if (m.type !== "scroll" && m.type !== "reveal") return;
     if (m.type === "scroll" && ![file, ...files].some((f) => editor(f))) return;   // no editor to scroll
     const to = fromPage(Math.max(0, m.line | 0)), at = new vscode.Range(to.line, 0, to.line, 0);
+    // A double click also selects a word, so by itself it only moves an editor that is in view.
+    if (m.type === "reveal" && !m.open && !to.e) return;
     quiet = Date.now() + 300;
     if (m.type === "scroll") return to.e?.revealRange(at, vscode.TextEditorRevealType.AtTop);
-    // A double click opens the text it is on in its own file, even one no editor shows yet.
+    // With Cmd or Ctrl it opens the text it is on in its own file, even one no editor shows yet.
     const o = shown?.spliced.origin(Math.max(0, m.line | 0));
     // It opens next to the page, not over it.
     const side = h.panel.viewColumn === h.column ? vscode.ViewColumn.Beside : h.column;
-    const go = o && o.file !== file ? { uri: vscode.Uri.file(o.file), line: o.line, e: editor(o.file) } : to;
+    const go = m.open && o && o.file !== file ? { uri: vscode.Uri.file(o.file), line: o.line, e: editor(o.file) } : to;
     return vscode.window.showTextDocument(go.uri, { viewColumn: go.e?.viewColumn ?? editor()?.viewColumn ?? side, preserveFocus: true, selection: new vscode.Range(go.line, 0, go.line, 0) });
   }
 
@@ -431,6 +439,7 @@ function note(h: Host, uri: vscode.Uri, doc?: vscode.TextDocument, root?: string
   ];
   return {
     uri, dir, root, title: `Preview ${path.basename(uri.path)}`, draw, message,
+    scrollTo: (line) => toPage("scroll", line),
     close() {
       gone = true;
       clearTimeout(timer);

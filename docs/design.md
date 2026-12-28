@@ -606,8 +606,12 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
   - Plugins are loaded when the extension starts, and the preview refreshes once they are in.
     Plugins that draw at render time draw here; browser plugins' blocks are left to VS Code
     (its own Mermaid draws ```` ```mermaid ````).
-- **Own preview panel** ("mdplus: Open preview to the side"): a webview with the page `render`
-  writes, plus the breadcrumb and the "Go to note" box, for the document as it stands in the editor, unsaved changes included.
+- **Own preview panel** ("mdplus: Open preview to the side", and "mdplus: Open preview", over the
+  text editor): a webview with the page `render` writes, plus the breadcrumb and the "Go to note"
+  box, for the document as it stands in the editor, unsaved changes included.
+  - **Where it opens.** A note has one panel, and each command brings it to its own place: the side,
+    where the editor keeps the focus, or the editor's column, where the page takes the focus and starts
+    at the line the editor was at.
   - **Updates** as on the serve page: each change is rendered again (debounced by 50 ms) and
     the page swaps its content in place; the whole page loads again only when its stylesheets
     change. Config, macro, bibliography and theme files are watched too.
@@ -634,20 +638,21 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
       preview without a list opens in the same panel.
     - A Back button in the panel's title bar ("mdplus: Back (preview)") returns to the page before, where it
       was left.
-    - The text editor does not move along. A double click opens the source of the note shown, and
-      a note that no editor shows follows its file on disk.
+    - The text editor does not move along. Cmd+double-click (Ctrl+double-click) opens the source of
+      the note shown, and a note that no editor shows follows its file on disk.
   - **Scroll sync** through the source lines on text blocks (`data-l`): the editor's first
     line goes to the top of the page and back, with positions between two marked blocks
     interpolated (code, tables, display math); a double click on the page shows that line in
-    the editor.
+    the editor. By itself it only moves an editor that is in view, since it also selects a word;
+    with Cmd or Ctrl it opens one when there is none (decided in December 2026).
   - **Light or dark** with the toggle, as on the serve page, except where the page starts (a
     decided difference): as the VS Code theme, which it follows until the toggle is clicked, or
     light or dark (setting `mdplus.preview.theme`), not the system setting or a stored choice.
     The toggle's choice lasts as long as the panel, through full loads.
   - **Included files** are followed like the note: the page uses their editors' unsaved text
     and updates as you type in one; a comment on their text is an edit of that file's
-    document; an included file's editor scrolls its part of the page and back, and a double
-    click on that part opens the file at that line.
+    document; an included file's editor scrolls its part of the page and back, and Cmd+double-click
+    (Ctrl+double-click) on that part opens the file at that line.
   - Plugins as on the serve page. A page drawn before the plugins were loaded is drawn again
     once they are.
   - Scripts run only with the panel's nonce (content security policy), so none from a note's

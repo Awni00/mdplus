@@ -288,6 +288,27 @@ test("panel: the full page under a content security policy; scripts run only wit
   assert.equal(view.reveals, 1);
 });
 
+test("panel: Open preview puts the note's panel over the editor, at the editor's line; to the side moves it back", async (t) => {
+  const { doc, view, web } = await openPanel(t, "One.\n\nTwo.\n\nThree.\n");
+  const run = (id, line = 0) => { editor = { document: doc, viewColumn: 1, visibleRanges: [{ start: { line } }] }; commands.get(id)(); editor = undefined; };
+  assert.deepEqual([view.viewColumn, view.keptFocus], [2, true], "to the side");
+  run("mdplus.openPreviewHere", 2);
+  assert.deepEqual([panel, view.viewColumn, view.keptFocus, web.posted.at(-1)], [view, 1, false, { type: "scroll", line: 2 }], "the same panel");
+  run("mdplus.openPreview");
+  assert.deepEqual([panel, view.viewColumn, view.keptFocus], [view, 2, true]);
+  // A new one: no editor shows the note once it is covered, so the page starts where the editor was.
+  view.dispose();
+  run("mdplus.openPreviewHere", 4);
+  const made = panel;
+  t.after(() => made.dispose());
+  assert.ok(made !== view);
+  assert.deepEqual([made.viewColumn, !!made.keptFocus], [1, false]);
+  made.webview.receive({ type: "ready" });
+  assert.deepEqual(made.webview.posted, [{ type: "scroll", line: 4 }]);
+  made.webview.receive({ type: "ready" });
+  assert.equal(made.webview.posted.length, 1, "only the first time");
+});
+
 test("panel: a change of the document posts the new content and rev; the listeners go with the panel", async (t) => {
   const { doc, view, web, type } = await openPanel(t, "One.\n");
   const html = web.html;
@@ -357,8 +378,17 @@ test("panel: the editor's scroll position goes to the page, and the page's to th
   assert.deepEqual(web.posted.at(-1), { type: "reveal", line: 4 });
   for (const fn of listeners.ranges) fn({ textEditor: { document: { uri: vscode.Uri.file("/other.md") } }, visibleRanges: [{ start: { line: 1 } }] });
   assert.deepEqual(web.posted.at(-1), { type: "reveal", line: 4 }, "another document's editor is not followed");
-  // A double click on the page: the editor shows that line, and its scrolling there is not sent back.
-  web.receive({ type: "reveal", line: 99 });
+  // A double click also selects a word: with no editor in view it opens none, unless with Cmd or Ctrl.
+  const before = revealed.length;
+  web.receive({ type: "reveal", line: 2, open: false });
+  assert.equal(revealed.length, before);
+  web.receive({ type: "reveal", line: 2, open: true });
+  assert.deepEqual([revealed.at(-1), revealedIn.at(-1)], [2, 1], "in the column beside the panel's");
+  // The editor in view shows that line, and its scrolling there is not sent back.
+  vscode.window.visibleTextEditors = [{ document: doc, viewColumn: 3 }];
+  t.after(() => { vscode.window.visibleTextEditors = []; });
+  web.receive({ type: "reveal", line: 99, open: false });
+  assert.equal(revealedIn.at(-1), 3);
   assert.equal(revealed.at(-1), 5, "a line of the document");
   assert.deepEqual(scrolled(3), { type: "reveal", line: 4 });
   await wait(350);
@@ -392,9 +422,17 @@ test("panel: an included file is followed: its unsaved text, edits of its text, 
   assert.deepEqual(web.posted.at(-1), { type: "scroll", line: 3 });
   for (const fn of listeners.ranges) fn({ textEditor: { document: doc }, visibleRanges: [{ start: { line: 4 } }] });
   assert.deepEqual(web.posted.at(-1), { type: "scroll", line: 7 });
-  // A double click on the section's text opens the section at that line.
-  web.receive({ type: "reveal", line: 3 });
-  assert.equal(revealed.at(-1), 0);
+  // A double click on the section's text, with only the note in view, goes to the nearest line there;
+  // with Cmd or Ctrl it opens the section at that line.
+  vscode.window.visibleTextEditors = [{ document: doc, viewColumn: 1 }];
+  t.after(() => { vscode.window.visibleTextEditors = []; });
+  const shown = vscode.window.showTextDocument, went = [];
+  vscode.window.showTextDocument = (uri, o) => { went.push([path.basename(uri.fsPath), o.selection.args[0]]); };
+  t.after(() => { vscode.window.showTextDocument = shown; });
+  web.receive({ type: "reveal", line: 3, open: false });
+  web.receive({ type: "reveal", line: 3, open: true });
+  assert.deepEqual(went.map(([f]) => f), ["note.md", "sec.md"]);
+  assert.equal(went[1][1], 0);
   settings.author = "";
 });
 
@@ -421,8 +459,8 @@ test("panel: as a custom editor, the same page in the tab VS Code gives it; one 
   for (const fn of listeners.change) fn({ document: doc, contentChanges: [{}] });
   await wait(120);
   for (const { webview } of tabs) assert.match(webview.posted.at(-1).root, /Two, changed\./);
-  // A double click on the page: with no text editor showing the note, it opens beside the page.
-  await tabs[0].webview.receive({ type: "reveal", line: 2 });
+  // Cmd or Ctrl and a double click: with no text editor showing the note, it opens beside the page.
+  await tabs[0].webview.receive({ type: "reveal", line: 2, open: true });
   assert.equal(revealedIn.at(-1), vscode.ViewColumn.Beside);
   // The command's panel is separate: it still opens for the same document.
   editor = { document: doc };
@@ -778,9 +816,11 @@ test("panel: in a custom editor, another note opens as an editor in the same col
   assert.equal(heading(tab.webview), "A");
 });
 
-test("panel: Back and Open notes are where the manifest says", () => {
+test("panel: Open preview, Back and Open notes are where the manifest says", () => {
   const { menus, commands: cmds } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../vscode/package.json"), "utf8")).contributes;
   assert.ok(cmds.some((c) => c.command === "mdplus.back" && c.icon) && cmds.some((c) => c.command === "mdplus.openNotes"));
   assert.equal(menus["editor/title"].find((m) => m.command === "mdplus.back").when, "activeWebviewPanelId == 'mdplus.preview' && mdplus.canGoBack");
+  assert.equal(menus["editor/title"].find((m) => m.command === "mdplus.openPreview").alt, "mdplus.openPreviewHere");
+  for (const id of ["mdplus.openPreview", "mdplus.openPreviewHere"]) assert.ok(cmds.some((c) => c.command === id && c.icon) && menus.commandPalette.some((m) => m.command === id));
   assert.match(menus["explorer/context"].find((m) => m.command === "mdplus.openNotes").when, /explorerResourceIsFolder/);
 });

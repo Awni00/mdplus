@@ -92,6 +92,7 @@ export function activate(context?: vscode.ExtensionContext) {
   context?.subscriptions.push(vscode.commands.registerCommand("mdplus.addComment", addComment),
     vscode.commands.registerCommand("mdplus.suggestChange", suggestChange),
     vscode.commands.registerCommand("mdplus.openPreview", () => openPreview(author)),
+    vscode.commands.registerCommand("mdplus.openPreviewHere", () => openPreview(author, true)),
     vscode.commands.registerCommand("mdplus.openNotes", (folder?: vscode.Uri) => openNotes(author, folder?.fsPath ? folder : undefined)),
     vscode.commands.registerCommand("mdplus.back", back),
     vscode.commands.registerCommand("mdplus.zoomIn", () => zoom("in")),

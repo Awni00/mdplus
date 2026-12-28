@@ -16,11 +16,13 @@ VS Code's, not those of the page `mdplus render` writes. Its text is 17px at VS 
 **mdplus: Open preview to the side** (the book button in a Markdown editor's title bar, or
 `Cmd+Alt+V` / `Ctrl+Alt+V`) opens a panel with the page `mdplus render` writes (title block, ToC sidebar, and comment
 cards in the margin when the panel is wide enough), and with links to the other notes above the title.
+**mdplus: Open preview** (`Option`/`Alt`+click on the book button) opens it over the editor, in a tab of
+the same column.
 
 - It shows the document as it stands in the editor, saved or not, and updates as you type,
   and when the config, a macro file, the bibliography or a theme stylesheet changes.
 - The editor and the page scroll together; a double click on the page moves the editor's
-  cursor to that line.
+  cursor to that line. When no editor is in view, `Cmd`+double-click (`Ctrl`+double-click) opens one.
 - Light or dark: the page starts as the VS Code theme and follows it, until you switch with the
   toggle above the title, at the right. To start light or dark instead, set `mdplus.preview.theme`.
 - Zoom with `Cmd+=`, `Cmd+-` and `Cmd+0` (`Ctrl` on Windows and Linux) while the page has the
@@ -30,12 +32,12 @@ cards in the margin when the panel is wide enough), and with links to the other 
   `mdplus.preview.zoom` (`0.5` to `2`); also **mdplus: Zoom in / Zoom out / Reset zoom**.
 - Links within the page work; web links open in the browser, links to notes and folders in the panel
   (see below), and links to other local files in VS Code.
-- One panel per note. Scripts in a note's own HTML do not run in the panel.
+- One panel per note; the two commands move it. Scripts in a note's own HTML do not run in the panel.
 
 The same page is also an editor of its own: **Reopen Editor With... → mdplus Preview** shows it
 in the note's tab, in place of the text editor, and **Set Default for '\*.md'** there makes it
-what opens for every Markdown file. Reopen with **Text Editor** to edit, or double-click the page
-to open the text beside it.
+what opens for every Markdown file. Reopen with **Text Editor** to edit, or `Cmd`+double-click
+(`Ctrl`+double-click) the page to open the text beside it.
 
 Moving between notes:
 
@@ -49,14 +51,15 @@ Moving between notes:
   page has the focus) opens a box to pick another note by title or path.
 - A link in a note opens the other note in the same panel, and the arrow in the panel's title bar
   goes back. `Cmd`+click (`Ctrl`+click) opens a new panel. The text editor stays where it is until
-  you double-click the page.
+  you `Cmd`+double-click (`Ctrl`+double-click) the page.
 - In the **mdplus Preview** editor, another note opens in a tab of its own and a folder in a panel,
   so there is no Back.
 
-To put the panel on VS Code's own preview shortcut, add this to `keybindings.json`:
+To put the two commands on VS Code's own preview shortcuts, add these to `keybindings.json`:
 
 ```json
-{ "key": "cmd+k v", "command": "mdplus.openPreview", "when": "editorLangId == markdown" }
+{ "key": "cmd+k v", "command": "mdplus.openPreview", "when": "editorTextFocus && editorLangId == markdown" },
+{ "key": "cmd+shift+v", "command": "mdplus.openPreviewHere", "when": "editorTextFocus && editorLangId == markdown" }
 ```
 
 ## Comments

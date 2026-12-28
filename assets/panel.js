@@ -148,15 +148,15 @@
   addEventListener("resize", function () { mute = Date.now() + 200; });
 
   // Double click: the editor shows that line (the focus stays here, so a word can still be
-  // selected for a comment this way).
+  // selected for a comment this way). With Cmd or Ctrl, also when no editor is in view: one opens.
   addEventListener("dblclick", function (e) {
-    if (e.target.closest("#cm-pop,#cm-pill,.cm-thread,.toc,a,button,summary")) return;
+    if (e.target.closest("#cm-pop,#cm-pill,.cm-thread,.toc,dialog,a,button,summary")) return;
     var b = e.target.closest("main [data-l]"), line;
     if (b) {
       var l = b.getAttribute("data-l").split(","), r = b.getBoundingClientRect();
       line = +l[0] + Math.floor((l[1] - l[0]) * (e.clientY - r.top) / (r.height || 1));
     } else line = Math.floor(convert(e.clientY + scrollY, 1));
-    post({ type: "reveal", line: line });
+    post({ type: "reveal", line: line, open: e.metaKey || e.ctrlKey });
   });
 
   // VS Code handles links within the page and to the web; links to local files go to the extension,
