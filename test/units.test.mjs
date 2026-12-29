@@ -457,6 +457,18 @@ test("toc: an entry has no comments, their marks or links; the heading keeps the
   assert.match(html, /<h2 id="two-b-end">Two <a href="b.md">b<\/a> end<\/h2>/);
 });
 
+test("toc: on the page it folds, with a dash for each entry in the order of the list; the stored choice is read before the page draws", () => {
+  const { html } = render("# T\n\n## One\n\n### Sub\n\n## Two\n", "", { set: ["toc=true"] });
+  const levels = (re) => [...html.match(re)[0].matchAll(/<(?:i|li) class="(toc-l\d)"/g)].map((m) => m[1]);
+  assert.deepEqual(levels(/<button class="toc-show"[^]*?<\/button>/), ["toc-l0", "toc-l1", "toc-l0"]);
+  assert.deepEqual(levels(/<div class="toc-box">[^]*?<\/div>\n<\/nav>/), ["toc-l0", "toc-l1", "toc-l0"]);
+  assert.match(html, /style="--n:3"/);
+  assert.ok(html.indexOf('getItem("mdplus-toc")') < html.indexOf("</head>"));
+  const panel = render("# T\n\n## One\n", "", { set: ["toc=true"], nonce: "n" }).html;
+  assert.match(panel, /<script nonce="n">try\{var c=localStorage.getItem\("mdplus-toc"\)/);
+  assert.doesNotMatch(render("# T\n\n## One\n", "").html, /<nav class="toc"|getItem\("mdplus-toc"\)/);
+});
+
 test("toc: highlights and suggestions read as written; formatting stays; no anchors of references, raw HTML or footnotes", () => {
   const entries = (src) => contents(render(src, "", { set: ["toc=true"] }).html).map((e) => e[1]);
   assert.deepEqual(entries("# T\n\n## A {==*high*==}{>>c {++d++} f<<} z\n\n## A {~~old~>new~~} z\n\n## A{++ plus++} z\n\n## A {--minus--}{>>why<<} z\n"),

@@ -554,11 +554,24 @@ scopes:
   and their gap from the text. Cards go to the margin (page and own VS Code panel) from
   46rem = `--min-width` + `--cm-w` + `--cm-gap` + 1rem left + 0.75rem right, so a half-screen
   pane of about 750px has them; the column then takes the remaining width up to `--width`, and
-  on wide screens stays centred. With a ToC the threshold is
-  1.5 + 11 (ToC) + 2.5 + `--min-width` + 2.5 + (`--cm-w` + 0.5) + 1.5 = 62.5rem.
-  Media queries cannot read variables: a theme that changes `--min-width` or `--cm-w` adds its
-  own `@media screen and (min-width: …)` rules with these sums (copy the two from
-  `comments.css`).
+  on wide screens stays centred. With a ToC they go there from 63rem (below), beside the full
+  column. Media queries cannot read variables: a theme that changes `--width`, `--min-width` or
+  `--cm-w` adds its own `@media screen and (min-width: …)` rules with the sums given at the
+  queries in `base.css` and `comments.css`.
+- The ToC never takes width from the text (decided in December 2026; before, a sidebar and cards
+  together left a column of 30rem at 1000px). It has three forms (page and own VS Code panel):
+  - **A sidebar** where it fits beside the full column: from 64rem, or 77.5rem with comment cards.
+  - **A rail** below that, down to 48rem: a dash for each entry at the window's edge, with the
+    current one in the accent colour. Pointing at it, a click or a tap, or Tab opens the list over
+    the text.
+  - **One line** above the text on a narrower page, which opens the list below it.
+  - The button in the list's corner, or `t`, keeps the sidebar from 60rem on, or folds it to the
+    rail at any width. The choice is kept in the page's `localStorage` (also in the panel, unlike the
+    theme), only while it differs from what the width gives. Where the sidebar is kept and cards do not fit too, they go below
+    their blocks.
+  - The list scrolls to keep the current entry in view, except under the pointer.
+  - Considered and left: a button in place of the rail (does not show where you are), and a bar with
+    the current section above the text (takes a line all the time).
 - Print CSS so a page prints cleanly to PDF. It prints in light whatever the toggle or the system
   says: `page.js` sets `data-theme="light"` for the print, so custom themes and plugins follow.
 
@@ -630,6 +643,7 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
   from the project config.
   - The content looks as on the full page, with the title block and the ToC; the width is
     set by the preview, and light/dark follows the VS Code theme.
+  - The ToC is a sidebar or a box above the text, and does not fold.
   - Keeps VS Code's scroll sync, double-click to source, and updates as you type.
   - Includes are not spliced in (VS Code builds that page from one document): an include line
     shows as a plain link to the file.

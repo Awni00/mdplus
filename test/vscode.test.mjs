@@ -149,6 +149,7 @@ test("vscode: with toc on, the page layout: title, ToC sidebar, then the text", 
   assert.match(html, /<\/header>\n<nav class="toc"[^]*<\/nav>\n<div class="mdplus-main">\n/);
   assert.match(html, /<a href="#sec:sub"><span class="sec-num">2.1<\/span>A subsection<\/a>/);
   assert.match(html, /<\/div>\n<\/div>\n$/);
+  assert.doesNotMatch(html, /toc-show|toc-box|toc-keep/);   // it does not fold there
   const off = preview("---\ntoc: false\n---\n## A\n");
   assert.doesNotMatch(off, /mdplus-layout|class="toc"/);
 });
