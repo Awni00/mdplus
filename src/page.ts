@@ -79,21 +79,26 @@ export function titleBlock(ctx: Ctx, md: MarkdownIt, env: any, nav?: Nav, toggle
   return `<header class="title-block">\n${above}<h1 class="title">${titleHtml}</h1>\n${s.subtitle ? `<p class="subtitle">${inline(s.subtitle)}</p>\n` : ""}${byline ? `<p class="byline">${byline}</p>\n` : ""}${nav?.landing ? `<p class="byline n-about">${s.title || ctx.titleTokens ? `${esc(nav.landing.name)}/ · ` : ""}${nav.landing.about}</p>\n` : ""}</header>\n`;
 }
 
-/** The ToC sidebar (empty unless toc is on); shared by the page and the VS Code preview. */
-export function tocNav(ctx: Ctx, md: MarkdownIt, env: any): string {
+const KEEP = `<button class="toc-keep" type="button" aria-label="Keep the contents open or fold them" title="Keep open or fold (t)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>`;
+
+/** The ToC (empty unless toc is on); shared by the page and the VS Code preview. On the page it folds:
+ *  a button, with a dash for each entry, opens the box with the list (base.css says where). */
+export function tocNav(ctx: Ctx, md: MarkdownIt, env: any, folds = false): string {
   if (!ctx.settings.toc || !ctx.toc.length) return "";
-  return `<nav class="toc" aria-label="Contents">\n<div class="toc-label">Contents</div>\n<ol>\n${ctx.toc.map((h) =>
-    `<li class="toc-l${h.level}"><a href="#${esc(h.id)}">${h.num ? `<span class="sec-num">${h.num}</span>` : ""}${renderLinkText(md, h.token.children, env)}</a></li>`).join("\n")}\n</ol>\n</nav>\n`;
+  const list = `<div class="toc-label">Contents${folds ? KEEP : ""}</div>\n<ol>\n${ctx.toc.map((h) =>
+    `<li class="toc-l${h.level}"><a href="#${esc(h.id)}">${h.num ? `<span class="sec-num">${h.num}</span>` : ""}${renderLinkText(md, h.token.children, env)}</a></li>`).join("\n")}\n</ol>\n`;
+  const show = () => `<button class="toc-show" type="button" aria-label="Contents" aria-expanded="false" style="--n:${ctx.toc.length}"><span>Contents</span>${ctx.toc.map((h) => `<i class="toc-l${h.level}"></i>`).join("")}</button>\n`;
+  return `<nav class="toc" aria-label="Contents">\n${folds ? `${show()}<div class="toc-box">\n${list}</div>\n` : list}</nav>\n`;
 }
 
 export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, { reload, nonce, nav }: { reload?: string; nonce?: string; nav?: Nav } = {}): { html: string; styleKey: string } {
   const s = ctx.settings, script = nonce ? `<script nonce="${nonce}">` : "<script>";   // a nonce where a content security policy asks for one
   // The theme picked with the toggle is kept in localStorage; the VS Code panel (the one page with a
-  // nonce) sets its theme itself.
+  // nonce) sets its theme itself. Whether the contents are kept open or folded is read in both.
   const header = titleBlock(ctx, md, env, nav, TOGGLE);
   const titleText = (s.title ?? plain(ctx.titleTokens ?? [])) || (nav?.landing?.name ?? path.basename(ctx.file || "untitled", ".md"));
   if (nav?.landing) body = landingHtml(nav.landing, body);
-  const toc = tocNav(ctx, md, env);
+  const toc = tocNav(ctx, md, env, true);
   const sections = s.numbering.sections ? " numbered" : "";
   const threads = body.includes('<span class="cm-thread'), marks = threads || body.includes('<mark class="cm');   // (a thread on a whole block has no <mark>)
   const root = `<div id="mdplus-root" class="layout${toc ? " with-toc" : ""}${nav?.landing ? " landing" : ""}${sections}${threads ? " has-cm" : ""}">\n${header}${toc}<main>\n${body}</main>\n</div>`;
@@ -118,7 +123,7 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, { reload,
 <style>
 ${css}
 </style>
-${nonce ? "" : `${script}try{var t=localStorage.getItem("mdplus-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>\n`}</head>
+${nonce ? "" : `${script}try{var t=localStorage.getItem("mdplus-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>\n`}${toc ? `${script}try{var c=localStorage.getItem("mdplus-toc");if(c==="open"||c==="closed")document.documentElement.dataset.toc=c}catch(e){}</script>\n` : ""}</head>
 <body>
 ${root}
 ${ROOT_END}

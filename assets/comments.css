@@ -169,9 +169,11 @@ blockquote { --cm-x: 1rem; }
 /* Wide screens: cards in the right margin. Without a ToC the text keeps its centred place while the
    margin has room for the cards; then it moves left (1rem from the edge at least) and narrows, down
    to --min-width. Margin mode starts where that fits: --min-width + --cm-w + --cm-gap + 1rem left
-   + 0.75rem right = 46rem. With a ToC the grid's right-hand column holds the cards, from
-   1.5 + 11 + 2.5 + --min-width + 2.5 + (--cm-w + 0.5) + 1.5 = 62.5rem. A theme that changes
-   --min-width or --cm-w adds its own media queries with these sums. */
+   + 0.75rem right = 46rem. A theme that changes --min-width or --cm-w adds its own media queries with these sums.
+   With a ToC the grid's right-hand column (--toc-r) holds the cards, beside the full text: next to the
+   rail from 3.1 + --width + (--cm-w + --cm-gap + 0.75) = 62.1rem, taken as 63rem for a scrollbar;
+   next to the sidebar from 15 + --width + (2.5 + --cm-w + 0.5 + 1.5) = 76.5rem, taken as 77.5rem (base.css). Where the
+   reader keeps the sidebar on a narrower page, the cards go below their blocks. */
 @media screen and (min-width: 46rem) {
   .layout.has-cm:not(.with-toc) {
     --cm-inline: block; --cm-block: none; padding-left: 0; padding-right: 0;
@@ -179,8 +181,11 @@ blockquote { --cm-x: 1rem; }
     margin-right: max(var(--cm-w) + var(--cm-gap) + 0.75rem, (100% - var(--width)) / 2);
   }
 }
-@media screen and (min-width: 62.5rem) {
-  .layout.has-cm.with-toc { --cm-inline: block; --cm-block: none; grid-template-columns: minmax(11rem, 1fr) minmax(var(--min-width), var(--width)) minmax(calc(var(--cm-w) + 0.5rem), 1fr); }
+@media screen and (min-width: 63rem) {
+  :where(:root:not([data-toc="open"])) .layout.has-cm.with-toc { --cm-inline: block; --cm-block: none; --toc-r: calc(var(--cm-w) + var(--cm-gap) + 0.75rem); }
+}
+@media screen and (min-width: 77.5rem) {
+  .layout.has-cm.with-toc { --cm-inline: block; --cm-block: none; --toc-r: calc(var(--cm-w) + 4.5rem); }
 }
 @media print {
   mark.cm { background: none; border-bottom: 1px solid var(--muted); } .cm-thread { box-shadow: none; break-inside: avoid; }
