@@ -317,13 +317,13 @@ ol.bib-numbered li::before { content: "[" attr(data-n) "]"; display: inline-bloc
   .toc-show:hover i::before { background: var(--muted); }
   .toc-show i.active::before { height: 3px; background: var(--accent); }
   .toc-box {
-    position: var(--toc-over) fixed; left: var(--toc-over) 0.3rem; top: var(--toc-over) 50%; transform: var(--toc-over) translateY(-50%);
-    width: var(--toc-over) 19rem; max-height: var(--toc-over) min(86vh, 44rem); overflow-y: var(--toc-over) auto; padding: var(--toc-over) 0.7rem 0.6rem 0.9rem;
+    position: var(--toc-over) fixed; left: var(--toc-over) 1.45rem; top: var(--toc-over) 50%; transform: var(--toc-over) translateY(-50%);
+    width: var(--toc-over) 19rem; max-height: var(--toc-over) min(86vh, 44rem); overflow-y: var(--toc-over) auto; overscroll-behavior: var(--toc-over) contain; padding: var(--toc-over) 0.7rem 0.6rem 0.9rem;
     border: var(--toc-over) 1px solid var(--rule); border-radius: var(--toc-over) 10px; background: var(--toc-over) var(--bg); box-shadow: var(--toc-over) 0 10px 34px rgb(0 0 0 / 0.22);
     opacity: var(--toc-over) 0; visibility: var(--toc-over) hidden; transition: var(--toc-over) opacity 0.13s 0.15s, visibility 0.13s 0.15s;
   }
   .toc-box .toc-label { position: sticky; z-index: 1; top: var(--toc-stick); /* less the padding above it */ margin: -0.5rem 0 0; padding-block: 0.5rem; background: var(--bg); }
-  .toc-open .toc-box, .toc:has(:focus-visible) .toc-box { opacity: 1; visibility: visible; transition-delay: 0s; }
+  .toc-open .toc-box { opacity: 1; visibility: visible; transition-delay: 0s; }
 }
 @media screen and (min-width: 48rem) and (hover: hover) { .toc:hover .toc-box { opacity: 1; visibility: visible; transition-delay: 0s; } }
 @media screen and (min-width: 60rem) {
@@ -332,6 +332,10 @@ ol.bib-numbered li::before { content: "[" attr(data-n) "]"; display: inline-bloc
   .toc-keep:hover { background: var(--code-bg); color: var(--fg); }
 }
 @media (prefers-reduced-motion: reduce) { .toc-box { transition: none; } }
+@media (forced-colors: active) { .toc-show i::before, .toc-show:hover i::before { background: CanvasText; } .toc-show i.active::before { background: Highlight; } }   /* system colours, since others are dropped */
+/* Without scripts the line cannot open, so the list is always shown there; the rail opens by pointing or with the focus. */
+@media screen and (scripting: none) { .toc-keep { display: none; } .toc:focus-within .toc-box { opacity: 1; visibility: visible; } }
+@media screen and (width < 48rem) and (scripting: none) { .toc-show { display: none; } .toc-box { display: block; } .toc-box .toc-label { display: block; padding-top: 0.6rem; } }
 
 /* Print: no toggle or sidebar, no backgrounds, links in plain colour. */
 @media print {

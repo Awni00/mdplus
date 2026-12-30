@@ -558,17 +558,20 @@ scopes:
   column. Media queries cannot read variables: a theme that changes `--width`, `--min-width` or
   `--cm-w` adds its own `@media screen and (min-width: …)` rules with the sums given at the
   queries in `base.css` and `comments.css`.
-- The ToC never takes width from the text (decided in December 2026; before, a sidebar and cards
-  together left a column of 30rem at 1000px). It has three forms (page and own VS Code panel):
+- By default the ToC takes no width from the text (decided in December 2026; before, a sidebar and
+  cards together left a column of 30rem at 1000px). It has three forms (page and own VS Code panel):
   - **A sidebar** where it fits beside the full column: from 64rem, or 77.5rem with comment cards.
   - **A rail** below that, down to 48rem: a dash for each entry at the window's edge, with the
     current one in the accent colour. Pointing at it, a click or a tap, or Tab opens the list over
-    the text.
-  - **One line** above the text on a narrower page, which opens the list below it.
+    the text, beside the rail. Esc closes it.
+  - **One line** above the text on a narrower page, which opens the list below it. Without scripts
+    the list is always shown there.
   - The button in the list's corner, or `t`, keeps the sidebar from 60rem on, or folds it to the
-    rail at any width. The choice is kept in the page's `localStorage` (also in the panel, unlike the
-    theme), only while it differs from what the width gives. Where the sidebar is kept and cards do not fit too, they go below
-    their blocks.
+    rail at any width. What is being read stays in place. Below about 63rem a kept sidebar narrows
+    the text a little (to about 650px at 60rem), since the reader asked for it. The choice is kept
+    in the page's `localStorage` (also in the panel, unlike the theme), only while it differs from
+    what the width gives. Where the sidebar is kept and cards do not fit too, they go below their
+    blocks.
   - The list scrolls to keep the current entry in view, except under the pointer.
   - Considered and left: a button in place of the rail (does not show where you are), and a bar with
     the current section above the text (takes a line all the time).

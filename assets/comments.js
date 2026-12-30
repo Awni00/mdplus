@@ -200,7 +200,6 @@
   function closePop() { if (pop) nextPop([]); }
   function compose(rect, o, send) {
     nextPop(o.busy || []);
-    rect = rect();   // now that the threads have folded, which on a narrow page moves the text
     var sg = o.suggest;
     pop = el("div", { id: "cm-pop", class: sg ? "sg-pop" : "", role: "dialog", "aria-label": o.aria },
       (sg ? '<div class="sg-lab">Replace with<span class="sg-hint"></span></div><textarea class="sg-src" rows="1" placeholder="(delete)" spellcheck="false"></textarea>' +
@@ -209,9 +208,13 @@
       '<div class="row"><span class="hint" title="⌘↵ or Ctrl+↵ saves, Esc cancels"><kbd>⌘</kbd><kbd>↵</kbd></span>' +
       '<button class="cm-btn ghost" data-do="cancel">Cancel</button><button class="cm-btn primary" data-do="save" disabled></button></div>');
     document.body.appendChild(pop);
-    var w = pop.offsetWidth, left = Math.max(12, Math.min(rect.left, innerWidth - w - 12));
-    pop.style.left = left + scrollX + "px";
-    pop.style.top = rect.bottom + scrollY + 8 + "px";
+    var place = function () {   // now that the threads have folded, which on a narrow page moves the text
+      var r = rect();
+      if (!r.width && !r.height) return;   // the page was drawn anew since: it stays where it is
+      pop.style.left = Math.max(12, Math.min(r.left, innerWidth - pop.offsetWidth - 12)) + scrollX + "px";
+      pop.style.top = r.bottom + scrollY + 8 + "px";
+    };
+    place();
     var ta = pop.querySelector("textarea"), why = sg && pop.querySelector(".sg-why"), save = pop.querySelector("[data-do=save]"), err = pop.querySelector(".err");
     var init = (o.value || "").trim(), initWhy = (o.why || "").trim(), sending = false, moved = false, lost = false;
     if (!sg) ta.placeholder = o.placeholder;
@@ -238,7 +241,7 @@
       if (sg) send(ta.value, why.value, then); else send(ta.value, then);
     }
     function refind() { lost = !!o.target && !o.target.find(); say(lost ? LOST : ""); }
-    popOf = { pristine: pristine, update: function () { if (sending) moved = true; else refind(); } };
+    popOf = { pristine: pristine, place: place, update: function () { if (sending) moved = true; else refind(); } };
     [ta, why].forEach(function (f) {
       if (!f) return;
       f.addEventListener("input", ready);
@@ -254,6 +257,8 @@
     ta.setSelectionRange(ta.value.length, ta.value.length);
     pop.scrollIntoView({ block: "nearest" });
   }
+  // The text moved (the window's size, the contents kept or folded): the composer goes with it.
+  addEventListener("resize", function () { if (popOf) popOf.place(); });
   // The on-screen keyboard covers the page's lower part: the composer is brought above it.
   if (window.visualViewport) visualViewport.addEventListener("resize", function () {
     if (!pop || by === "mouse") return;
@@ -413,7 +418,7 @@
       t.mark.classList.add("cm-pending");
       compose(function () {
         var r = t.box.getBoundingClientRect();
-        return { left: Math.max(r.left, r.right - 336), bottom: (t.block === "math" ? r : t.mark.getBoundingClientRect()).bottom };
+        return { width: r.width, left: Math.max(r.left, r.right - 336), bottom: (t.block === "math" ? r : t.mark.getBoundingClientRect()).bottom };
       }, NEW(at), function (text, done) {
         post({ op: "add", rev: E.rev, l: at.l, pieces: null, block: t.block, text: text }, done);
       });

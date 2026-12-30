@@ -101,7 +101,8 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, { reload,
   const toc = tocNav(ctx, md, env, true);
   const sections = s.numbering.sections ? " numbered" : "";
   const threads = body.includes('<span class="cm-thread'), marks = threads || body.includes('<mark class="cm');   // (a thread on a whole block has no <mark>)
-  const root = `<div id="mdplus-root" class="layout${toc ? " with-toc" : ""}${nav?.landing ? " landing" : ""}${sections}${threads ? " has-cm" : ""}">\n${header}${toc}<main>\n${body}</main>\n</div>`;
+  const layout = `layout${toc ? " with-toc" : ""}${nav?.landing ? " landing" : ""}${sections}${threads ? " has-cm" : ""}`;
+  const root = `<div id="mdplus-root" class="${layout}">\n${header}${toc}<main>\n${body}</main>\n</div>`;
 
   const theme = s.theme.css.map((f) => {
     try { ctx.deps.add(f); return fs.readFileSync(f, "utf8"); }
@@ -110,7 +111,8 @@ export function page(ctx: Ctx, md: MarkdownIt, body: string, env: any, { reload,
   const hasMath = body.includes('class="katex') || header.includes('class="katex');
   const tips = / data-tip[\s>]/.test(root);
   // Browser plugins' scripts, only on pages with their blocks; their names are part of the style key,
-  // so serve and the panel load the whole page again when the set changes.
+  // so serve and the panel load the whole page again when the set changes. So are the root's classes,
+  // which a swap of its content leaves as they are (a ToC or a first comment appears).
   const clients = [...(ctx.clients ?? [])], scripts = clientScripts(clients);
   const css = `${hasMath ? katexCss(root) + "\n" : ""}${asset("base.css")}\n${tips ? asset("tips.css") + "\n" : ""}${marks ? asset("comments.css") + "\n" : ""}${nav ? asset("nav.css") + "\n" : ""}${theme}`;
   const html = `<!doctype html>
@@ -133,7 +135,7 @@ ${asset("page.js")}${tips ? asset("tips.js") : ""}${threads ? asset("comments-ho
 ${scripts.map((s) => `${script}\n${s}\n</script>\n`).join("")}</body>
 </html>
 `;
-  return { html, styleKey: createHash("sha1").update(css).update(clients.map((p) => "\0" + p.name).join("")).digest("hex") };
+  return { html, styleKey: createHash("sha1").update(css).update("\0" + layout).update(clients.map((p) => "\0" + p.name).join("")).digest("hex") };
 }
 
 /** The part of a page that serve swaps in place on each update. It ends at the last marker: one
