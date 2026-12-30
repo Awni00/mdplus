@@ -469,6 +469,41 @@ test("toc: on the page it folds, with a dash for each entry in the order of the 
   assert.doesNotMatch(render("# T\n\n## One\n", "").html, /<nav class="toc"|getItem\("mdplus-toc"\)/);
 });
 
+test("page: the style key changes with the root's classes, which a swap of the content leaves as they are", () => {
+  const key = (src) => render(src, "", { set: ["toc=true"] }).styleKey;
+  assert.notEqual(key("Text.\n"), key("## A\n"), "a ToC appears");
+  assert.notEqual(key("{==a==} b\n"), key("{==a==}{>>c<<} b\n"), "a first comment beside a highlight");
+  assert.equal(key("## A\n"), key("## A\n\n## B\n\nText.\n"));
+});
+
+test("toc: from the keyboard the list opens with the focus; Esc closes it and gives the focus back; holding t changes it once", () => {
+  const script = fs.readFileSync(path.join(import.meta.dirname, "../assets/page.js"), "utf8");
+  const on = {}, open = new Set(), dataset = {}, stored = {};
+  const el = (inToc, own = {}) => ({ closest: (s) => s === ".toc" && inToc ? {} : null, matches: () => true, contains: (x) => x === entry, focus() { document.activeElement = this; }, setAttribute(k, v) { this[k] = v; }, ...own });
+  const show = el(true), entry = el(true), text = el(false), box = el(true), keep = el(true);
+  const document = {
+    activeElement: null, addEventListener: (type, f) => { (on[type] ??= []).push(f); }, querySelectorAll: () => [],
+    querySelector: (s) => ({ ".toc": box, ".toc-box": box, ".toc-show": show, ".toc-keep": keep })[s],
+    documentElement: { dataset, classList: { contains: (c) => open.has(c), toggle: (c, v) => { if (v) open.add(c); else open.delete(c); } } },
+  };
+  vm.runInNewContext(script, {
+    window: {}, document, location: { hash: "" }, scrollY: 0, addEventListener() {}, dispatchEvent() {}, Event, matchMedia: () => ({ matches: false }), MutationObserver: class { observe() {} },
+    getComputedStyle: (e) => ({ position: "fixed", display: e === show && dataset.toc === "open" ? "none" : "flex" }),   // a rail, unless the sidebar is kept
+    localStorage: { setItem: (k, v) => { stored[k] = v; }, removeItem: (k) => { delete stored[k]; }, getItem: () => null },
+  });
+  const fire = (type, e) => on[type].forEach((f) => f(e)), key = (k, own) => fire("keydown", { key: k, target: text, ...own });
+  const focus = (e) => { document.activeElement = e; fire("focusin", { target: e }); };
+  const state = () => [open.has("toc-open"), show["aria-expanded"]];
+  focus(show); assert.deepEqual(state(), [true, true]);
+  focus(entry); key("Escape");
+  assert.deepEqual(state(), [false, false]);
+  assert.equal(document.activeElement, show);
+  focus(entry); focus(text); assert.deepEqual(state(), [false, false], "the focus left the list");
+  key("t"); assert.equal(dataset.toc, "open"); assert.deepEqual(stored, { "mdplus-toc": "open" });
+  key("t", { repeat: true }); assert.equal(dataset.toc, "open");
+  key("t"); assert.equal(dataset.toc, undefined); assert.deepEqual(stored, {});
+});
+
 test("toc: highlights and suggestions read as written; formatting stays; no anchors of references, raw HTML or footnotes", () => {
   const entries = (src) => contents(render(src, "", { set: ["toc=true"] }).html).map((e) => e[1]);
   assert.deepEqual(entries("# T\n\n## A {==*high*==}{>>c {++d++} f<<} z\n\n## A {~~old~>new~~} z\n\n## A{++ plus++} z\n\n## A {--minus--}{>>why<<} z\n"),
@@ -588,7 +623,8 @@ test("comments: a draft that closes, or gives way to the next, has the threads f
   assert.deepEqual(log, [], "no draft open: nothing to do");
   nextPop([card("new")]);
   assert.deepEqual(log, ["new +cm-busy", "mdplus:draft"]);
-  assert.match(src, /nextPop\(o\.busy \|\| \[\]\);\s+rect = rect\(\);/, "its place is measured after the fold");
+  assert.match(src, /function compose\(rect, o, send\) \{\s+nextPop\(o\.busy \|\| \[\]\);[^]*?var place = function \(\) \{[^\n]*\n\s+var r = rect\(\);[^]*?\n    \};\n    place\(\);/, "its place is measured after the fold");
+  assert.equal(src.match(/\brect\(\);/g).length, 1, "and only there");
   assert.match(read("comments-hover.js"), /addEventListener\("mdplus:draft", function \(\) \{[^]*?\n    fold\(\); slide\(\);\n  \}\);/);
 });
 

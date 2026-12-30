@@ -57,14 +57,29 @@
   }
   function over() { var b = document.querySelector(".toc-box"); return !b || getComputedStyle(b).position === "fixed"; }   // else in the page's flow, where closing it moves the text
   function isRail() { return getComputedStyle(document.querySelector(".toc-show")).display !== "none"; }
+  // The first block that starts in view, else the one that fills it: it stays in place when the layout changes.
+  function reading() {
+    var bs = document.querySelectorAll("main :is(h1, h2, h3, h4, p, li, pre, table, .math-display)"), at = null;
+    for (var i = 0; i < bs.length; i++) {
+      var r = bs[i].getBoundingClientRect();
+      if (!r.height || r.bottom <= 0 || bs[i].closest(".cm-thread")) continue;
+      if (r.top >= innerHeight) break;
+      at = bs[i];
+      if (r.top >= 0) break;
+    }
+    return at;
+  }
   function keepToc() {
-    var next = isRail() ? "open" : "closed";
+    var next = isRail() ? "open" : "closed", at = scrollY > 0 ? reading() : null, top = at && at.getBoundingClientRect().top;
+    var inside = document.querySelector(".toc").contains(document.activeElement);
     delete root.dataset.toc;
     if (isRail() === (next === "open")) root.dataset.toc = next;
     try { if (root.dataset.toc) localStorage.setItem("mdplus-toc", next); else localStorage.removeItem("mdplus-toc"); } catch (e) {}
+    if (inside && isRail()) document.querySelector(".toc-show").focus({ preventScroll: true });   // the list closes
     openToc(false);
-    update();
     dispatchEvent(new Event("resize"));   // the comment cards moved: they fold and slide again
+    if (at) scrollBy({ top: at.getBoundingClientRect().top - top, behavior: "instant" });
+    update();
   }
   document.addEventListener("click", function (e) {
     var t = e.target;
@@ -72,9 +87,18 @@
     else if (t.closest(".toc-show")) openToc(!root.classList.contains("toc-open"));
     else if (root.classList.contains("toc-open") && (t.closest(".toc a") || (!t.closest(".toc") && over()))) openToc(false);
   });
+  // From the keyboard the list over the text opens with the focus, and closes once that leaves it.
+  document.addEventListener("focusin", function (e) {
+    if (!over()) return;
+    if (!e.target.closest(".toc")) openToc(false);
+    else if (e.target.matches(":focus-visible")) openToc(true);
+  });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && root.classList.contains("toc-open")) openToc(false);
-    if (e.key !== "t" || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable], dialog")) return;
+    if (e.key === "Escape" && root.classList.contains("toc-open")) {
+      if (document.querySelector(".toc-box").contains(document.activeElement)) document.querySelector(".toc-show").focus({ preventScroll: true });
+      openToc(false);
+    }
+    if (e.key !== "t" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable], dialog")) return;
     var keep = document.querySelector(".toc-keep");
     if (keep && getComputedStyle(keep).display !== "none") keepToc();
   });
