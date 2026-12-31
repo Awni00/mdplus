@@ -199,9 +199,24 @@ details.env-proof > summary:focus-visible { outline: 2px solid color-mix(in srgb
 details.env-proof[open] { margin-left: calc(-1 * var(--proof-gut)); padding-left: calc(var(--proof-gut) - 1px);
   border-left: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); }
 details.env-proof[open]:has(> summary:hover) { border-left-color: var(--muted); }
-/* Open, without a sketch: the head runs into the first paragraph, as in a proof that does not fold. */
+/* Open, without a sketch: the head runs into the first paragraph, as in a proof that does not fold.
+   Both are inline, with no box of ::details-content between them; the empty block at the paragraph's
+   end has its margin. (A float, as the head is in browsers without ::details-content, goes down
+   beside the comment cards before it.) */
 details.env-proof[open] > summary:not(:has(.proof-sketch)):has(+ p) { float: left; margin: 0 0.3em 0 0; }
 details.env-proof[open] > summary:not(:has(.proof-sketch)) + p { margin-top: 0; }
+@supports selector(::details-content) {
+  details.env-proof[open]:has(> summary + p):not(:has(> summary > .proof-sketch))::details-content { display: contents; }
+  details.env-proof[open] > summary:not(:has(.proof-sketch)):has(+ p) { display: inline; float: none; margin: 0; }
+  details.env-proof[open] > summary:not(:has(.proof-sketch)) + p { display: inline; }
+  details.env-proof[open] > summary:not(:has(.proof-sketch)) + p:not(:nth-last-child(1 of :not(.cm-below)))::after { content: ""; display: block; margin-bottom: 0.8rem; }
+  /* The only paragraph, with a card below it on narrow pages (comments.css): the tombstone is placed from
+     the end of the text, on its last line, as an inline paragraph has no right edge to place it by. */
+  details.env-proof[open] > summary:not(:has(.proof-sketch)) + p:has(+ .cm-below:last-child) { position: static; }
+  details.env-proof[open] > summary:not(:has(.proof-sketch)) + p:has(+ .cm-below:last-child)::before { content: none; }
+  details.env-proof[open] > summary:not(:has(.proof-sketch)) + p:has(+ .cm-below:last-child)::after { content: "\25A0"; position: absolute; right: 0; padding: 0; color: var(--muted); }
+  details.env-proof[open] > summary:not(:has(.proof-sketch)) + p:has(+ .cm-below:last-child):not(:has(.qed-end)) { padding-right: 1.4em; }
+}
 /* (Placed, not floated: a float would go down beside the comment cards before it. The last word carries its room.) */
 details.env-proof:not([open]) > summary::after { content: "\25A0"; position: absolute; right: 0; bottom: 0.1rem; color: var(--muted); }
 details.env-proof:not([open]) > summary > .proof-sketch::after { content: "\2060"; padding-left: 1.4em; }
