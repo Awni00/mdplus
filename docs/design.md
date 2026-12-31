@@ -165,6 +165,24 @@ Plain GitHub Markdown stays valid. Additions:
       fold nothing. Clicking a highlight unfolds its thread, and a thread that is replied to or
       edited stays open. While it is written in, it does not fold: the switch leads to the draft.
     - Nothing of this is in the HTML: without the script, and in print, every thread is open in full.
+  - **From thread to thread** (decided in December 2026). A pill at the bottom of the cards' column, on
+    pages with two threads or more, has an arrow on either side of the number of threads ("5 / 11" while
+    one is pinned). The number opens a list of them all, one line each as on a folded card, which stays
+    open while the reader goes from one to another (except on a phone, where it would cover the card);
+    Esc, the number or a click in the text closes it. `n` and `p` step too.
+    - A step unfolds and pins the thread, opens a closed proof or callout around its text, and scrolls
+      the page with the cards' slide, so that the text comes to the same height each time. The last
+      thread is followed by the first, and threads on one block come one by one.
+    - With none pinned it starts from what is in view. After Esc, or once the pinned thread is resolved,
+      it goes on from there, unless the reader has scrolled away.
+    - It also reaches threads whose card is below the text, on narrow pages and in table cells. There it
+      lights the thread and scrolls to it, and that is the one way to pin one.
+    - While a comment is being written, a step leads to the draft.
+    - The pill keeps its width, so the arrows stay under the pointer. The page ends below the last card,
+      so that it can be scrolled clear of the pill.
+    - Considered and left: arrows on the pinned card alone (no view of all the threads), a rail of dashes
+      at the right edge as for the contents (small targets, and its list covers the card), and arrows
+      that show only when the pill is pointed at (hidden, and no such thing by touch).
   - **On a whole block.** A display takes threads after its closing `$$`, a `:::` block on its
     opening line, a figure after its image, a table at the end of its caption line, in any order
     with the label; each `{>>...<<}` run is a thread:
@@ -650,6 +668,7 @@ Decided in December 2026 (dot-tasks task `plugin-hook`):
   - Keeps VS Code's scroll sync, double-click to source, and updates as you type.
   - Includes are not spliced in (VS Code builds that page from one document): an include line
     shows as a plain link to the file.
+  - No pill to go from comment to comment, and no `n` and `p` (a decided difference).
   - No landing pages, breadcrumb or "Go to note" box (a decided difference): VS Code follows links
     between notes there itself.
   - Plugins are loaded when the extension starts, and the preview refreshes once they are in.

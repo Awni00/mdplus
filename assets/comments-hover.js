@@ -27,8 +27,15 @@
 // pages, where cards push the text itself apart, all long ones); from then on a thread stays as it was
 // set, also when the page is drawn anew. Clicking a highlight unfolds its thread.
 // Without the script, and in print, all threads are open in full and there are no switches.
+//
+// A pill at the bottom of the cards' column (#cm-nav) goes from thread to thread: an arrow on either side
+// of their number, which opens a list of them all. n and p step too. A step unfolds and pins the thread, and
+// scrolls the page with the slide, so that the text and its card come level at the same place each time. It
+// also reaches the threads whose card is below their text. The pill is outside the part of the page that
+// serve and the panel swap.
 (function () {
   var cur = null, on = [], pinned = null, key = "", anim = 0;
+  var nth = -1, from = null, nav = null, listed = false;   // the pill: see step() and makeNav()
   function mine(e) { return !e.closest(".toc, .mdplus-tip"); }
   function light(ts) {
     if (ts === cur && (!on.length || on[0].isConnected)) return;   // (serve swaps the page in place)
@@ -64,36 +71,41 @@
     return [].find.call(document.querySelectorAll('main .cm-thread[data-t="' + t + '"]'), function (c) { return c.offsetParent !== null && !c.closest(".cm-below"); });
   }
   function first(ts) { return ts === null ? null : ts.split(" ")[0]; }
-  function slide(still) {
+  // The cards slide until the pinned one is level with its text. With `goal` the page scrolls in the same
+  // animation: true, by as much as the cards slide, so that the card stays where it is on the screen; a
+  // number, to there.
+  function slide(goal) {
     var root = document.getElementById("mdplus-root") || document.querySelector("main"), t = first(pinned), c = t === null ? null : cardOf(t), a = c && anchorOf(t);
     if (!root) return;
     cancelAnimationFrame(anim);
     root.style.removeProperty("--cm-slide-t");
     document.documentElement.style.removeProperty("scroll-behavior");
-    if (!a) { root.style.removeProperty("--cm-slide"); return; }
+    if (!a && typeof goal !== "number") { root.style.removeProperty("--cm-slide"); return; }
     var y = 0;
     for (var e = c; e; e = e.offsetParent) y += e.offsetTop;   // where the card is without the slide (offsets leave out translate)
-    var to = Math.round(a.getBoundingClientRect().top + scrollY - y);
-    if (!still) { root.style.setProperty("--cm-slide", to + "px"); return; }
-    // The card stays where it is on the screen: the page scrolls by as much as the cards slide.
-    var from = parseFloat(root.style.getPropertyValue("--cm-slide")) || 0, d = to - from, y0 = scrollY, t0 = performance.now();
+    var to = a ? Math.round(a.getBoundingClientRect().top + scrollY - y) : 0;
+    if (!goal && goal !== 0) { root.style.setProperty("--cm-slide", to + "px"); return; }
+    var was = parseFloat(root.style.getPropertyValue("--cm-slide")) || 0, d = to - was, y0 = scrollY, dy = goal === true ? d : goal - y0, t0 = performance.now();
     var ms = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300;
     root.style.setProperty("--cm-slide-t", "0s");
     document.documentElement.style.setProperty("scroll-behavior", "auto");   // the page's own is smooth
     (function step(now) {
       var k = ms ? Math.min(1, Math.max(0, now - t0) / ms) : 1, f = 1 - Math.pow(1 - k, 3);
-      root.style.setProperty("--cm-slide", Math.round(from + d * f) + "px");
-      scrollTo(scrollX, y0 + d * f);
+      root.style.setProperty("--cm-slide", Math.round(was + d * f) + "px");
+      scrollTo(scrollX, y0 + dy * f);
       if (k < 1) anim = requestAnimationFrame(step);
       else { root.style.removeProperty("--cm-slide-t"); document.documentElement.style.removeProperty("scroll-behavior"); }
     })(t0);
   }
-  function pin(ts, still) {
-    if (ts !== null && (!cardOf(first(ts)) || !anchorOf(first(ts)))) ts = null;
+  // Without a card in the margin only a step pins a thread (it gives a number), and it stays pinned.
+  function pin(ts, goal) {
+    if (ts !== null && (!anchorOf(first(ts)) || !(cardOf(first(ts)) || ts === pinned || typeof goal === "number"))) ts = null;
+    if (ts === null && nth >= 0) from = { i: nth, y: scrollY };
     pinned = ts;
     key = ts === null ? "" : anchorOf(first(ts)).textContent;
-    slide(still && ts !== null);
+    slide(ts === null ? undefined : goal);
     light(ts);
+    showNav();
   }
   // How many comments an open long thread hides after its first, from who wrote each: all before its last
   // turn (the run of comments by the last author, and the run by another before it), if that is two or
@@ -146,17 +158,22 @@
   }
   // The line a folded card shows. All of it is the button.
   function line(t) {
-    var cs = comments(t), c = cs[0] || t, by = name(c), end = cs.length > 1 ? name(cs[cs.length - 1]) : "";
+    var cs = comments(t), end = cs.length > 1 ? name(cs[cs.length - 1]) : "";
     var b = button("cm-fold", false, "Unfold thread" + (cs.length > 1 ? " (" + cs.length + " comments" + (end ? ", the last by " + end : "") + ")" : ""));
-    var verb = c.querySelector(":scope > .cm-by > .sg-verb"), text = cs[0] ? cs[0].cloneNode(true) : el("span", "");
+    brief(b, t);
+    b.append(count(el("span", ""), t, false));
+    return b;
+  }
+  // A thread in one line: its first author and words.
+  function brief(b, t) {
+    var c = comments(t)[0], by = name(c || t);
+    var verb = (c || t).querySelector(":scope > .cm-by > .sg-verb"), text = c ? c.cloneNode(true) : el("span", "");
     text.querySelectorAll(".cm-by, .cm-tools").forEach(function (x) { x.remove(); });
-    text.querySelectorAll("a").forEach(function (x) { x.replaceWith.apply(x, x.childNodes); });   // a click unfolds the thread
+    text.querySelectorAll("a").forEach(function (x) { x.replaceWith.apply(x, x.childNodes); });   // a click is the line's
     if (by) b.append(el("span", "cm-fold-by", by));
     var words = b.appendChild(el("span", "cm-fold-text"));
     if (verb) words.append(el("span", "sg-verb", verb.textContent), " ");
     words.append.apply(words, text.childNodes);
-    b.append(count(el("span", ""), t, false));
-    return b;
   }
   // Gives a card its folded line and its switches: one in its first name row (without a name, in the
   // first line), after Edit and Delete (comments.js), and one at the bottom, which shows on a long
@@ -286,7 +303,7 @@
     if (b) { toggle(b); return; }
     if (row) { earlier(row); return; }
     if (e.detail > 1) return;                        // the second click of a double click
-    if (e.target.closest("#cm-pop, #cm-pill, #cm-blk, a, button, summary, input, textarea")) return;
+    if (e.target.closest("#cm-pop, #cm-pill, #cm-blk, #cm-nav, a, button, summary, input, textarea")) return;
     if (String(getSelection())) return;              // the end of a selection, which may become a comment
     var card = e.target.closest(".cm-thread");
     if (card) {                                      // a card in the margin: its highlight comes level with it
@@ -305,9 +322,12 @@
     if (t !== pinned) pin(t);
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && pinned !== null && !(e.target.closest && e.target.closest("#cm-pop"))) pin(null);
+    if (e.key === "Escape" && !(e.target.closest && e.target.closest("#cm-pop"))) {
+      if (listed) openList(false);                   // the list first, then the pinned thread
+      else if (pinned !== null) pin(null);
+    }
   });
-  addEventListener("resize", function () { fold(); slide(); });
+  addEventListener("resize", function () { fold(); slide(); showNav(); });
   // A draft was begun or closed. A thread that was written in stays open afterwards, and while it is, none
   // of the comments in view gives way to new ones.
   addEventListener("mdplus:draft", function () {
@@ -322,14 +342,160 @@
     cur = null; on = [];
     refollow();
     fold(true);
-    if (pinned === null) return;
-    var a = anchorOf(first(pinned));
-    pin(a && a.textContent === key ? pinned : null);
+    listNav();
+    if (pinned === null) { showNav(); return; }
+    var a = anchorOf(first(pinned)), stays = a && a.textContent === key;
+    pin(stays ? pinned : null);
+    if (!stays && from) from.gone = true;            // resolved, most likely: the one after it has its place
   });
   // VS Code's built-in preview changes its page in place too.
   addEventListener("vscode.markdown.updateContent", function () { refollow(); fold(true); });
+
+  // Moving between threads.
+  function threads() {
+    var seen = {}, ts = [];
+    document.querySelectorAll("main .cm-thread[data-t]").forEach(function (c) {
+      var t = c.getAttribute("data-t");
+      if (!seen[t] && mine(c) && anchorOf(t)) { seen[t] = 1; ts.push(t); }
+    });
+    return ts;
+  }
+  // Which thread a step goes to, by its place in the order: `by` is 1 or -1, `i` the place it starts from
+  // (-1: none, then `tops` decides, where the text of each is from the top of the window) and `gone` whether
+  // the thread there is no more, so that the next one has its place. The last is followed by the first.
+  function next(by, i, tops, gone) {
+    var n = tops.length, at = -1;
+    if (i >= 0) return (i + (gone && by > 0 ? 0 : by) + n) % n;
+    tops.forEach(function (y, k) { if (by > 0 ? at < 0 && y >= 0 : y < 0) at = k; });
+    return at >= 0 ? at : by > 0 ? 0 : n - 1;
+  }
+  // The closed proofs and callouts a thread's text is hidden in, from the inside out. Their titles show.
+  function hiding(a) {
+    var ds = [];
+    for (var d = a.closest("details"); d; d = d.parentElement.closest("details")) {
+      var s = d.querySelector(":scope > summary");
+      if (!d.open && !(s && s.contains(a))) ds.push(d);
+    }
+    return ds;
+  }
+  function topOf(a) { return (a.getClientRects()[0] || a.getBoundingClientRect()).top; }
+  function drafting() {              // what is being written comes first
+    var draft = document.querySelector("#cm-pop textarea");
+    if (draft) draft.focus();
+    return !!draft;
+  }
+  function step(by) {
+    var ts = threads();
+    if (!ts.length || drafting()) return;
+    // After Esc, or once the pinned thread is resolved, it goes on from there, unless the reader has moved away.
+    var near = pinned === null && from && Math.abs(scrollY - from.y) < innerHeight / 2 ? from : null;
+    var tops = ts.map(function (t) { var a = anchorOf(t), ds = hiding(a); return topOf(ds.length ? ds[ds.length - 1] : a); });
+    go(ts[next(by, near ? near.i : ts.indexOf(first(pinned)), tops, near && near.gone)]);
+  }
+  function go(t) {
+    var a = anchorOf(t), mark = function (c) { return c.getAttribute("data-t") === t; };
+    hiding(a).forEach(function (d) { d.open = true; });
+    if (shown().filter(mark).some(function (c) { return c.classList.contains("cm-folded"); })) choose(shown().filter(mark)[0], true);
+    fold();
+    // The text comes to the same height each time, higher where the card needs the room (one below the text
+    // needs what is between them too) or the list has it.
+    var card = cardOf(t), low = card ? null : shown().filter(mark)[0], top = topOf(a);
+    if (listed && low && nav.querySelector(".cm-nav-list").offsetWidth > innerWidth / 2) openList(false);   // it would cover the card
+    var room = card ? card.offsetHeight : low ? low.getBoundingClientRect().bottom - top : 0;
+    var line = Math.max(32, Math.min(innerHeight * (listed ? 0.1 : 0.28), innerHeight - room - 72));
+    pin(t, Math.max(0, Math.min(document.documentElement.scrollHeight - innerHeight, scrollY + top - line)));
+    var by = card || low;
+    nav.querySelector("[aria-live]").textContent = "Comment " + (nth + 1) + " of " + threads().length + (by ? ". " + name(comments(by)[0] || by) + ": " + said(by) : "");
+  }
+
+  // The pill and its list.
+  function arrow(by, title) {
+    var b = el("button", "cm-nav-step", chevron(by < 0 ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"));
+    b.type = "button"; b.title = title; b.setAttribute("data-by", by);
+    return b;
+  }
+  function makeNav() {
+    nav = el("div", ""); nav.id = "cm-nav"; nav.hidden = true;
+    nav.setAttribute("role", "group"); nav.setAttribute("aria-label", "Comments");
+    var pill = el("div", "cm-nav-pill"), all = el("button", "cm-nav-all"), live = el("span", "cm-nav-live");
+    all.type = "button"; all.title = "All comments"; all.setAttribute("aria-expanded", "false");
+    live.setAttribute("aria-live", "polite");
+    pill.append(arrow(-1, "Previous comment (p)"), all, arrow(1, "Next comment (n)"));
+    nav.append(pill, el("div", "cm-nav-list"), live);
+    document.body.append(nav);
+    nav.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b) return;
+      if (b === all) openList(!listed);
+      else if (b.hasAttribute("data-by")) step(+b.getAttribute("data-by"));
+      else if (!drafting()) go(b.getAttribute("data-go"));
+    });
+    document.addEventListener("click", function (e) {
+      if (listed && e.target.isConnected && !e.target.closest("#cm-nav, .cm-thread, #cm-pop")) openList(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if ((e.key !== "n" && e.key !== "p") || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable], dialog")) return;
+      step(e.key === "n" ? 1 : -1);
+    });
+    listNav();
+    showNav();
+  }
+  function openList(yes) {
+    var all = nav.querySelector(".cm-nav-all");
+    if (!yes && nav.querySelector(".cm-nav-list").contains(document.activeElement)) all.focus({ preventScroll: true });
+    listed = yes;
+    nav.classList.toggle("cm-nav-open", yes);
+    all.setAttribute("aria-expanded", String(yes));
+    if (yes) inView();
+  }
+  // The list, made again with the page: a line for each thread, with the number of comments as on its card.
+  function listNav() {
+    if (!nav) return;
+    var list = nav.querySelector(".cm-nav-list"), at = [].indexOf.call(list.children, document.activeElement);
+    list.textContent = "";
+    threads().forEach(function (t) {
+      var c = [].find.call(document.querySelectorAll('main .cm-thread[data-t="' + t + '"]'), mine), b = el("button", "cm-nav-row"), cs = comments(c), last = cs[cs.length - 1];
+      b.type = "button"; b.setAttribute("data-go", t);
+      if (c.hasAttribute("data-a")) b.setAttribute("data-a", c.getAttribute("data-a"));
+      brief(b, c);
+      if (cs.length > 1) {
+        var n = b.appendChild(el("span", "cm-n", String(cs.length)));
+        if (last.hasAttribute("data-a")) n.setAttribute("data-a", last.getAttribute("data-a"));
+      }
+      list.append(b);
+    });
+    if (at >= 0 && list.children.length) list.children[Math.min(at, list.children.length - 1)].focus({ preventScroll: true });
+  }
+  function inView() {
+    var list = nav.querySelector(".cm-nav-list"), b = list.querySelector("[aria-current]");
+    if (!b) return;
+    var r = b.getBoundingClientRect(), l = list.getBoundingClientRect();
+    if (r.top < l.top + 6) list.scrollTop += r.top - l.top - 6;
+    else if (r.bottom > l.bottom - 6) list.scrollTop += r.bottom - l.bottom + 6;
+  }
+  // The pill as things are: which thread is pinned, of how many, and where the cards end on the right.
+  function showNav() {
+    var ts = threads(), n = ts.length;
+    nth = ts.indexOf(first(pinned));
+    if (!nav) return;
+    var all = nav.querySelector(".cm-nav-all"), card = shown().filter(function (c) { return !c.closest(".cm-below"); })[0];
+    nav.hidden = n < 2;
+    if (nav.hidden && listed) openList(false);
+    nav.style.setProperty("--digits", String(n).length);
+    all.textContent = "";
+    if (nth >= 0) all.append(el("b", "", String(nth + 1)), el("i", "", "/"), String(n));
+    else {
+      all.append(chevron("M3.6 2.75h8.8a1.35 1.35 0 0 1 1.35 1.35v5.3a1.35 1.35 0 0 1-1.35 1.35H7.6L4.9 13.2v-2.45H3.6A1.35 1.35 0 0 1 2.25 9.4V4.1A1.35 1.35 0 0 1 3.6 2.75Z"), String(n));
+    }
+    all.setAttribute("aria-label", (nth >= 0 ? "Comment " + (nth + 1) + " of " + n : n + " comments") + ", list all");
+    [].forEach.call(nav.querySelector(".cm-nav-list").children, function (b, i) { if (i === nth) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+    if (listed) inView();
+    nav.style.right = card ? Math.round(document.documentElement.clientWidth - card.offsetParent.getBoundingClientRect().left - card.offsetLeft - card.offsetWidth) + "px" : "";
+  }
+
   fold();
-  addEventListener("load", function () { fold(); slide(); });   // the page's own script may have added to the cards
+  if (document.querySelector("main")) makeNav();     // (not in VS Code's built-in preview)
+  addEventListener("load", function () { fold(); slide(); showNav(); });   // the page's own script may have added to the cards
   // What moves the text or resizes a card: images and fonts that arrive, a callout that opens, zoom.
   if (window.ResizeObserver) new ResizeObserver(function () { fold(); }).observe(document.getElementById("mdplus-root") || document.body);
 })();
