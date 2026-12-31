@@ -101,6 +101,10 @@ Plain GitHub Markdown stays valid. Additions:
     the text stays flush with the body; closed, the line reads "Proof. ⋯ ■" (or the sketch in
     place of the ellipsis). Below 48rem the margin is too small, and the rule moves to the
     column edge with the text indented.
+  - Open and without a sketch, the head runs into the first paragraph: both are inline, and the
+    box that `<details>` puts around its content (`::details-content`) is taken out of the way. As a
+    float, the head went down beside a stack of comment cards that reached past the proof, since a
+    float cannot sit higher than an earlier one. In browsers without `::details-content` it still is one.
 - **Labels:** `type:key` (`sec`, `def`, `thm`, `prop`, `lem`, `cor`, `clm`, `rem`, `ex`,
   `eq`, `fig`, `tab`).
   - sections: `## Chain rule {#sec:chain-rule}`;
@@ -178,11 +182,12 @@ Plain GitHub Markdown stays valid. Additions:
     formula cannot work (TeX braces), and KaTeX output has no map back to TeX positions. The
     display is highlighted as a whole, a `:::` block by its head; the cards float from an
     anchor just before the block, in one box, since a float of its own for each would push down the
-    head of an open proof (a float too). On narrow pages the card goes after the display, after the
-    head paragraph of a block, and after the whole block for a proof (the tombstone wants the last
-    paragraph last) or a folding proof. A figure or table is highlighted by its "Figure 1." label,
-    and its cards sit level with it: a figure's anchor is between the image and the caption, a
-    table's before the table (its caption is on top); on narrow pages the card goes after it.
+    head of an open proof where that is a float too (see Folding proofs). On narrow pages the card
+    goes after the display, after the head paragraph of a block, and after the whole block for a proof
+    (the tombstone wants the last paragraph last) or a folding proof. A figure or table is highlighted
+    by its "Figure 1." label, and its cards sit level with it: a figure's anchor is between the image
+    and the caption, a table's before the table (its caption is on top); on narrow pages the card goes
+    after it.
     Threads at the end of a caption line follow a highlight's comment only as its replies, so
     `: Results {==here==}{>>...<<}` stays a comment in the caption.
   - **In a callout's title.** The highlight stays in the title, and the card floats from an anchor
