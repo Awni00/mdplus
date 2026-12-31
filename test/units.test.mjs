@@ -609,6 +609,22 @@ test("comments: threads set by hand stay so on a page drawn anew, where their nu
   assert.deepEqual(states(twins, ["Typo", "a"], ["Typo", "a"]), { 0: false, 1: true });
 });
 
+test("comments: a step goes to the next or previous thread, from the pinned one or from where the reader is", () => {
+  const script = fs.readFileSync(path.join(import.meta.dirname, "../assets/comments-hover.js"), "utf8");
+  const next = vm.runInNewContext(`(${/function next\([^]*?\n  \}\n/.exec(script)[0]})`);
+  const tops = [-300, -20, 150, 150, 900];
+  assert.equal(next(1, 1, tops), 2);
+  assert.equal(next(-1, 1, tops), 0);
+  assert.equal(next(1, 2, tops), 3, "threads on one block, one by one");
+  assert.deepEqual([next(1, 4, tops), next(-1, 0, tops)], [0, 4], "the last is followed by the first");
+  // None pinned: the first whose text starts in view or below, or the last above.
+  assert.deepEqual([next(1, -1, tops), next(-1, -1, tops)], [2, 1]);
+  assert.deepEqual([next(1, -1, [-9, -5]), next(-1, -1, [5, 9])], [0, 1], "nothing on that side: from the other end");
+  // The pinned one was resolved: the next has taken its place.
+  assert.deepEqual([next(1, 2, tops, true), next(-1, 2, tops, true)], [2, 1]);
+  assert.deepEqual([next(1, 5, tops, true), next(-1, 5, tops, true)], [0, 4], "it was the last");
+});
+
 test("comments: a draft that closes, or gives way to the next, has the threads fold again before the next opens", () => {
   const read = (f) => fs.readFileSync(path.join(import.meta.dirname, "../assets", f), "utf8"), src = read("comments.js");
   const [next] = /function nextPop\(busy\) \{[^]*?\n  \}\n/.exec(src), [close] = /function closePop\(\) \{.*\n/.exec(src);

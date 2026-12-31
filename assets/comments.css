@@ -39,7 +39,7 @@ main:has(.cm-hot) mark.sg:not(.cm-hot) :is(del, ins) { background: none; }
 
 /* One colour per author (data-a, from the name); comments without an author are neutral. A highlight
    and its card take the colour of the thread's first author; one without an author keeps the amber. */
-:where(.cm-thread, .cm-c, .cm-n, mark.cm-point) { --cm-c: var(--muted); }
+:where(.cm-thread, .cm-c, .cm-n, .cm-nav-row, mark.cm-point) { --cm-c: var(--muted); }
 [data-a="0"] { --cm-c: var(--c-note); } [data-a="1"] { --cm-c: var(--c-warning); } [data-a="2"] { --cm-c: var(--c-important); }
 [data-a="3"] { --cm-c: var(--c-tip); } [data-a="4"] { --cm-c: var(--c-caution); }
 mark.cm[data-a], .env.cm-on[data-a] > :is(p, summary):first-child > .env-head {
@@ -77,7 +77,7 @@ main:has(.cm-hot) mark.cm-point:not(.cm-hot)::before { opacity: 0.3; }
 .cm-fold, .cm-tools, .cm-end, .cm-more { display: none; }
 @media screen {
   .cm-thread.cm-folded.cm-folded { padding: 0; }
-  .cm-thread.cm-folded > * { display: none; }
+  .cm-thread.cm-folded.cm-folded > * { display: none; }
   .cm-thread.cm-folded > .cm-fold { display: flex; }
   .cm-fold { align-items: center; gap: 0.4rem; width: 100%; height: 2rem; margin: 0; padding: 0 0.7rem; border: 0; border-radius: inherit; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
   .cm-fold-by { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.01em; color: var(--cm-c); }
@@ -106,6 +106,38 @@ main:has(.cm-hot) mark.cm-point:not(.cm-hot)::before { opacity: 0.3; }
   .cm-part > .cm-more + .cm-c, .cm-part:not(.cm-all) > .cm-mid + .cm-c:not(.cm-mid) { margin-top: 0.25rem; padding-top: 0; border-top: 0; }
   :is(.cm-fold, .cm-sw, .cm-end-fold, .cm-more):focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 1px; }
   .cm-fold:focus-visible { outline-offset: -2px; }
+}
+/* The pill that goes from thread to thread (comments-hover.js), at the bottom of the cards' column: its right
+   edge is on theirs. Its width never changes, so the arrows stay under the pointer. */
+#cm-nav { display: none; }
+@media screen {
+  #cm-nav:not([hidden]) { display: block; position: fixed; z-index: 20; right: 1rem; bottom: 1rem; font: 500 0.75rem/1 var(--font-ui); color: var(--muted); -webkit-user-select: none; user-select: none; }
+  #cm-nav button { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+  .cm-nav-pill { --h: 1.625rem; display: flex; align-items: center; padding: 0.125rem; border: 1px solid var(--rule); border-radius: 999px; background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 14px rgb(0 0 0 / 0.09); }
+  #cm-nav .cm-nav-step { display: grid; place-items: center; width: var(--h); height: var(--h); border-radius: 50%; }
+  .cm-nav-step svg { width: 1rem; height: 1rem; }
+  #cm-nav .cm-nav-all { display: flex; align-items: center; justify-content: center; width: calc(var(--digits) * 2ch + 1.875rem); height: var(--h); border-radius: 999px; font-variant-numeric: tabular-nums; }
+  .cm-nav-all svg { width: 0.9375rem; height: 0.9375rem; margin-right: 0.3125rem; stroke-width: 1.4; }
+  .cm-nav-all b { font-weight: 600; color: var(--fg); }
+  .cm-nav-all i { margin: 0 0.1875rem; font-style: normal; opacity: 0.5; }
+  .cm-nav-pill button { transition: background 0.12s, color 0.12s; }
+  #cm-nav .cm-nav-pill button:hover, #cm-nav.cm-nav-open .cm-nav-all { background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--fg); }
+  #cm-nav button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: -2px; }
+  /* Its list: a line for each thread, as on a folded card. */
+  .cm-nav-list { position: absolute; right: 0; bottom: calc(100% + 0.5rem); display: flex; flex-direction: column; gap: 1px; width: min(19rem, 100vw - 2rem); max-height: min(58vh, 32rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.375rem; border: 1px solid var(--rule); border-radius: 10px; background: var(--bg); box-shadow: 0 10px 34px rgb(0 0 0 / 0.22); font: 400 0.8125rem/1.45 var(--font-ui); color: var(--fg); opacity: 0; visibility: hidden; transition: opacity 0.13s, visibility 0.13s; }
+  .cm-nav-open > .cm-nav-list { opacity: 1; visibility: visible; }
+  #cm-nav .cm-nav-row { flex: none; display: flex; align-items: center; gap: 0.5rem; height: 1.875rem; padding: 0 0.5rem; border-radius: 6px; text-align: left; }
+  .cm-nav-row .cm-fold-by { width: 2.75rem; }
+  .cm-nav-row .cm-n { justify-content: center; min-width: 1.125rem; padding: 0 0.3125rem; }
+  #cm-nav .cm-nav-row:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+  #cm-nav .cm-nav-row[aria-current] { background: color-mix(in srgb, var(--cm-c) 13%, transparent); }
+  .cm-nav-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* The page ends below the last card, so that it can be scrolled clear of the pill. */
+  .has-cm > main { display: flow-root; }
+}
+@media screen and (pointer: coarse) {
+  .cm-nav-pill { --h: 2.25rem; }
+  #cm-nav .cm-nav-row { height: 2.5rem; }
 }
 /* Table cells have no margin of their own: their threads always go below the table. */
 td .cm-thread, th .cm-thread { display: none; }
@@ -193,4 +225,4 @@ blockquote { --cm-x: 1rem; }
   .math-display.cm-on { background: none; box-shadow: inset 2px 0 0 var(--muted); }
   .env.cm-on .env-head, figure.cm-on .fig-label { background: none; border-bottom: 1px solid var(--muted); }
 }
-@media (prefers-reduced-motion: reduce) { mark.cm, mark.cm-point::before, .cm-thread, .math-display.cm-on, .env-head, .fig-label { transition: none; } .cm-thread.cm-hot { transform: none !important; } }
+@media (prefers-reduced-motion: reduce) { mark.cm, mark.cm-point::before, .cm-thread, .math-display.cm-on, .env-head, .fig-label, .cm-nav-list { transition: none; } .cm-thread.cm-hot { transform: none !important; } }
