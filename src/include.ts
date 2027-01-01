@@ -38,6 +38,7 @@ export function withoutAllowed(diags: Diag[], allow: string[]): Diag[] {
 export interface Spliced {
   src: string;              // the note with its includes spliced in
   files: string[];          // the note, then each file it includes or looks for (absolute paths)
+  missing: string[];        // those of them that could not be read
   diags: Diag[];            // lines are spliced lines, except where `file` is set
   /** Where a spliced line (0-based) comes from; null for a line the splice inserted. */
   origin(line: number): { file: string; line: number } | null;
@@ -57,7 +58,7 @@ export function splice(src: string, file: string, read: (abs: string) => string 
   if (!src.includes(MARK)) {
     // No includes: every line is the note's own.
     return {
-      src, files: [main], diags: [],
+      src, files: [main], missing: [], diags: [],
       origin: (line) => ({ file: main, line }),
       lineOf: (f, line) => (f === main ? line : null),
       toFile: (c) => ({ file: main, ...c }),
@@ -152,7 +153,7 @@ export function splice(src: string, file: string, read: (abs: string) => string 
   let lineStarts: number[] | null = null;
   const fileStarts = new Map<number, number[]>();
   return {
-    src: spliced, files, diags,
+    src: spliced, files, missing: [...missing].map((i) => files[i]), diags,
     origin: (line) => (fileOf[line] >= 0 && line < out.length ? { file: files[fileOf[line]], line: lineNo[line] } : null),
     lineOf: (file, line) => {
       let best: number | null = null;

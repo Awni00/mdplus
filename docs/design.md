@@ -52,7 +52,7 @@ Further rules:
 | | Contents |
 |---|---|
 | **v1** | GitHub Markdown; multi-file notes (includes); callouts (Obsidian syntax); math with LaTeX macros from `.sty` files; front-matter title block; ToC; section numbering; theorem-like blocks with labels and cross-references (`sec`, `thm`, `eq`, `fig`, ...); figures and tables with captions; citations from `.bib` (two styles); hover tips for references and citations; footnotes; comments and suggested edits (CriticMarkup); code highlighting; themes (light/dark toggle, print CSS); commands `render`, `serve`, `check`, `comments`, `config`; VS Code extension; an agent skill |
-| **Since v1** | Plugins that draw fenced blocks, with starter plugins for Graphviz, Mermaid and CSV tables; captions on any fenced block; command `plugin`; moving between notes in `serve` and the VS Code panel (a landing page for each folder, a breadcrumb, a "go to note" box) |
+| **Since v1** | Calling an agent from a comment (`/agent`, `comments --wait`); Plugins that draw fenced blocks, with starter plugins for Graphviz, Mermaid and CSV tables; captions on any fenced block; command `plugin`; moving between notes in `serve` and the VS Code panel (a landing page for each folder, a breadcrumb, a "go to note" box) |
 | **Possible later** | Interactive figures and simple built-in charts; data includes; a section file that names its note (`root:`), so its preview shows the whole note; wide and margin figures; tabsets; plugins for `:::` blocks (dot-tasks task `plugin-block-kinds`); pseudocode blocks; a multi-page site written from a folder (browsing one is in); wiki links and backlinks |
 | **Non-goals** | Code execution; LaTeX, Word or PDF output (beyond printing the page); slides |
 
@@ -365,6 +365,41 @@ the note's source, after which the page updates like after any other save.
 - **Author.** The name on comments is the user name, or `serve --author <name>`.
 - **Cost.** The script and its styles are part of `serve` only; a rendered file carries neither.
 
+## Calling an agent
+
+A comment that starts with `/agent` calls the agent working on the note. The agent runs
+`mdplus comments <note or folder> --wait` in the background; it returns when there is a call, and
+the end of a background command is what wakes an idle agent (Claude Code does this). So the agent
+spends nothing while it waits. Decided in December 2026:
+
+- **In the source, not a button.** The call is a comment like any other, so it needs nothing from
+  the page, works the same from `serve`, the VS Code panel and any editor, and one made while the
+  agent is busy is found by its next wait. In the VS Code panel, a comment on a note open in an
+  editor is unsaved text, so the call goes out when the note is saved.
+- **`/agent`, not `@claude`.** In a comment's text `@key` is a citation, and a name that is no key
+  looks the same as a mistyped key, which must stay an error. The word is the same for every agent.
+- **Only at the start** of a comment, before a space or its end, in any case (`/Agent`). Text about
+  `/agent`, or a path such as `/agent/notes.md`, calls nobody.
+- **A call is open until someone other than its author comments after it**, so an agent's reply
+  answers it, and nothing has to be stored. `comments` marks the threads with an open call.
+- **What it prints:** all threads of the notes with an open call, and no others.
+- **Looking, not watching.** About once a second it compares the times and sizes of the notes' files, and
+  reads a note again only when one of its files has changed. `serve` watches instead, as a page must
+  follow at once, but a missed event there is made good by the next one; here it would be a call
+  that nobody hears. File watching misses some: a folder that is moved in, a file replaced by an
+  editor (Linux), another spelling of a name. In a folder so large that a look takes more than
+  50 ms, it looks less often, at least every 10 seconds.
+- **Settling.** A note's calls count when all of them are still the same at the next look, a second
+  later, so that one typed in an editor that saves by itself is not taken half written. So also a
+  call that was open at the start takes a second.
+- **Which notes:** those named, with the files they include. Of a folder, those that `serve` lists
+  from it, also later ones, and those that `landing.exclude` leaves out, as links lead to them. A
+  note in a hidden folder that `landing.include` does not name is not heard, though `serve` opens it
+  at its address: looking there would mean searching `.git/` and the like.
+- **A note or folder that is gone** ends the wait with an error, after a few looks, so that an agent
+  does not wait for nothing.
+- **With `--lan`**, whoever has the link can comment, and so can call the agent.
+
 ## Moving between notes
 
 `mdplus serve` and the VS Code panel show a folder as a page of its own, the landing page, and lead
@@ -498,7 +533,7 @@ comments. Without it, `serve` listens only at `127.0.0.1`. Decided in December 2
 | `mdplus render <note.md> [-o out.html]` | Writes one self-contained HTML file. |
 | `mdplus serve <note.md or folder> [--lan]` | Renders in memory; live reload on save; updates the page in place, keeping the scroll position. Prints the URL. Comments can be added, answered and resolved on the page (see Comments from the page). A folder opens at its landing page, and a note leads to the others of its project (see Moving between notes). `--lan` serves other devices too (see Reading on other devices). |
 | `mdplus check <files...>` | Reports KaTeX errors, unknown macros, broken images, undefined references and citations, and warns on display math wider than the column; nonzero exit on errors. Writes nothing. A note is checked with its included files (`check note.md` checks them all, each problem at its own file and line); a file that another file of the same run includes is checked only as part of it, so `check folder/` does not check sections alone. |
-| `mdplus comments <files...>` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment, at the file the thread is in. For agents and for a quick review; includes comments the settings hide. Writes nothing. Included files are listed as for `check`. |
+| `mdplus comments <files...> [--wait]` | Lists the comment threads: `file:line: "highlighted text"`, then one line per comment, at the file the thread is in. For agents and for a quick review; includes comments the settings hide. Writes nothing. Included files are listed as for `check`. `--wait` returns once a comment calls the agent (see Calling an agent). |
 | `mdplus vscode [--editor <command>]` | Installs or updates the VS Code extension from the `.vsix` shipped in the package, by running the editor's own command (`code --install-extension`). The CLI never prompts for this. |
 | `mdplus config <note.md>` | Prints the settings that apply to a note and which file or scope each came from. |
 | `mdplus plugin add <name or folder>`, `list`, `guide [name]`, `remove <name>` | Installs, lists, explains (prints the README of) and removes plugins in `~/.config/mdplus/plugins/`. `add` and `remove` run npm there (with `mdplus vscode`, and `serve --lan`, which asks macOS for the machine's name, the only commands that start another program). `add` takes a starter plugin's name, an npm package or a folder of your own, which is linked. |

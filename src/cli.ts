@@ -4,11 +4,13 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { calls } from "./comments.js";
 import { notesIn } from "./notes.js";
 import { pluginsDir, rescan, scan, shortName, starterPackage } from "./plugins.js";
 import { prepare, render } from "./render.js";
 import { serve } from "./serve.js";
 import { type Diag, assetDir } from "./types.js";
+import { called, drawn } from "./wait.js";
 
 declare const MDPLUS_VERSION: string;
 
@@ -21,6 +23,8 @@ usage:
                                                   a folder opens at the list of its notes
   mdplus check <files or folders...>              report errors; exit 1 if any; writes nothing
   mdplus comments <files or folders...>           list the comment threads with their lines
+  mdplus comments <files or folders...> --wait    wait until a comment starting with /agent calls,
+                                                  then list the threads of its note
   mdplus config <note.md>                         show the settings for a note and their sources
   mdplus plugin add <name | folder>               install a plugin (graphviz, mermaid, csv, an npm
                                                   package, or a folder of your own)
@@ -56,7 +60,7 @@ async function main(argv: string[]): Promise<number> {
     options: {
       output: { type: "string", short: "o" }, config: { type: "string" }, set: { type: "string", multiple: true },
       port: { type: "string" }, author: { type: "string" }, editor: { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
-      lan: { type: "boolean" }, "new-key": { type: "boolean" },
+      lan: { type: "boolean" }, "new-key": { type: "boolean" }, wait: { type: "boolean" },
     },
   });
   const [cmd, ...files] = positionals;
@@ -97,15 +101,15 @@ async function main(argv: string[]): Promise<number> {
     let threads = 0, comments = 0, suggestions = 0;
     // Quoted as in the source (not JSON: "$\\eta$" would not be found there).
     const q = (s: string) => `"${s.replace(/\s+/g, " ")}"`;
-    for (const file of notesIn(files)) {
-      // Listed even where the settings hide them from the page.
-      const r = render(fs.readFileSync(file, "utf8"), file, { ...opts, set: [...(opts.set ?? []), "comments=show"], images: "check", fragment: true });
+    const waiting = (n: number) => console.error(`waiting for a comment that starts with /agent (${n} note${n === 1 ? "" : "s"})`);
+    for (const note of o.wait ? await called(files, opts, waiting) : notesIn(files)) {
+      const { file, r } = typeof note === "string" ? drawn(note, opts) : note;
       for (const t of r.threads) {
         // A suggestion says what it changes: replace "old" → "new", delete "old", insert "new".
         const what = t.sg ? (t.sg.kind === "sub" ? `replace ${q(t.sg.old)} → ${q(t.sg.new)}` : t.sg.kind === "del" ? `delete ${q(t.sg.old)}` : `insert ${q(t.sg.new)}`)
           : t.anchor ? JSON.stringify(t.anchor.replace(/\s+/g, " ")) : "(point)";
         const at = r.spliced.origin(t.line - 1) ?? { file, line: t.line - 1 };
-        console.log(`${rel(at.file)}:${at.line + 1}: ${what}`);
+        console.log(`${rel(at.file)}:${at.line + 1}: ${what}${calls(t) ? "  <- calls /agent" : ""}`);
         // An empty signed comment shows just the name; an empty unsigned one (a reply to an unsigned
         // suggestion starts with it), nothing.
         const cs = t.comments.filter((c) => c.by || c.text);
