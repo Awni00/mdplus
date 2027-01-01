@@ -93,7 +93,7 @@ mdplus serve note.md       # live preview; updates in place on save; select text
 mdplus serve notes/        # the folder's README and a list of its notes; move between them
 mdplus serve notes/ --lan  # the same, also on your other devices (tablet, phone, laptop)
 mdplus check notes/        # errors with file:line; exit 1 if any; writes nothing
-mdplus comments note.md    # the comment threads, with their lines
+mdplus comments note.md    # the comment threads, with their lines; --wait: wait for a call to the agent
 mdplus config note.md      # the settings that apply and where each comes from
 mdplus vscode              # install or update the VS Code extension
 mdplus plugin add mermaid  # install a plugin (see Plugins)
@@ -225,6 +225,9 @@ a bound that {==holds for every $n$==}{>>@you: Say "non-asymptotic"?<<}{>>@claud
   - by typing it.
 - **Listed** by `mdplus comments note.md`, with file and line, which is how an agent finds what
   to answer.
+- **Calling an agent:** start a comment with `/agent`, as in `/agent is this right?`. An agent that runs
+  `mdplus comments note.md --wait` in the background is woken by it, and uses nothing while it waits. The
+  skill above tells Claude Code to do this.
 - **Resolved** by deleting the thread; the highlighted text stays.
 - **Hidden** for a clean page with `comments: hide` in the config, or `--set comments=hide`.
 

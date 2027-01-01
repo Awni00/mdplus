@@ -86,7 +86,7 @@ export function noteIndex(root: string, opts: Options = {}, whole = false) {
   let known = new Map<string, Known>(), last: Promise<unknown> = Promise.resolve();
   const folders = new Set<string>();
 
-  function walk(): string[] {
+  function walk(excluded = false): string[] {
     const can = scope(root, opts), out: string[] = [];
     folders.clear();
     (function dir(d: string) {
@@ -96,17 +96,17 @@ export function noteIndex(root: string, opts: Options = {}, whole = false) {
       for (const e of entries) {
         const f = path.join(d, e.name);
         if (e.isDirectory()) { if (!flat && can.folder(f)) dir(f); }
-        else if (isNote(e.name) && can.file(f) && !can.dropped(f)) out.push(f);
+        else if (isNote(e.name) && can.file(f) && (excluded || !can.dropped(f))) out.push(f);
       }
     })(root);
-    return tops(out);
+    return out;
   }
 
   async function run(): Promise<Note[]> {
     const next = new Map<string, Known>(), stamp = new Map<string, number>();
     const at = (f: string) => { if (!stamp.has(f)) stamp.set(f, fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0); return stamp.get(f)!; };
     let t = performance.now();
-    for (const f of walk()) {
+    for (const f of tops(walk())) {
       const k = known.get(f);
       if (k && [...k.stamps].every(([d, ms]) => at(d) === ms)) { next.set(f, k); continue; }
       try { next.set(f, { ...draw(f, at) }); } catch { continue; }   // gone since, or not readable
@@ -125,6 +125,8 @@ export function noteIndex(root: string, opts: Options = {}, whole = false) {
   return {
     root, folders,
     list(): Promise<Note[]> { const p = last.then(run); last = p.catch(() => {}); return p; },
+    /** Every note that can be reached: also files that others include, and what landing.exclude leaves out. */
+    files: () => walk(true),
     /** Whether a list could hold a note or folder (landing.exclude aside: a link may lead there). */
     reaches(f: string): boolean { const can = scope(root, opts); return within(root, f) && !(flat && f !== root && path.dirname(f) !== root) && (isNote(f) ? can.file(f) : can.folder(f)); },
   };

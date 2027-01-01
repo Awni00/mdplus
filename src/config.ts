@@ -50,14 +50,17 @@ export function userConfig(): string | null {
 export const configBase = (file: string) =>
   path.basename(path.dirname(file)) === ".mdplus" ? path.dirname(path.dirname(file)) : path.dirname(file);
 
-const yamlCache = new Map<string, { mtime: number; data: Obj }>();
+/** What changes when a file does, also when one with the same time takes its place. */
+export const stampOf = (file: string) => { const s = fs.statSync(file); return [s.mtimeMs, s.ctimeMs, s.size, s.ino].join(); };
+
+const yamlCache = new Map<string, { stamp: string; data: Obj }>();
 function readYaml(file: string): Obj {
-  const mtime = fs.statSync(file).mtimeMs;
+  const stamp = stampOf(file);
   const hit = yamlCache.get(file);
-  if (hit && hit.mtime === mtime) return hit.data;
+  if (hit && hit.stamp === stamp) return hit.data;
   const data = YAML.parse(fs.readFileSync(file, "utf8")) ?? {};
   if (!isObj(data)) throw new Error(`${file}: expected a mapping at the top level`);
-  yamlCache.set(file, { mtime, data });
+  yamlCache.set(file, { stamp, data });
   return data;
 }
 

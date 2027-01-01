@@ -7,10 +7,14 @@
 // shows one of the two, so the layout needs no script.
 
 import type MarkdownIt from "markdown-it";
-import { type Ctx, esc } from "./types.js";
+import { type Ctx, type Thread, esc } from "./types.js";
 
 /** `@name:` at the start of a comment: its author. */
 export const AUTHOR = /^@([\w.-]+):[ \t]*/;
+
+/** Whether a thread calls the agent that waits (mdplus comments --wait): a comment starts with
+ *  `/agent`, and nobody but its author has written after it. */
+export const calls = (t: Thread) => t.comments.some((c, i) => /^\/agent(?!\S)/i.test(c.text) && t.comments.slice(i + 1).every((d) => d.by === c.by));
 /** Authors get one of five colours, by name, so a name has the same colour in every note. */
 const hue = (by: string) => [...by].reduce((n, c) => n + c.charCodeAt(0), 0) % 5;
 
